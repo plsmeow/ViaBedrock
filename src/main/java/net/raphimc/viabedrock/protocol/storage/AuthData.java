@@ -18,9 +18,19 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StorableObject;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import net.raphimc.viabedrock.api.util.CryptUtil;
+import net.raphimc.viabedrock.api.util.Fnv1;
 import net.raphimc.viabedrock.api.util.Jwt;
 
+import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Base64;
+import java.util.Date;
+import java.util.Locale;
 import java.util.UUID;
 
 public class AuthData implements StorableObject {
@@ -48,6 +58,35 @@ public class AuthData implements StorableObject {
     @Deprecated(forRemoval = true)
     public AuthData(final String mojangJwt, final String identityJwt, final String multiplayerToken, final KeyPair sessionKeyPair, final UUID deviceId) {
         this(multiplayerToken, sessionKeyPair, deviceId);
+    }
+
+    /** Creates one offline identity for transport signaling and the subsequent game login. */
+    public static AuthData createSelfSigned(final String username) {
+        final Instant now = Instant.now();
+        final KeyPair sessionKeyPair = CryptUtil.generateEcdsa384KeyPair();
+        final String encodedPublicKey = Base64.getEncoder().encodeToString(sessionKeyPair.getPublic().getEncoded());
+        final long rawXuid = Fnv1.fnv1_64(username.getBytes(StandardCharsets.UTF_8));
+        final String xuid = String.valueOf(Math.abs(rawXuid));
+        final UUID selfSignedId = UUID.nameUUIDFromBytes(("pocket-auth-1-xuid:" + xuid).getBytes(StandardCharsets.UTF_8));
+        final String multiplayerToken = Jwts.builder()
+            .signWith(sessionKeyPair.getPrivate(), Jwts.SIG.ES384)
+            .header().add("x5u", encodedPublicKey).and()
+            .claim(Claims.AUDIENCE, "api://auth-minecraft-services/multiplayer") // audience
+            .claim("cpk", encodedPublicKey) // client public key
+            .claim("leguuid", selfSignedId)
+            .claim("mid", Long.toHexString(rawXuid).toUpperCase(Locale.ROOT)) // PlayFab entity id
+            .claim("nid", "") // ?
+            .claim("nname", "") // ?
+            .claim("pid", "") // ?
+            .claim("pname", "") // ?
+            .claim("xid", xuid) // xuid
+            .claim("xname", username) // display name
+            .issuedAt(Date.from(now))
+            .expiration(Date.from(now.plus(365, ChronoUnit.DAYS)))
+            .compact();
+        final AuthData authData = new AuthData(multiplayerToken, sessionKeyPair);
+        authData.setSelfSignedId(selfSignedId);
+        return authData;
     }
 
     public String getMultiplayerToken() {

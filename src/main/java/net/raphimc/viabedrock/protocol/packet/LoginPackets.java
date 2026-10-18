@@ -50,11 +50,7 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.Base64;
-import java.util.Date;
-import java.util.Locale;
 import java.util.UUID;
 
 public final class LoginPackets {
@@ -134,28 +130,7 @@ public final class LoginPackets {
             wrapper.write(Types.INT, handshakeStorage.protocolVersion()); // protocol version
 
             if (!wrapper.user().has(AuthData.class)) { // Generate self-signed JWT if no AuthData has been provided by the implementation
-                final Instant now = Instant.now();
-                final KeyPair sessionKeyPair = CryptUtil.generateEcdsa384KeyPair();
-                final String encodedPublicKey = Base64.getEncoder().encodeToString(sessionKeyPair.getPublic().getEncoded());
-                final long rawXuid = Fnv1.fnv1_64(javaUsername.getBytes(StandardCharsets.UTF_8));
-                final String xuid = String.valueOf(Math.abs(rawXuid));
-                final String multiplayerToken = Jwts.builder()
-                    .signWith(sessionKeyPair.getPrivate(), Jwts.SIG.ES384)
-                    .header().add("x5u", encodedPublicKey).and()
-                    .claim(Claims.AUDIENCE, "api://auth-minecraft-services/multiplayer") // audience
-                    .claim("cpk", encodedPublicKey) // client public key
-                    .claim("leguuid", UUID.nameUUIDFromBytes(("pocket-auth-1-xuid:" + xuid).getBytes(StandardCharsets.UTF_8))) // ? (Should be the same as SelfSignedId)
-                    .claim("mid", Long.toHexString(rawXuid).toUpperCase(Locale.ROOT)) // PlayFab entity id
-                    .claim("nid", "") // ?
-                    .claim("nname", "") // ?
-                    .claim("pid", "") // ?
-                    .claim("pname", "") // ?
-                    .claim("xid", xuid) // xuid
-                    .claim("xname", javaUsername) // display name
-                    .issuedAt(Date.from(now))
-                    .expiration(Date.from(now.plus(365, ChronoUnit.DAYS)))
-                    .compact();
-                wrapper.user().put(new AuthData(multiplayerToken, sessionKeyPair));
+                wrapper.user().put(AuthData.createSelfSigned(javaUsername));
             }
             final AuthData authData = wrapper.user().get(AuthData.class);
             final ProtocolInfo protocolInfo = wrapper.user().getProtocolInfo();

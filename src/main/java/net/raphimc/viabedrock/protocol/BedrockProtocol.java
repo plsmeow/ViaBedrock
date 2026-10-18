@@ -105,6 +105,7 @@ public class BedrockProtocol
         ChatPackets.register(this);
         ClientPlayerPackets.register(this);
         InputPermissionPackets.register(this);
+        MovementEffectPackets.register(this);
         OtherPlayerPackets.register(this);
         WorldPackets.register(this);
         VoxelShapePackets.register(this);
@@ -170,6 +171,9 @@ public class BedrockProtocol
         user.put(new ChannelStorage());
         user.put(new NativeSkinStorage(user));
         user.put(new PlayerInputStorage(user));
+        user.put(new PlayerPredictionStorage());
+        user.put(new PlayerModeStorage());
+        user.put(new VehiclePredictionStorage(user));
         user.put(new HudVisibilityStorage(user));
         user.put(new CameraEffectsStorage(user));
         user.put(new PlayerListStorage());

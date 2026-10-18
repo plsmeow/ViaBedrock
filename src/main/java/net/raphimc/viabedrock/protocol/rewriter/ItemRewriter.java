@@ -53,6 +53,7 @@ import net.raphimc.viabedrock.protocol.model.ItemCooldown;
 import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
 import net.raphimc.viabedrock.protocol.model.ItemAirUseProperties;
 import net.raphimc.viabedrock.protocol.model.ItemArmorData;
+import net.raphimc.viabedrock.protocol.model.ItemUseModifiers;
 import net.raphimc.viabedrock.protocol.rewriter.item.BundleItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomAttachableResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomItemTextureResourceRewriter;
@@ -74,6 +75,7 @@ public class ItemRewriter extends StoredObject {
     private final Map<String, ItemAnimationData> animationData = new HashMap<>();
     private final Map<String, ItemAirUseProperties> airUseProperties = new HashMap<>();
     private final Map<String, ItemArmorData> armorData = new HashMap<>();
+    private final Map<String, ItemUseModifiers> useModifiers = new HashMap<>();
 
     private final Map<String, ItemCooldown> cooldowns = new HashMap<>(Map.of(
             "minecraft:ender_pearl", new ItemCooldown("ender_pearl", 1F),
@@ -105,6 +107,20 @@ public class ItemRewriter extends StoredObject {
         return this.armorData.getOrDefault(identifier, ItemArmorData.vanilla(identifier));
     }
 
+    public ItemUseModifiers useModifiers(final BedrockItem item) {
+        final String identifier = this.items.inverse().get(item.identifier());
+        if ("minecraft:shield".equals(identifier)) {
+            // Bedrock shields use sneaking rather than ItemInUse slowdown.
+            return ItemUseModifiers.NONE;
+        }
+        final ItemUseModifiers networkModifiers = this.useModifiers.get(identifier);
+        if (networkModifiers != null) {
+            return networkModifiers;
+        }
+        final ItemDefinitions.ItemDefinition definition = this.user().get(ResourcePackStorage.class).getItems().get(identifier);
+        return definition != null && definition.useModifiers() != null ? definition.useModifiers() : ItemUseModifiers.DEFAULT;
+    }
+
     public ItemRewriter(final UserConnection user, final ItemEntry[] itemEntries) {
         super(user);
 
@@ -118,6 +134,7 @@ public class ItemRewriter extends StoredObject {
                     && itemEntry.componentData().get("components") instanceof CompoundTag components) {
                 this.animationData.put(itemEntry.identifier(), ItemAnimationData.fromNetworkComponents(components));
                 this.armorData.put(itemEntry.identifier(), ItemArmorData.fromNetworkComponents(components));
+                this.useModifiers.put(itemEntry.identifier(), ItemUseModifiers.fromNetworkComponents(components));
                 final ItemCooldown cooldown = ItemCooldown.fromNetworkComponents(components);
                 if (cooldown != null) {
                     this.cooldowns.put(itemEntry.identifier(), cooldown);
@@ -276,6 +293,8 @@ public class ItemRewriter extends StoredObject {
         if (ITEM_NBT_REWRITERS.containsKey(tag)) {
             ITEM_NBT_REWRITERS.get(tag).toJava(this.user(), bedrockItem, javaItem);
         }
+
+        javaItem.dataContainer().set(StructuredDataKey.USE_EFFECTS, this.useModifiers(bedrockItem).javaComponent());
 
         CustomAttachableResourceRewriter.applyItemModel(this.user().get(ResourcePackStorage.class), identifier, javaItem);
         javaItem.dataContainer().set(StructuredDataKey.CUSTOM_DATA,

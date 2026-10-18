@@ -22,6 +22,18 @@ public final class NativeBlockView {
         return this.snapshot != null;
     }
 
+    /** Immutable world settings from one reset, or null until this world's reset arrives. */
+    public NativeBlockIdentifiers.Reset world() {
+        final Snapshot current = this.snapshot;
+        return current == null ? null : current.world;
+    }
+
+    /** Exact StartGame level version, or null until this world's reset arrives. */
+    public String baseGameVersion() {
+        final var world = this.world();
+        return world == null ? null : world.baseGameVersion();
+    }
+
     public synchronized void accept(final NativeBlockIdentifiers message) {
         if (message instanceof NativeBlockIdentifiers.Reset reset) {
             this.snapshot = new Snapshot(reset);
@@ -170,7 +182,7 @@ public final class NativeBlockView {
 
         private Snapshot(final NativeBlockIdentifiers.Reset world) {
             this.world = world;
-            this.air = new NativeBlockIdentifiers.Name(world.air(), "minecraft:air", Map.of(), -1);
+            this.air = new NativeBlockIdentifiers.Name(world.air(), "minecraft:air", Map.of(), -1, 0.9F, NativeBlockGeometry.EMPTY);
         }
     }
 

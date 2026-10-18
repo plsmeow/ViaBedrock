@@ -227,7 +227,8 @@ public final class JoinPackets {
                 wrapper.read(BedrockTypes.SHORT_LE); // spawn biome type
                 wrapper.read(BedrockTypes.STRING); // custom biome name
                 final Dimension dimension = Dimension.values()[wrapper.read(BedrockTypes.VAR_INT)]; // dimension
-                final GeneratorType generatorType = GeneratorType.getByValue(wrapper.read(BedrockTypes.VAR_INT), GeneratorType.Undefined); // generator id
+                final int generator = wrapper.read(BedrockTypes.VAR_INT); // generator id
+                final GeneratorType generatorType = GeneratorType.getByValue(generator, GeneratorType.Undefined);
                 final GameType levelGameType = GameType.getByValue(wrapper.read(BedrockTypes.VAR_INT), GameType.Undefined); // level game type
                 final boolean hardcore = wrapper.read(Types.BOOLEAN); // hardcore
                 final Difficulty difficulty = Difficulty.getByValue(wrapper.read(BedrockTypes.VAR_INT), Difficulty.Unknown); // difficulty
@@ -342,8 +343,11 @@ public final class JoinPackets {
                 }
 
                 gameSession.setBedrockVanillaVersion(version);
+                gameSession.setBedrockBaseGameVersionText(vanillaVersion);
                 gameSession.setFlatGenerator(generatorType == GeneratorType.Flat);
+                gameSession.setBedrockGenerator(generator);
                 gameSession.setMovementRewindHistorySize(rewindHistorySize);
+                wrapper.user().get(PlayerPredictionStorage.class).configureHistory(rewindHistorySize);
                 gameSession.setLevelGameType(levelGameType);
                 gameSession.setLevelTime(levelTime);
                 gameSession.setHardcoreMode(hardcore);
@@ -616,6 +620,7 @@ public final class JoinPackets {
 
         clientPlayer.createTeam();
         clientPlayer.sendInitialEntityData();
+        clientPlayer.sendStepHeight();
         clientPlayer.updateAttributes(clientPlayer.attributes().values().toArray(new EntityAttribute[0]));
         user.get(InventoryTracker.class).getArmorContainer().sendAttributes();
         clientPlayer.setAbilities(clientPlayer.abilities());

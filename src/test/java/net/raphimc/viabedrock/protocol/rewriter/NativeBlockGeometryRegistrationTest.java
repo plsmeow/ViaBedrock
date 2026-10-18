@@ -70,6 +70,7 @@ class NativeBlockGeometryRegistrationTest {
                         definition("probe:slab", "slab_block")}, true, storage);
                 final var physical = rewriter.blockGeometry(rewriter.bedrockId(BlockState.fromString("probe:shape")));
                 assertNotNull(physical);
+                assertEquals(0.6F, rewriter.blockFriction(rewriter.bedrockId(BlockState.fromString("probe:shape"))));
                 assertEquals(new CustomBlockVisual.Box(-16.875, -63.9375, 93.25, -16.625, -63.4375, 93.875),
                         physical.primaryBoundsAt(-17, -64, 93));
                 assertNull(rewriter.blockGeometry(rewriter.bedrockId(BlockState.fromString("probe:slab"))));

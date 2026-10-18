@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.rewriter;
 
 import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import net.raphimc.viabedrock.api.model.NativeBlockGeometry;
+import net.raphimc.viabedrock.api.model.NativeBlockFriction;
 import com.viaversion.nbt.tag.*;
 import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.libs.fastutil.ints.*;
@@ -62,6 +63,7 @@ public class BlockStateRewriter implements StorableObject {
     private final BlockItemStates blockItemStates;
     private final Set<BlockState> genericCustomStates = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<BlockState, NativeBlockGeometry> customBlockGeometry = new IdentityHashMap<>();
+    private final Set<String> nativeVanillaBlocks;
     private final Map<BedrockBlockState, CompoundTag> customBlockComponents = new IdentityHashMap<>();
     private final Map<BedrockBlockState, Integer> customBlockItemOwners = new IdentityHashMap<>();
     private final Map<String, Integer> registeredBlockItemIds = new HashMap<>();
@@ -81,6 +83,9 @@ public class BlockStateRewriter implements StorableObject {
         final Set<String> bedrockBlockIdentifiers = bedrockBlockStates.stream().map(BedrockBlockState::namespacedIdentifier).collect(Collectors.toSet());
         final Set<String> nativeBlockIdentifiers = BedrockProtocol.MAPPINGS.getBedrockBlockStates().stream()
                 .map(BedrockBlockState::namespacedIdentifier).collect(Collectors.toSet());
+        this.nativeVanillaBlocks = bedrockBlockIdentifiers.stream()
+                .filter(identifier -> !BedrockProtocol.MAPPINGS.getBedrockDataDrivenBlocks().contains(identifier))
+                .collect(Collectors.toUnmodifiableSet());
         final List<BedrockBlockState> customBlockStates = new ArrayList<>();
         final Map<BlockState, BlockItemDescriptor> customDescriptors = new IdentityHashMap<>();
         final Map<BlockState, Integer> customJavaStates = new HashMap<>();
@@ -255,6 +260,19 @@ public class BlockStateRewriter implements StorableObject {
                     + " states could not be assigned after filling " + carriers.size() + " carriers");
         }
         return new CustomBlockVisualCache.Snapshot(visuals, stateMappings);
+    }
+
+    /** Native coefficients are independent of visual compilation and Java carrier assignment. */
+    public Float blockFriction(final int runtimeId) {
+        final BlockState state = this.blockState(runtimeId);
+        if (state == null) {
+            return null;
+        }
+        if (this.nativeVanillaBlocks.contains(state.namespacedIdentifier())) {
+            return NativeBlockFriction.vanilla(state.namespacedIdentifier());
+        }
+        final Float explicit = NativeBlockFriction.explicit(this.customBlockComponents.get(state));
+        return explicit != null ? explicit : this.genericCustomStates.contains(state) ? 0.6F : null;
     }
 
     /** Return an isolated snapshot for this registered runtime-state owner. */

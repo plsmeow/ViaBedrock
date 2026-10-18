@@ -57,7 +57,7 @@ class ClientPlayerMovementAttributeTest {
         this.attributesField = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityAttributes");
         this.attributesField.setAccessible(true);
         this.previousAttributes = this.attributesField.get(BedrockProtocol.MAPPINGS);
-        this.attributesField.set(BedrockProtocol.MAPPINGS, HashBiMap.create(Map.of("minecraft:movement_speed", 0)));
+        this.attributesField.set(BedrockProtocol.MAPPINGS, HashBiMap.create(Map.of("minecraft:movement_speed", 0, "minecraft:step_height", 1)));
         final ProtocolManager protocols = proxy(ProtocolManager.class, (ignored, method, arguments) -> {
             if (method.getName().equals("createPacketWrapper")) {
                 return new PacketWrapperImpl(ClientboundPackets26_3.UPDATE_ATTRIBUTES, null, null) {
@@ -84,6 +84,21 @@ class ClientPlayerMovementAttributeTest {
     void restoreGlobals() throws Exception {
         this.managerField.set(null, this.previousManager);
         this.attributesField.set(BedrockProtocol.MAPPINGS, this.previousAttributes);
+    }
+
+    @Test
+    void resendsNativeStepHeightWithoutChangingNativeAttributes() {
+        final Map<String, EntityAttribute> nativeAttributes = Map.copyOf(this.player.attributes());
+        for (int lifecycle = 0; lifecycle < 3; lifecycle++) {
+            this.player.sendStepHeight();
+            final PacketWrapper packet = this.lastPacket();
+            assertEquals(this.player.javaId(), packet.get(Types.VAR_INT, 0));
+            assertEquals(1, packet.get(Types.VAR_INT, 1));
+            assertEquals(1, packet.get(Types.VAR_INT, 2));
+            assertEquals(0, packet.get(Types.VAR_INT, 3));
+            assertEquals(0.5625D, packet.get(Types.DOUBLE, 0));
+            assertEquals(nativeAttributes, this.player.attributes());
+        }
     }
 
     @Test

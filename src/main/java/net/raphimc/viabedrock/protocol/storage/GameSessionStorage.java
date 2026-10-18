@@ -25,6 +25,7 @@ import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.DimensionDefinition;
 import net.raphimc.viabedrock.protocol.data.JavaRegistries;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GeneratorType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ChatRestrictionLevel;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Difficulty;
@@ -36,12 +37,14 @@ import java.util.Set;
 
 public class GameSessionStorage extends StoredObject {
 
+    private String bedrockBaseGameVersionText = "";
     private CompoundTag javaRegistries;
     private CompoundTag bedrockBiomeDefinitions = BedrockProtocol.MAPPINGS.getBedrockBiomeDefinitions();
     private final Map<String, DimensionDefinition> bedrockDimensionDefinitions = new HashMap<>();
     private final Set<String> availableEntityIdentifiers = new HashSet<>(BedrockProtocol.MAPPINGS.getBedrockEntities().keySet());
     private Semver bedrockVanillaVersion;
     private boolean flatGenerator;
+    private int bedrockGenerator = GeneratorType.Undefined.getValue();
     private int movementRewindHistorySize;
     private GameType levelGameType;
     private Difficulty difficulty = Difficulty.Unknown;
@@ -109,6 +112,22 @@ public class GameSessionStorage extends StoredObject {
 
     public void setBedrockVanillaVersion(final Semver bedrockVanillaVersion) {
         this.bedrockVanillaVersion = bedrockVanillaVersion;
+    }
+
+    public String getBedrockBaseGameVersionText() {
+        return this.bedrockBaseGameVersionText;
+    }
+
+    public void setBedrockBaseGameVersionText(final String version) {
+        this.bedrockBaseGameVersionText = version;
+    }
+
+    public int getBedrockGenerator() {
+        return this.bedrockGenerator;
+    }
+
+    public void setBedrockGenerator(final int generator) {
+        this.bedrockGenerator = generator;
     }
 
     public boolean isFlatGenerator() {

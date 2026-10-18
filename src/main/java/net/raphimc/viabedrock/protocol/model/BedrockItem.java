@@ -18,8 +18,12 @@
 package net.raphimc.viabedrock.protocol.model;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.nbt.tag.ShortTag;
+import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.item.Item;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
 
 import java.util.Arrays;
 import java.util.Objects;
@@ -118,6 +122,21 @@ public class BedrockItem implements Item {
     @Override
     public void setTag(final CompoundTag tag) {
         this.tag = tag;
+    }
+
+    public int enchantmentLevel(final Enchant_Type enchantment) {
+        if (this.isEmpty() || this.tag == null || !(this.tag.get("ench") instanceof ListTag<?> enchantments)) {
+            return 0;
+        }
+        for (Tag entry : enchantments) {
+            if (entry instanceof CompoundTag compound) {
+                final int enchantmentId = compound.get("id") instanceof ShortTag value ? value.asInt() & 0xFF : 0;
+                if (enchantmentId == enchantment.getValue()) {
+                    return compound.get("lvl") instanceof ShortTag level ? level.asInt() : 0;
+                }
+            }
+        }
+        return 0;
     }
 
     @Override

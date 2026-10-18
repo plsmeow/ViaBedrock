@@ -22,14 +22,14 @@ import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
-import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
-import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
-import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.MovementEffect;
+import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.util.EnumUtil;
 import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -37,10 +37,14 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.DataItemType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MovementEffectType;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.BossEventOperationType;
 import net.raphimc.viabedrock.protocol.model.EntityProperties;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.EntityMetadataRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.VehiclePredictionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 
@@ -59,6 +63,7 @@ public class Entity {
     protected final UserConnection user;
     protected final long uniqueId;
     protected final long runtimeId;
+    private final Map<MovementEffectType, MovementEffect> movementEffects = new EnumMap<>(MovementEffectType.class);
     protected final String type;
     protected final int javaId;
     protected final UUID javaUuid;
@@ -72,6 +77,12 @@ public class Entity {
     private Position3f lastReceivedRotation;
     private short lastReceivedMovementFlags = 0xFF;
     private long lastReceivedInterpolationTicks;
+    private Position3f admittedPosition;
+    private ActorSpatialCommand.Action spatialAction = ActorSpatialCommand.Action.MOVE;
+    private short admittedMovementFlags = 0xFF;
+    private long admittedInterpolationTicks;
+    private long spatialRevision;
+    private ActorSpatialCommand publishedSpatialCommand;
     /**
      * pitch, yaw, headYaw
      */
@@ -129,6 +140,8 @@ public class Entity {
         if (this.publishedNativeState != null && this.nativeStateAvailable()) {
             this.sendNativeActorMessage(new NativeActorMessage.Remove(this.javaUuid(), this.nativeLifetime, this instanceof ClientPlayerEntity));
             this.publishedNativeState = null;
+            this.publishedNativeBounds = null;
+            this.publishedSpatialCommand = null;
         }
         if (this.hasBossBar) {
             this.hasBossBar = false;
@@ -166,6 +179,7 @@ public class Entity {
                 // ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received unknown entity data: " + dataId + " for entity type: " + this.type);
             }
         }
+        this.finishEntityDataUpdate(javaEntityData);
         this.onEntityDataChanged();
     }
 
@@ -202,6 +216,31 @@ public class Entity {
 
     public long uniqueId() {
         return this.uniqueId;
+    }
+
+    public void setMovementEffect(final MovementEffect effect) {
+        final MovementEffectType type = MovementEffectType.getByValue(effect.type());
+        if (type != null) {
+            // Native commands can force a transition from an older tick. Retain packet arrival order;
+            // the client's prediction timeline decides admission against locally predicted state.
+            this.movementEffects.put(type, effect);
+        }
+    }
+
+    public void sendMovementEffectSnapshot() {
+        if (!this.user.get(ChannelStorage.class).hasChannel(MovementEffect.CHANNEL)) {
+            return;
+        }
+        for (final MovementEffect effect : this.movementEffects.values()) {
+            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+            packet.write(Types.STRING, MovementEffect.CHANNEL);
+            packet.write(MovementEffect.TYPE, effect);
+            packet.send(BedrockProtocol.class);
+        }
+    }
+
+    public MovementEffect movementEffect(final MovementEffectType type) {
+        return this.movementEffects.get(type);
     }
 
     public long runtimeId() {
@@ -257,6 +296,23 @@ public class Entity {
         this.lastReceivedInterpolationTicks = interpolationTicks;
     }
 
+    /** Retain admitted network movement independently of ignored updates and live simulation. */
+    public void admitSpatialUpdate(final Position3f position, final short flags, final long interpolationTicks) {
+        this.spatialAction = ActorSpatialCommand.Action.MOVE;
+        this.admittedPosition = position;
+        this.admittedMovementFlags = flags;
+        this.admittedInterpolationTicks = interpolationTicks;
+        this.spatialRevision = Math.incrementExact(this.spatialRevision);
+        this.sendNativeSpatialCommand(false);
+    }
+
+    /** Retire interpolation independently of the absolute/delta receive cache and admitted history. */
+    public final void clearSpatialInterpolation() {
+        this.spatialAction = ActorSpatialCommand.Action.CLEAR_INTERPOLATION;
+        this.spatialRevision = Math.incrementExact(this.spatialRevision);
+        this.sendNativeSpatialCommand(false);
+    }
+
     public Position3f javaPosition() {
         return this.position.subtract(0F, this.eyeOffset(), 0F);
     }
@@ -265,10 +321,24 @@ public class Entity {
         this.setPosition(position.add(0F, this.eyeOffset(), 0F));
     }
 
+    /** Local vehicle movement must not invalidate authority-owned mount epochs. */
+    public void setPredictedJavaPosition(final Position3f position) {
+        this.updatePosition(position.add(0F, this.eyeOffset(), 0F));
+    }
+
     public void setPosition(final Position3f position) {
         if (this.lastReceivedPosition == null) {
             this.lastReceivedPosition = position;
+            this.admittedPosition = position;
         }
+        this.updatePosition(position);
+        final VehiclePredictionStorage vehicles = this.user != null ? this.user.get(VehiclePredictionStorage.class) : null;
+        if (vehicles != null) {
+            vehicles.invalidate(this);
+        }
+    }
+
+    private void updatePosition(final Position3f position) {
         this.position = position;
     }
 
@@ -349,16 +419,19 @@ public class Entity {
     public void addPassenger(final long passengerRuntimeId) {
         if (!this.passengers.contains(passengerRuntimeId)) {
             this.passengers.add(passengerRuntimeId);
+            this.refreshVehiclePrediction();
         }
     }
 
     public void addPrimaryPassenger(final long passengerUniqueId) {
         this.passengers.remove(passengerUniqueId);
         this.passengers.add(0, passengerUniqueId);
+        this.refreshVehiclePrediction();
     }
 
     public void removePassenger(final long passengerRuntimeId) {
         this.passengers.remove(passengerRuntimeId);
+        this.refreshVehiclePrediction();
     }
 
     public List<Long> passengers() {
@@ -367,6 +440,15 @@ public class Entity {
 
     public void setMountEntityRuntimeId(final long runtimeId) {
         this.mountRuntimeId = runtimeId;
+        this.refreshVehiclePrediction();
+    }
+
+    protected final void refreshVehiclePrediction() {
+        final VehiclePredictionStorage vehicles = this.user != null ? this.user.get(VehiclePredictionStorage.class) : null;
+        if (vehicles != null) {
+            vehicles.refresh();
+        }
+        this.sendNativeSpatialCommand(false);
     }
 
     public long mountEntityRuntimeId() {
@@ -385,7 +467,12 @@ public class Entity {
         return EntityMetadataRewriter.rewrite(this.user, this, id, entityData, javaEntityData);
     }
 
+    /** Append metadata that depends on the final state of a sparse native update. */
+    protected void finishEntityDataUpdate(final List<EntityData> javaEntityData) {
+    }
+
     protected void onEntityDataChanged() {
+        this.refreshVehiclePrediction();
         this.sendNativeActorSnapshot();
     }
 
@@ -426,6 +513,33 @@ public class Entity {
                 this.publishedNativeBounds = bounds;
             }
         }
+        this.sendNativeSpatialCommand(force);
+    }
+
+    public final void sendNativeSpatialCommand(final boolean force) {
+        if (this.publishedNativeState == null || !this.nativeStateAvailable() || this.admittedPosition == null
+                || !this.user.get(ChannelStorage.class).hasChannel(ActorSpatialCommand.CHANNEL)
+                || this.user.get(EntityTracker.class).getEntityByUid(this.uniqueId()) != this) {
+            return;
+        }
+        final var command = this.nativeSpatialCommand();
+        if (force || !command.equals(this.publishedSpatialCommand)) {
+            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+            payload.write(Types.STRING, ActorSpatialCommand.CHANNEL);
+            payload.write(ActorSpatialCommand.TYPE, command);
+            payload.send(BedrockProtocol.class);
+            this.publishedSpatialCommand = command;
+        }
+    }
+
+    public final ActorSpatialCommand nativeSpatialCommand() {
+        final var tracker = this.user == null ? null : this.user.get(EntityTracker.class);
+        // The horse writer sets VehicleInputIntent.mIsClientPredicted only for a saddled, tamed local controller.
+        final boolean clientPredicted = tracker != null && this instanceof AbstractHorseEntity && tracker.isLocallyControlledVehicle(this);
+        return new ActorSpatialCommand(this.spatialAction, this.javaId(), this.javaUuid(), this.nativeLifetime,
+                this instanceof ClientPlayerEntity, this.spatialRevision, this.admittedPosition,
+                this.admittedMovementFlags, this.admittedInterpolationTicks, !(this instanceof PlayerEntity),
+                this instanceof LivingEntity, clientPredicted, this.eyeOffset());
     }
 
     public final NativeActorBoundsMessage nativeActorBounds() {

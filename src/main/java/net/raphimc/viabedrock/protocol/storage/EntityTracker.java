@@ -343,6 +343,15 @@ public class EntityTracker extends StoredObject {
     public void markNativeActorsJoined() {
         this.nativeActorsJoined = true;
         this.sendNativeActorSnapshots();
+        this.sendMovementEffectSnapshots();
+        this.sendUnderwaterMovementSnapshots();
+        this.sendFlightMovementSnapshot();
+    }
+
+    public void sendFlightMovementSnapshot() {
+        if (this.clientPlayerEntity != null) {
+            this.clientPlayerEntity.sendFlightMovementSnapshot();
+        }
     }
 
     public List<Entity> getEntities() {
@@ -351,6 +360,22 @@ public class EntityTracker extends StoredObject {
 
     public void sendNativeActorSnapshots() {
         this.entities.values().forEach(entity -> entity.sendNativeActorSnapshot(true));
+    }
+
+    public void sendMovementEffectSnapshots() {
+        if (this.nativeActorsJoined) {
+            this.entities.values().forEach(Entity::sendMovementEffectSnapshot);
+        }
+    }
+
+    public void sendUnderwaterMovementSnapshots() {
+        if (this.nativeActorsJoined) {
+            for (Entity entity : this.entities.values()) {
+                if (entity instanceof LivingEntity livingEntity) {
+                    livingEntity.sendUnderwaterMovementSnapshot();
+                }
+            }
+        }
     }
 
     public void sendNativeCustomEntitySnapshot() {
@@ -394,6 +419,20 @@ public class EntityTracker extends StoredObject {
 
     public ItemFrame getItemFrameByJid(final int javaId) {
         return this.itemFramesByJavaId.get(javaId);
+    }
+
+    /** Native vehicle control follows the first passenger, with saddle and tame gates for horses. */
+    public boolean isLocallyControlledVehicle(final Entity vehicle) {
+        if (!(vehicle instanceof BoatEntity || vehicle instanceof AbstractHorseEntity)
+                || this.getEntityByRid(vehicle.runtimeId()) != vehicle || vehicle.passengers().isEmpty()) {
+            return false;
+        }
+        if (vehicle instanceof AbstractHorseEntity horse && !horse.isClientPredicted()) {
+            return false;
+        }
+        final Entity controller = this.getEntityByUid(vehicle.passengers().getFirst());
+        return controller != null && controller == this.getClientPlayer()
+                && this.getEntityByRid(controller.runtimeId()) == controller;
     }
 
     public ClientPlayerEntity getClientPlayer() {

@@ -75,27 +75,27 @@ class ClientPlayerPacketsTest {
     void shieldUseKeepsBedrockSneakActiveAcrossPhysicalSneakChanges() {
         final ClientPlayerEntity player = player();
         player.setShieldBlockingHand(InteractionHand.OFF_HAND);
-        player.updateBedrockSneakingInput();
+        player.updateBedrockSneakingInput(player.isSneaking());
         assertTrue(player.isBedrockSneaking());
         assertTrue(player.authInputData().contains(PlayerAuthInputData.StartSneaking));
         assertTrue(player.authInputData().contains(PlayerAuthInputData.Sneaking));
 
         player.authInputData().clear();
         player.setSneaking(true);
-        player.updateBedrockSneakingInput();
+        player.updateBedrockSneakingInput(player.isSneaking());
         assertTrue(player.authInputData().contains(PlayerAuthInputData.Sneaking));
         assertFalse(player.authInputData().contains(PlayerAuthInputData.StartSneaking));
         assertFalse(player.authInputData().contains(PlayerAuthInputData.StopSneaking));
 
         player.authInputData().clear();
         player.setShieldBlockingHand(null);
-        player.updateBedrockSneakingInput();
+        player.updateBedrockSneakingInput(player.isSneaking());
         assertTrue(player.isBedrockSneaking());
         assertFalse(player.authInputData().contains(PlayerAuthInputData.StopSneaking));
 
         player.authInputData().clear();
         player.setSneaking(false);
-        player.updateBedrockSneakingInput();
+        player.updateBedrockSneakingInput(player.isSneaking());
         assertFalse(player.isBedrockSneaking());
         assertTrue(player.authInputData().contains(PlayerAuthInputData.StopSneaking));
     }
@@ -104,15 +104,35 @@ class ClientPlayerPacketsTest {
     void releasingShieldUseStopsBedrockSneakWithoutPhysicalCrouch() {
         final ClientPlayerEntity player = player();
         player.setShieldBlockingHand(InteractionHand.MAIN_HAND);
-        player.updateBedrockSneakingInput();
+        player.updateBedrockSneakingInput(player.isSneaking());
         player.authInputData().clear();
 
         player.setShieldBlockingHand(null);
-        player.updateBedrockSneakingInput();
+        player.updateBedrockSneakingInput(player.isSneaking());
 
         assertFalse(player.isBedrockSneaking());
         assertTrue(player.authInputData().contains(PlayerAuthInputData.StopSneaking));
         assertFalse(player.isSneaking());
+    }
+
+    @Test
+    void forcedCrouchingDoesNotInventPhysicalSneakInput() {
+        final ClientPlayerEntity player = player();
+        player.updateBedrockSneakingInput(true);
+        assertTrue(player.isBedrockSneaking());
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.StartSneaking));
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.Sneaking));
+        assertFalse(player.authInputData().contains(PlayerAuthInputData.SneakDown));
+        assertFalse(player.authInputData().contains(PlayerAuthInputData.WantDown));
+
+        player.authInputData().clear();
+        player.setSneaking(true);
+        player.updateBedrockSneakingInput(false);
+        assertFalse(player.isBedrockSneaking());
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.StopSneaking));
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.SneakDown));
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.WantDown));
+        assertFalse(player.authInputData().contains(PlayerAuthInputData.Sneaking));
     }
 
     @Test

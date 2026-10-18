@@ -21,6 +21,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.util.Pair;
@@ -34,6 +35,7 @@ import net.raphimc.viabedrock.protocol.PlayerActionPacketFactory;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
@@ -41,6 +43,9 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
+import net.raphimc.viabedrock.api.model.FlightMovementContext;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
@@ -48,6 +53,9 @@ import net.raphimc.viabedrock.protocol.storage.CommandsStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerModeStorage;
+import net.raphimc.viabedrock.protocol.storage.VehiclePredictionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.*;
@@ -97,6 +105,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private GameType gameType;
     private GameMode javaGameMode;
     private boolean cancelNextSwingPacket;
+    private boolean flightLegacyFriction;
     private BlockBreakingInfo blockBreakingInfo;
 
     public ClientPlayerEntity(final UserConnection user, final long runtimeId, final UUID javaUuid, final PlayerAbilities abilities) {
@@ -108,6 +117,18 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.attributes.put("minecraft:player.level", new EntityAttribute("minecraft:player.level", 0F, 0F, 24791F));
 
         this.gameSession = user.get(GameSessionStorage.class);
+    }
+
+    public void sendStepHeight() {
+        // Native 1.26.51 player initialization sets MaxAutoStepComponent to 9/16.
+        // This is client simulation state, not a Bedrock network attribute.
+        final PacketWrapper attributes = PacketWrapper.create(ClientboundPackets26_3.UPDATE_ATTRIBUTES, this.user);
+        attributes.write(Types.VAR_INT, this.javaId); // entity id
+        attributes.write(Types.VAR_INT, 1); // attribute count
+        attributes.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEntityAttributes().get(Attributes.STEP_HEIGHT)); // attribute id
+        attributes.write(Types.DOUBLE, 0.5625D); // base value
+        attributes.write(Types.VAR_INT, 0); // modifier count
+        attributes.send(BedrockProtocol.class);
     }
 
     @Override
@@ -132,6 +153,16 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void writePlayerPositionPacketToClient(final PacketWrapper wrapper, final Set<Relative> relatives, final boolean fakeTeleport) {
+        this.writePlayerPositionPacketToClient(wrapper, relatives, fakeTeleport, Position3f.ZERO);
+    }
+
+    public void writePlayerPositionPacketToClient(final PacketWrapper wrapper, final Set<Relative> relatives,
+                                                  final boolean fakeTeleport, final Position3f velocity) {
+        this.writePlayerPositionPacketToClient(wrapper, relatives, fakeTeleport, velocity, this.position);
+    }
+
+    public void writePlayerPositionPacketToClient(final PacketWrapper wrapper, final Set<Relative> relatives,
+                                                  final boolean fakeTeleport, final Position3f velocity, final Position3f position) {
         this.serverSideTeleportConfirmed = false;
         this.pendingTeleportId = this.teleportId.getAndIncrement() * (fakeTeleport ? -1 : 1);
         if (!fakeTeleport) {
@@ -139,12 +170,12 @@ public class ClientPlayerEntity extends PlayerEntity {
         }
 
         wrapper.write(Types.VAR_INT, this.pendingTeleportId); // teleport id
-        wrapper.write(Types.DOUBLE, relatives.contains(Relative.X) ? 0D : (double) this.position.x()); // x
-        wrapper.write(Types.DOUBLE, relatives.contains(Relative.Y) ? 0D : (double) (this.position.y() - this.eyeOffset())); // y
-        wrapper.write(Types.DOUBLE, relatives.contains(Relative.Z) ? 0D : (double) this.position.z()); // z
-        wrapper.write(Types.DOUBLE, 0D); // velocity x
-        wrapper.write(Types.DOUBLE, 0D); // velocity y
-        wrapper.write(Types.DOUBLE, 0D); // velocity z
+        wrapper.write(Types.DOUBLE, relatives.contains(Relative.X) ? 0D : (double) position.x()); // x
+        wrapper.write(Types.DOUBLE, relatives.contains(Relative.Y) ? 0D : (double) (position.y() - this.eyeOffset())); // y
+        wrapper.write(Types.DOUBLE, relatives.contains(Relative.Z) ? 0D : (double) position.z()); // z
+        wrapper.write(Types.DOUBLE, (double) velocity.x()); // velocity x
+        wrapper.write(Types.DOUBLE, (double) velocity.y()); // velocity y
+        wrapper.write(Types.DOUBLE, (double) velocity.z()); // velocity z
         wrapper.write(Types.FLOAT, relatives.contains(Relative.Y_ROT) ? 0F : this.rotation.y()); // yaw
         wrapper.write(Types.FLOAT, relatives.contains(Relative.X_ROT) ? 0F : this.rotation.x()); // pitch
         wrapper.write(Types.INT, EnumUtil.getIntBitmaskFromEnumSet(relatives, Relative::ordinal)); // flags
@@ -170,6 +201,16 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void sendSwingPacketToServer() {
         ActorSwingPacketFactory.sendSwing(this.user, this.runtimeId, ActorSwingSource.Attack, HandSlot.Mainhand);
+    }
+
+    /** Apply a matching completed frame through the same admission gates as Java movement. */
+    public boolean updatePredictionPosition(final Position3f javaPosition) {
+        final Position3f newPosition = javaPosition.add(0F, this.eyeOffset(), 0F);
+        if (!this.preMove(newPosition, null, this.onGround, false)) {
+            return false;
+        }
+        this.position = newPosition;
+        return true;
     }
 
     public void updatePlayerPosition(final short flags) {
@@ -224,6 +265,11 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.horizontalCollision = (flags & MovePlayerFlag.HORIZONTAL_COLLISION.getBit()) != 0;
     }
 
+    /** Completed mount physics cannot release the player's existing position synchronization wait. */
+    public boolean canReportVehiclePrediction() {
+        return !this.waitingForPositionSync && !this.wasInsideUnloadedChunk;
+    }
+
     public void confirmTeleport(final int teleportId) {
         if (teleportId == 0) {
             return;
@@ -264,6 +310,14 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.authInputData.addAll(Arrays.asList(data));
     }
 
+    /** Keeps only the input that a tick without PlayerAuthInput still owes the next sent tick. */
+    public void discardUnsentAuthInput() {
+        // A transition describes the tick that produced it. The first input after respawn must not
+        // replay death-time pairs such as StartSprinting and StopSprinting. The teleport
+        // acknowledgement and queued block actions still need delivery.
+        this.authInputData.retainAll(EnumSet.of(PlayerAuthInputData.HandledTeleport, PlayerAuthInputData.PerformBlockActions));
+    }
+
     public List<AuthInputBlockAction> authInputBlockActions() {
         return this.authInputBlockActions;
     }
@@ -277,6 +331,10 @@ public class ClientPlayerEntity extends PlayerEntity {
     public void setPosition(final Position3f position) {
         super.setPosition(position);
         this.prevPosition = position;
+        final PlayerPredictionStorage predictions = this.user.get(PlayerPredictionStorage.class);
+        if (predictions != null) {
+            predictions.discardPending();
+        }
     }
 
     @Override
@@ -337,6 +395,46 @@ public class ClientPlayerEntity extends PlayerEntity {
         javaAbilities.write(Types.BYTE, flags); // flags
         javaAbilities.write(Types.FLOAT, abilities.getFloatValue(AbilitiesIndex.FlySpeed)); // fly speed
         javaAbilities.write(Types.FLOAT, abilities.getFloatValue(AbilitiesIndex.WalkSpeed)); // walk speed
+        this.sendFlightMovementSnapshot();
+    }
+
+    public void sendFlightMovementSnapshot() {
+        this.sendFlightMovementSnapshot(true);
+    }
+
+    private void sendFlightMovementSnapshot(final boolean sendMode) {
+        if (sendMode) {
+            final PlayerModeStorage modes = this.user.get(PlayerModeStorage.class);
+            if (modes != null) {
+                modes.send(this.user, false, 0);
+            }
+        }
+        if (this.user.getProtocolInfo().getServerState() != State.PLAY
+                || !this.user.get(EntityTracker.class).nativeActorsJoined()
+                || !this.user.get(ChannelStorage.class).hasChannel(FlightMovementContext.CHANNEL)) {
+            return;
+        }
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+        packet.write(Types.STRING, FlightMovementContext.CHANNEL);
+        packet.write(FlightMovementContext.TYPE, new FlightMovementContext(this.javaId, this.gameType.getValue(),
+                this.gameSession.getLevelGameType().getValue(), this.abilities.getFloatValue(AbilitiesIndex.VerticalFlySpeed), this.entityFlags().contains(ActorFlags.USES_LEGACY_FRICTION),
+                this.flightModifier("minecraft:friction_modifier"), this.flightModifier("minecraft:air_drag_modifier")));
+        packet.send(BedrockProtocol.class);
+    }
+
+    private float flightModifier(final String name) {
+        final EntityAttribute attribute = this.attributes.get(name);
+        return attribute != null ? attribute.computeClampedValue() : 1F;
+    }
+
+    @Override
+    protected void finishEntityDataUpdate(final List<EntityData> javaEntityData) {
+        super.finishEntityDataUpdate(javaEntityData);
+        final boolean legacy = this.entityFlags().contains(ActorFlags.USES_LEGACY_FRICTION);
+        if (legacy != this.flightLegacyFriction) {
+            this.flightLegacyFriction = legacy;
+            this.sendFlightMovementSnapshot();
+        }
     }
 
     public boolean isInitiallySpawned() {
@@ -353,6 +451,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void setDimensionChangeInfo(final DimensionChangeInfo dimensionChangeInfo) {
         this.dimensionChangeInfo = dimensionChangeInfo;
+        this.refreshVehiclePrediction();
     }
 
     public Set<InputFlag> inputFlags() {
@@ -423,11 +522,13 @@ public class ClientPlayerEntity extends PlayerEntity {
         return this.bedrockSneaking;
     }
 
-    public void updateBedrockSneakingInput() {
-        final boolean shouldSneak = this.sneaking || this.isShieldBlocking();
+    public void updateBedrockSneakingInput(final boolean postureSneaking) {
+        if (this.sneaking || this.isShieldBlocking()) {
+            this.addAuthInputData(PlayerAuthInputData.SneakDown, PlayerAuthInputData.WantDown);
+        }
+        final boolean shouldSneak = postureSneaking || this.isShieldBlocking();
         if (shouldSneak) {
-            this.addAuthInputData(PlayerAuthInputData.SneakDown, PlayerAuthInputData.Sneaking,
-                    PlayerAuthInputData.WantDown);
+            this.addAuthInputData(PlayerAuthInputData.Sneaking);
         }
         if (shouldSneak != this.bedrockSneaking) {
             this.addAuthInputData(shouldSneak ? PlayerAuthInputData.StartSneaking : PlayerAuthInputData.StopSneaking);
@@ -516,6 +617,10 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void updateJavaGameMode() {
         this.javaGameMode = GameTypeRewriter.getEffectiveGameMode(this.gameType, this.gameSession.getLevelGameType());
+        final VehiclePredictionStorage vehicles = this.user.get(VehiclePredictionStorage.class);
+        if (vehicles != null) {
+            vehicles.invalidate(this);
+        }
 
         final PlayerAbilities.AbilitiesLayer abilitiesLayer = this.abilities.getOrCreateCacheLayer();
         switch (this.javaGameMode) {
@@ -540,6 +645,7 @@ public class ClientPlayerEntity extends PlayerEntity {
                 abilitiesLayer.setAbility(AbilitiesIndex.NoClip, false);
             }
         }
+        this.sendFlightMovementSnapshot(false);
     }
 
     public boolean checkCancelSwingPacket() {
@@ -614,6 +720,11 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     private boolean preMove(final Position3f newPosition, final Position3f newRotation, final boolean newOnGround) {
+        return this.preMove(newPosition, newRotation, newOnGround, true);
+    }
+
+    private boolean preMove(final Position3f newPosition, final Position3f newRotation, final boolean newOnGround,
+                            final boolean requireChange) {
         final ChunkTracker chunkTracker = this.user.get(ChunkTracker.class);
 
         // Allow position packet which is sent immediately after confirming a teleport
@@ -653,15 +764,8 @@ public class ClientPlayerEntity extends PlayerEntity {
             return false;
         }
 
-        if (newPosition != null && !this.position.equals(newPosition)) {
-            return true;
-        } else if (newRotation != null && !this.rotation.equals(newRotation)) {
-            return true;
-        } else if (this.onGround != newOnGround) {
-            return true;
-        }
-
-        return false;
+        return !requireChange || newPosition != null && !this.position.equals(newPosition)
+                || newRotation != null && !this.rotation.equals(newRotation) || this.onGround != newOnGround;
     }
 
     public record DimensionChangeInfo(Long loadingScreenId) {

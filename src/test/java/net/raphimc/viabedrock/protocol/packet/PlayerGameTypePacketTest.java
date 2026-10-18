@@ -28,6 +28,13 @@ import com.viaversion.viaversion.api.platform.providers.ViaProviders;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
 import net.raphimc.viabedrock.protocol.storage.ScoreboardTracker;
+import net.raphimc.viabedrock.api.model.PlayerModeMessage;
+import net.raphimc.viabedrock.protocol.storage.PlayerModeStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.api.model.PlayerPrediction;
+import net.raphimc.viabedrock.api.model.PlayerPosture;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
@@ -131,6 +138,51 @@ final class PlayerGameTypePacketTest {
         }
     }
 
+    @Test
+    void negotiatedModeEventsFollowJavaDefaultsAndKeepTheActualInputTick() throws Exception {
+        final var fixture = new Fixture();
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of(PlayerModeMessage.CHANNEL));
+        fixture.storage.put(ChannelStorage.class, channels);
+        fixture.storage.put(PlayerModeStorage.class, new PlayerModeStorage());
+        final var predictions = new PlayerPredictionStorage();
+        fixture.storage.put(PlayerPredictionStorage.class, predictions);
+        predictions.remember(100, null);
+        predictions.remember(101, prediction(21));
+        predictions.remember(102, prediction(22));
+        final var joined = EntityTracker.class.getDeclaredField("nativeActorsJoined");
+        joined.setAccessible(true);
+        joined.set(fixture.storage.get(EntityTracker.class), true);
+        fixture.updatePlayer(10, GameType.Default, 101);
+        assertEquals(2, fixture.sent.size());
+        final var event = Unpooled.wrappedBuffer(fixture.sent.get(0));
+        final var payload = Unpooled.wrappedBuffer(fixture.sent.get(1));
+        try {
+            assertEquals(ClientboundPackets26_3.GAME_EVENT.getId(), Types.VAR_INT.readPrimitive(event));
+            assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
+            assertEquals(PlayerModeMessage.CHANNEL, Types.STRING.read(payload));
+            final var message = PlayerModeMessage.TYPE.read(payload);
+            assertTrue(message.change());
+            assertEquals(101, message.timing().tick());
+            assertEquals(21, message.timing().sourceFrame());
+            assertEquals(22, message.timing().followingFrame());
+            assertEquals(GameType.Default.getValue(), message.state().gameType());
+            assertEquals(GameType.Survival.getValue(), message.state().eventMode());
+            assertEquals(fixture.local.nativeActorSnapshot().lifetime(), message.lifetime());
+        } finally {
+            event.release();
+            payload.release();
+        }
+        channels.removeChannels(List.of(PlayerModeMessage.CHANNEL));
+        fixture.sent.clear();
+        fixture.updatePlayer(10, GameType.Spectator, 102);
+        assertEquals(1, fixture.sent.size());
+    }
+
+    private static PlayerPrediction prediction(final long frame) {
+        return new PlayerPrediction(frame, new Position3f(0, 0, 0), new Position3f(0, 0, 0), PlayerPosture.STANDING, false, false, false, false, 1F);
+    }
+
     private static final class Fixture {
         private final Map<Class<?>, Object> storage = new HashMap<>();
         private final List<byte[]> sent = new ArrayList<>();
@@ -195,11 +247,15 @@ final class PlayerGameTypePacketTest {
         }
 
         private PacketWrapper updatePlayer(final long uniqueId, final GameType gameType) throws Exception {
+            return this.updatePlayer(uniqueId, gameType, 0);
+        }
+
+        private PacketWrapper updatePlayer(final long uniqueId, final GameType gameType, final long tick) throws Exception {
             final var input = Unpooled.buffer();
             try {
                 BedrockTypes.VAR_INT.write(input, gameType.getValue());
                 BedrockTypes.VAR_LONG.write(input, uniqueId);
-                BedrockTypes.UNSIGNED_VAR_LONG.write(input, 0L);
+                BedrockTypes.UNSIGNED_VAR_LONG.write(input, tick);
                 return this.translate(ClientboundBedrockPackets.UPDATE_PLAYER_GAME_TYPE, input);
             } finally {
                 input.release();

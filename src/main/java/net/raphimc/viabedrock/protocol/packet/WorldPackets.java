@@ -198,6 +198,7 @@ public final class WorldPackets {
             wrapper.send(BedrockProtocol.class);
             wrapper.cancel();
             newEntityTracker.markNativeActorsJoined();
+            clientPlayer.sendStepHeight();
             clientPlayer.sendPlayerPositionPacketToClient(Relative.NONE);
             clientPlayer.sendAttribute("minecraft:health"); // Java client always resets health on respawn, but Bedrock client keeps health when switching dimensions
             clientPlayer.sendEffects(); // Java client always resets effects on respawn. Resend them

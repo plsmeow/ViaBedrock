@@ -85,14 +85,14 @@ class EntityTrackerTest {
         tracker.addEntity(player, false);
         final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_3.PIG.identifier(), EntityTypes26_3.PIG);
         vehicle.setPosition(new Position3f(12F, 64F, 8F));
-        player.setPosition(new Position3f(0F, 65.62F, 0F));
+        player.setPosition(new Position3f(0F, 65.62001F, 0F));
         player.setMountEntityRuntimeId(vehicle.runtimeId());
         vehicle.addPassenger(player.uniqueId());
 
         tracker.removeEntity(vehicle);
 
         assertEquals(-1, player.mountEntityRuntimeId());
-        assertEquals(new Position3f(12F, 65.62F, 8F), player.position());
+        assertEquals(new Position3f(12F, 65.62001F, 8F), player.position());
         assertSame(player, tracker.getEntityByUid(player.uniqueId()));
     }
 

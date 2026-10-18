@@ -27,6 +27,8 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
+import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
@@ -51,9 +53,11 @@ import net.raphimc.viabedrock.protocol.provider.SkinProvider;
 import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerWaypointTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
@@ -161,12 +165,12 @@ public final class OtherPlayerPackets {
             final Position3f rotation = wrapper.read(BedrockTypes.POSITION_3F); // rotation
             final PositionMode mode = PositionMode.getByValue(wrapper.read(Types.BYTE), PositionMode.OnlyHeadRot); // mode
             final boolean onGround = wrapper.read(Types.BOOLEAN); // on ground
-            wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // riding entity runtime id
+            final long ridingEntityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // riding entity runtime id
             if (wrapper.read(Types.BOOLEAN) && mode == PositionMode.Teleport) {
                 wrapper.read(BedrockTypes.INT_LE); // teleportation cause
                 wrapper.read(BedrockTypes.INT_LE); // entity type
             }
-            wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
+            final long tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
 
             final Entity entity = entityTracker.getEntityByRid(entityRuntimeId);
             if (entity == null) {
@@ -188,9 +192,31 @@ public final class OtherPlayerPackets {
                 return;
             }
 
+            if (mode == PositionMode.Teleport && ridingEntityRuntimeId == 0 && entity instanceof ClientPlayerEntity clientPlayer
+                    && replaysNearTeleport(wrapper, clientPlayer, position, tick)) {
+                clientPlayer.setRotation(rotation);
+                final PlayerPredictionStorage predictions = wrapper.user().get(PlayerPredictionStorage.class);
+                final MovementCorrectionTiming timing = new MovementCorrectionTiming(tick, predictions.inputTick(),
+                        predictions.inputFrame(), predictions.oldestInputTick(), predictions.clientFrame(tick + 1));
+                wrapper.setPacketType(ClientboundPackets26_3.PLAYER_POSITION);
+                clientPlayer.writePlayerPositionPacketToClient(wrapper, Relative.NONE, false, Position3f.ZERO, position);
+                final PacketWrapper state = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                state.write(Types.STRING, PlayerCorrection.CHANNEL);
+                state.write(PlayerCorrection.TYPE, PlayerCorrection.teleport(clientPlayer.javaId(), clientPlayer.javaUuid(),
+                        clientPlayer.nativeActorSnapshot().lifetime(), wrapper.get(Types.VAR_INT, 0), timing, position, clientPlayer.eyeOffset(),
+                        onGround));
+                state.send(BedrockProtocol.class);
+                predictions.discardPending();
+                return;
+            }
+
             entity.setPosition(position);
             entity.setRotation(rotation);
             entity.setOnGround(onGround);
+            if (entity instanceof PlayerEntity && !(entity instanceof ClientPlayerEntity) && (mode == PositionMode.Teleport || mode == PositionMode.Respawn)
+                    && (ridingEntityRuntimeId == 0 || entityTracker.getEntityByRid(ridingEntityRuntimeId) == null)) {
+                entity.clearSpatialInterpolation();
+            }
 
             if ((mode == PositionMode.Teleport || mode == PositionMode.Respawn) && entity instanceof ClientPlayerEntity clientPlayer) {
                 wrapper.setPacketType(ClientboundPackets26_3.PLAYER_POSITION);
@@ -259,6 +285,26 @@ public final class OtherPlayerPackets {
                 wrapper.cancel();
             }
         });
+    }
+
+    /**
+     * Native receiver 0x1410ca380 queues a mode-2 MovePlayer below 16 blocks into retained history.
+     * Exactly 16 or more, mode 1 and missing history reset or bypass it instead.
+     */
+    static boolean replaysNearTeleport(final PacketWrapper wrapper, final ClientPlayerEntity player, final Position3f target, final long tick) {
+        final PlayerPredictionStorage predictions = wrapper.user().get(PlayerPredictionStorage.class);
+        if (predictions == null || predictions.inputFrame() < 0 || !predictions.acceptsCorrectionTick(tick)
+                || !wrapper.user().get(ChannelStorage.class).hasChannel(PlayerCorrection.CHANNEL)) {
+            return false;
+        }
+        return nearTeleport(player.position(), target);
+    }
+
+    static boolean nearTeleport(final Position3f current, final Position3f target) {
+        final float x = target.x() - current.x();
+        final float y = target.y() - current.y();
+        final float z = target.z() - current.z();
+        return (float) Math.sqrt((x * x + y * y) + z * z) < 16F;
     }
 
     static PlayerLocation readPlayerLocation(final PacketWrapper wrapper) {

@@ -81,10 +81,57 @@ class NativeBlockViewTest {
     }
 
     @Test
+    void worldSettingsTravelTogetherAndCannotSurviveWorldReplacementOrDisconnect() {
+        final var view = new NativeBlockView();
+        assertNull(view.world());
+        assertNull(view.baseGameVersion());
+        final var buffer = Unpooled.buffer();
+        try {
+            final var previous = new NativeBlockIdentifiers.Reset(0, -64, 384, 0, "*", 0);
+            for (final var reset : List.of(previous,
+                    new NativeBlockIdentifiers.Reset(0, -64, 384, 0, "1.21.89", 1),
+                    new NativeBlockIdentifiers.Reset(1, 0, 256, 0, "invalid-version", 2),
+                    new NativeBlockIdentifiers.Reset(0, -64, 384, 0, "1.21.90-pre+world", Integer.MAX_VALUE))) {
+                NativeBlockIdentifiers.TYPE.write(buffer, reset);
+                view.accept(NativeBlockIdentifiers.TYPE.read(buffer));
+                assertEquals(reset, view.world());
+                assertEquals(reset.baseGameVersion(), view.baseGameVersion());
+                view.accept(new NativeBlockIdentifiers.Forget(reset.dimension(), 2, 3));
+                assertEquals(reset, view.world());
+                assertFalse(buffer.isReadable());
+                buffer.clear();
+            }
+            assertEquals(0, previous.generator());
+            assertEquals("*", previous.baseGameVersion());
+            view.clear();
+            assertNull(view.world());
+            assertNull(view.baseGameVersion());
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
+    void rejectsOlderResetWithoutGenerator() {
+        final var buffer = Unpooled.buffer();
+        try {
+            Types.VAR_INT.writePrimitive(buffer, 5);
+            Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
+            buffer.writeByte(0);
+            Types.VAR_INT.writePrimitive(buffer, 0);
+            buffer.writeInt(-64).writeInt(384).writeInt(0);
+            Types.STRING.write(buffer, "*");
+            assertThrows(IllegalArgumentException.class, () -> NativeBlockIdentifiers.TYPE.read(buffer));
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
     void roundtripsAllMessagesWithoutConsumingFollowingFields() {
         final var section = NativeBlockSection.create(index -> index * 17 - 4096);
         final List<NativeBlockIdentifiers> messages = List.of(
-                new NativeBlockIdentifiers.Reset(0, -64, 384, 0),
+                new NativeBlockIdentifiers.Reset(0, -64, 384, 0, "1.21.90-pre+world"),
                 new NativeBlockIdentifiers.Dictionary(0, List.of(new NativeBlockIdentifiers.Name(Integer.MIN_VALUE, "test:custom", Map.of("test:mode", "mixed_α"), 1234))),
                 new NativeBlockIdentifiers.Section(0, -5, -4, 7, 1, section),
                 new NativeBlockIdentifiers.Update(0, new BlockPosition(-79, -62, 115), 1, Integer.MAX_VALUE),
@@ -202,7 +249,7 @@ class NativeBlockViewTest {
             assertTrue(name.encodedSize() * 3 > NativeBlockIdentifiers.MAX_DICTIONARY_BYTES);
             assertThrows(IllegalArgumentException.class, () -> new NativeBlockIdentifiers.Dictionary(0, List.of(name, name, name)));
             buffer.clear();
-            Types.VAR_INT.writePrimitive(buffer, 3);
+            Types.VAR_INT.writePrimitive(buffer, 7);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
             buffer.writeByte(4);
             Types.VAR_INT.writePrimitive(buffer, 0);
@@ -231,11 +278,11 @@ class NativeBlockViewTest {
         assertThrows(IllegalArgumentException.class, () -> new NativeBlockIdentifiers.Update(0, new BlockPosition(0, 0, 0), -1, 0));
         final var buffer = Unpooled.buffer();
         try {
-            Types.VAR_INT.writePrimitive(buffer, 3);
+            Types.VAR_INT.writePrimitive(buffer, 7);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION + 1);
             assertThrows(IllegalArgumentException.class, () -> NativeBlockIdentifiers.TYPE.read(buffer));
             buffer.clear();
-            Types.VAR_INT.writePrimitive(buffer, 3);
+            Types.VAR_INT.writePrimitive(buffer, 7);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
             buffer.writeByte(1);
             Types.VAR_INT.writePrimitive(buffer, 0);

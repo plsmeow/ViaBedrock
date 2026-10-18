@@ -730,7 +730,9 @@ public class ChunkTracker extends StoredObject {
             return;
         }
         this.nativeBlockWorldSent = false;
-        this.sendNativeBlocks(new NativeBlockIdentifiers.Reset(this.dimension.ordinal(), this.minY, this.worldHeight, this.bedrockAirId()));
+        this.sendNativeBlocks(new NativeBlockIdentifiers.Reset(this.dimension.ordinal(), this.minY, this.worldHeight, this.bedrockAirId(),
+                this.user().get(GameSessionStorage.class).getBedrockBaseGameVersionText(),
+                this.user().get(GameSessionStorage.class).getBedrockGenerator()));
         for (final BedrockChunk chunk : this.chunks.values()) {
             if (isChunkFullyLoaded(chunk)) {
                 this.sendNativeChunk(chunk);
@@ -751,7 +753,9 @@ public class ChunkTracker extends StoredObject {
             this.nativeBlockWorldSent = true;
             this.nativeBlockNames.clear();
         } else if (!this.nativeBlockWorldSent) {
-            this.sendNativeBlocks(new NativeBlockIdentifiers.Reset(this.dimension.ordinal(), this.minY, this.worldHeight, this.bedrockAirId()));
+            this.sendNativeBlocks(new NativeBlockIdentifiers.Reset(this.dimension.ordinal(), this.minY, this.worldHeight, this.bedrockAirId(),
+                this.user().get(GameSessionStorage.class).getBedrockBaseGameVersionText(),
+                this.user().get(GameSessionStorage.class).getBedrockGenerator()));
         }
         final int[] states = message instanceof NativeBlockIdentifiers.Section section ? section.blocks().palette()
                 : message instanceof NativeBlockIdentifiers.Update update ? new int[]{update.state()} : new int[0];
@@ -763,7 +767,8 @@ public class ChunkTracker extends StoredObject {
             }
             final var block = this.user().get(BlockStateRewriter.class).blockState(state);
             final var name = new NativeBlockIdentifiers.Name(state, block == null ? "" : block.namespacedIdentifier(),
-                    block == null ? Map.of() : block.properties(), this.user().get(BlockStateRewriter.class).fluidJavaId(state));
+                    block == null ? Map.of() : block.properties(), this.user().get(BlockStateRewriter.class).fluidJavaId(state),
+                    this.user().get(BlockStateRewriter.class).blockFriction(state), this.user().get(BlockStateRewriter.class).blockGeometry(state));
             final int size = name.encodedSize();
             if (!names.isEmpty() && (names.size() == 256 || bytes + size > NativeBlockIdentifiers.MAX_DICTIONARY_BYTES)) {
                 this.sendNativeBlocks(new NativeBlockIdentifiers.Dictionary(this.dimension.ordinal(), names));

@@ -310,13 +310,14 @@ public final class ItemDataRewriter {
                     if (enchantment instanceof CompoundTag compoundTag) {
                         //id and lvl must be a short. Else bedrock defaults to protection (id 0) and lvl 0 (TODO: implement the fallback)
                         if (compoundTag.get("id") instanceof ShortTag idTag && compoundTag.get("lvl") instanceof ShortTag levelTag) {
-                            final Enchant_Type bedrockId = Enchant_Type.getByValue(idTag.asInt());
-                            final int level = levelTag.asInt();
+                            final Enchant_Type bedrockId = Enchant_Type.getByValue(idTag.asInt() & 0xFF);
 
                             if (bedrockId == null) {
-                                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown enchantment with id " + idTag.asInt() + " and level " + level);
+                                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown enchantment with id " + idTag.asInt() + " and level " + levelTag.asInt());
                                 continue;
                             }
+
+                            final int level = bedrockItem.enchantmentLevel(bedrockId);
 
                             final String javaEnchantmentId = BedrockProtocol.MAPPINGS.getBedrockToJavaEnchantments().get(bedrockId);
 

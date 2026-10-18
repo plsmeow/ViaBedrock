@@ -38,10 +38,16 @@ import net.raphimc.viabedrock.api.model.NativeCustomEntityMessage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.EmoteAction;
 import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
+import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
 import net.raphimc.viabedrock.api.model.PlayerInput;
+import net.raphimc.viabedrock.api.model.PlayerPrediction;
+import net.raphimc.viabedrock.api.model.VehiclePrediction;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
+import net.raphimc.viabedrock.api.model.MovementEffect;
+import net.raphimc.viabedrock.api.model.UnderwaterMovementAttribute;
+import net.raphimc.viabedrock.api.model.FlightMovementContext;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.resourcepack.NativeResourcePayloadPack;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -56,6 +62,8 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketViolat
 import net.raphimc.viabedrock.protocol.storage.NativeSkinStorage;
 import net.raphimc.viabedrock.protocol.storage.SkinChangeStorage;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerModeStorage;
+import net.raphimc.viabedrock.api.model.PlayerModeMessage;
 import net.raphimc.viabedrock.protocol.storage.PlayerWaypointTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
@@ -63,6 +71,8 @@ import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
 import net.raphimc.viabedrock.protocol.storage.ChunkRadiusNegotiation;
 import net.raphimc.viabedrock.protocol.storage.PacketSyncStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
+import net.raphimc.viabedrock.protocol.storage.VehiclePredictionStorage;
 import net.raphimc.viabedrock.protocol.storage.HudVisibilityStorage;
 import net.raphimc.viabedrock.protocol.storage.CameraEffectsStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -209,9 +219,37 @@ public final class MultiStatePackets {
             if (channels.contains(PlayerInputPermissions.CHANNEL) && wrapper.user().has(PlayerInputStorage.class)) {
                 wrapper.user().get(PlayerInputStorage.class).withdrawRawInput();
             }
+            if (channels.contains(PlayerInputPermissions.CHANNEL) && wrapper.user().has(PlayerPredictionStorage.class)) {
+                wrapper.user().get(PlayerPredictionStorage.class).discardPending();
+            }
+            if (wrapper.user().has(VehiclePredictionStorage.class)) {
+                wrapper.user().get(VehiclePredictionStorage.class).refresh();
+            }
             if (NativeActorMessage.hasStateChannel(channels::contains)
                     && wrapper.user().has(EntityTracker.class)) {
                 wrapper.user().get(EntityTracker.class).sendNativeActorSnapshots();
+            }
+            return;
+        }
+        if (channel.equals(VehiclePrediction.CHANNEL)) {
+            final VehiclePredictionStorage vehicles = wrapper.user().get(VehiclePredictionStorage.class);
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY && vehicles != null && vehicles.enabled()) {
+                final VehiclePrediction prediction = wrapper.read(VehiclePrediction.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    throw new IllegalArgumentException("Unexpected vehicle prediction fields");
+                }
+                vehicles.record(prediction);
+            }
+            return;
+        }
+        if (channel.equals(PlayerPrediction.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerInputPermissions.CHANNEL)) {
+                final PlayerPrediction prediction = wrapper.read(PlayerPrediction.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    throw new IllegalArgumentException("Unexpected player prediction fields");
+                }
+                wrapper.user().get(PlayerPredictionStorage.class).record(prediction);
             }
             return;
         }
@@ -244,7 +282,8 @@ public final class MultiStatePackets {
                 SkinChangeStorage.refreshCapability(wrapper.user());
             }
             if ((NativeActorMessage.hasStateChannel(channels::contains)
-                    || channels.contains(NativeActorBoundsMessage.CHANNEL)) && wrapper.user().has(EntityTracker.class)) {
+                    || channels.contains(NativeActorBoundsMessage.CHANNEL)
+                    || channels.contains(ActorSpatialCommand.CHANNEL)) && wrapper.user().has(EntityTracker.class)) {
                 wrapper.user().get(EntityTracker.class).sendNativeActorSnapshots();
             }
             if (NativeCustomEntityMessage.channel(channels::contains) != null
@@ -254,6 +293,18 @@ public final class MultiStatePackets {
             if (channels.contains(NativeBlockIdentifiers.CHANNEL)
                     && wrapper.user().has(ChunkTracker.class)) {
                 wrapper.user().get(ChunkTracker.class).sendNativeBlockSnapshot();
+            }
+            if (channels.contains(MovementEffect.CHANNEL) && wrapper.user().has(EntityTracker.class)) {
+                wrapper.user().get(EntityTracker.class).sendMovementEffectSnapshots();
+            }
+            if (channels.contains(UnderwaterMovementAttribute.CHANNEL) && wrapper.user().has(EntityTracker.class)) {
+                wrapper.user().get(EntityTracker.class).sendUnderwaterMovementSnapshots();
+            }
+            if (channels.contains(FlightMovementContext.CHANNEL) && wrapper.user().has(EntityTracker.class)) {
+                wrapper.user().get(EntityTracker.class).sendFlightMovementSnapshot();
+            }
+            if (channels.contains(PlayerModeMessage.CHANNEL) && wrapper.user().has(PlayerModeStorage.class)) {
+                wrapper.user().get(PlayerModeStorage.class).send(wrapper.user(), false, 0);
             }
             wrapper.user().get(PlayerInputStorage.class).sendSnapshot();
             wrapper.user().get(HudVisibilityStorage.class).sendSnapshot();

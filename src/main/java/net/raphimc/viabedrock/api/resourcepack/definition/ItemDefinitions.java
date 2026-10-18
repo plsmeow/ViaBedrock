@@ -24,6 +24,7 @@ import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.model.ItemCooldown;
+import net.raphimc.viabedrock.protocol.model.ItemUseModifiers;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.HashMap;
@@ -44,6 +45,12 @@ public class ItemDefinitions {
                     final ItemDefinition itemDefinition = new ItemDefinition(identifier);
                     if (item.has("components")) {
                         final JsonObject components = item.getAsJsonObject("components");
+                        if (components.has("minecraft:use_modifiers")) {
+                            final JsonObject modifiers = components.getAsJsonObject("minecraft:use_modifiers");
+                            itemDefinition.useModifiers = new ItemUseModifiers(
+                                    modifiers.has("movement_modifier") ? modifiers.get("movement_modifier").getAsFloat() : 1F,
+                                    !modifiers.has("emit_vibrations") || modifiers.get("emit_vibrations").getAsBoolean());
+                        }
                         if (components.has("minecraft:cooldown")) {
                             final JsonObject cooldown = components.getAsJsonObject("minecraft:cooldown");
                             itemDefinition.cooldown = new ItemCooldown(cooldown.get("category").getAsString(),
@@ -68,6 +75,7 @@ public class ItemDefinitions {
         final ItemDefinition itemDefinition = new ItemDefinition(identifier);
         if (tag.get("components") instanceof CompoundTag components) {
             itemDefinition.cooldown = ItemCooldown.fromNetworkComponents(components);
+            itemDefinition.useModifiers = ItemUseModifiers.fromNetworkComponents(components);
             if (components.get("item_properties") instanceof CompoundTag itemProperties) {
                 if (itemProperties.get("minecraft:icon") instanceof CompoundTag icon) {
                     if (icon.get("textures") instanceof CompoundTag texture) {
@@ -100,6 +108,7 @@ public class ItemDefinitions {
         private String iconComponent;
         private String displayNameComponent;
         private ItemCooldown cooldown;
+        private ItemUseModifiers useModifiers;
 
         public ItemDefinition(final String identifier) {
             this.identifier = identifier;
@@ -115,6 +124,10 @@ public class ItemDefinitions {
 
         public String displayNameComponent() {
             return this.displayNameComponent;
+        }
+
+        public ItemUseModifiers useModifiers() {
+            return this.useModifiers;
         }
 
         public ItemCooldown cooldown() {

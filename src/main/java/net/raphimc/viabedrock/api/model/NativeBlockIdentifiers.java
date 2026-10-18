@@ -10,30 +10,32 @@ import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GeneratorType;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /** Ordered authoritative block identity snapshots and changes for native client effects. */
 public sealed interface NativeBlockIdentifiers permits NativeBlockIdentifiers.Reset, NativeBlockIdentifiers.Section,
         NativeBlockIdentifiers.Update, NativeBlockIdentifiers.Dictionary, NativeBlockIdentifiers.Forget {
 
-    String CHANNEL = "viabedrock:block_identifiers_v3";
+    String CHANNEL = "viabedrock:block_identifiers_v7";
     int MAX_DICTIONARY_BYTES = 256 * 1024;
     Type<NativeBlockIdentifiers> TYPE = new Type<>(NativeBlockIdentifiers.class) {
         @Override
         public NativeBlockIdentifiers read(final ByteBuf buffer) {
-            if (Types.VAR_INT.readPrimitive(buffer) != 3
+            if (Types.VAR_INT.readPrimitive(buffer) != 7
                     || Types.VAR_INT.readPrimitive(buffer) != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
                 throw new IllegalArgumentException("Unsupported native block identity message");
             }
             final int kind = buffer.readUnsignedByte();
             final int dimension = Types.VAR_INT.readPrimitive(buffer);
             return switch (kind) {
-                case 0 -> new Reset(dimension, buffer.readInt(), buffer.readInt(), buffer.readInt());
+                case 0 -> new Reset(dimension, buffer.readInt(), buffer.readInt(), buffer.readInt(), Types.STRING.read(buffer), buffer.readInt());
                 case 1 -> {
                     final int x = buffer.readInt();
                     final int y = buffer.readInt();
@@ -82,7 +84,23 @@ public sealed interface NativeBlockIdentifiers permits NativeBlockIdentifiers.Re
                                 throw new IllegalArgumentException("Duplicate native block property");
                             }
                         }
-                        names.add(new Name(state, identifier, properties, fluidJavaId));
+                        final Float friction = buffer.readBoolean() ? buffer.readFloat() : null;
+                        final NativeBlockGeometry geometry;
+                        if (buffer.readBoolean()) {
+                            final int boxes = Types.VAR_INT.readPrimitive(buffer);
+                            if (boxes < 0 || boxes > NativeBlockGeometry.MAX_BOXES) {
+                                throw new IllegalArgumentException("Invalid native block box count");
+                            }
+                            final List<CustomBlockVisual.Box> bounds = new ArrayList<>(boxes);
+                            for (int box = 0; box < boxes; box++) {
+                                bounds.add(new CustomBlockVisual.Box(buffer.readFloat(), buffer.readFloat(), buffer.readFloat(),
+                                        buffer.readFloat(), buffer.readFloat(), buffer.readFloat()));
+                            }
+                            geometry = new NativeBlockGeometry(bounds, new CustomBlockOffset(readAxis(buffer), readAxis(buffer), readAxis(buffer)));
+                        } else {
+                            geometry = null;
+                        }
+                        names.add(new Name(state, identifier, properties, fluidJavaId, friction, geometry));
                         if (buffer.readerIndex() - start > MAX_DICTIONARY_BYTES) {
                             throw new IllegalArgumentException("Native block dictionary exceeds its byte limit");
                         }
@@ -95,12 +113,14 @@ public sealed interface NativeBlockIdentifiers permits NativeBlockIdentifiers.Re
 
         @Override
         public void write(final ByteBuf buffer, final NativeBlockIdentifiers value) {
-            Types.VAR_INT.writePrimitive(buffer, 3);
+            Types.VAR_INT.writePrimitive(buffer, 7);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
             buffer.writeByte(value instanceof Reset ? 0 : value instanceof Section ? 1 : value instanceof Update ? 2 : value instanceof Forget ? 3 : 4);
             Types.VAR_INT.writePrimitive(buffer, value.dimension());
             if (value instanceof Reset reset) {
                 buffer.writeInt(reset.minY()).writeInt(reset.height()).writeInt(reset.air());
+                Types.STRING.write(buffer, reset.baseGameVersion());
+                buffer.writeInt(reset.generator());
             } else if (value instanceof Section section) {
                 buffer.writeInt(section.chunkX()).writeInt(section.sectionY()).writeInt(section.chunkZ());
                 buffer.writeByte(section.layer());
@@ -131,6 +151,21 @@ public sealed interface NativeBlockIdentifiers permits NativeBlockIdentifiers.Re
                         Types.STRING.write(buffer, property.getKey());
                         Types.STRING.write(buffer, property.getValue());
                     }
+                    buffer.writeBoolean(name.friction() != null);
+                    if (name.friction() != null) {
+                        buffer.writeFloat(name.friction());
+                    }
+                    buffer.writeBoolean(name.geometry() != null);
+                    if (name.geometry() != null) {
+                        Types.VAR_INT.writePrimitive(buffer, name.geometry().collisionBoxes().size());
+                        for (final CustomBlockVisual.Box box : name.geometry().collisionBoxes()) {
+                            buffer.writeFloat((float) box.minX()).writeFloat((float) box.minY()).writeFloat((float) box.minZ());
+                            buffer.writeFloat((float) box.maxX()).writeFloat((float) box.maxY()).writeFloat((float) box.maxZ());
+                        }
+                        writeAxis(buffer, name.geometry().randomOffset().x());
+                        writeAxis(buffer, name.geometry().randomOffset().y());
+                        writeAxis(buffer, name.geometry().randomOffset().z());
+                    }
                 }
             }
         }
@@ -143,6 +178,14 @@ public sealed interface NativeBlockIdentifiers permits NativeBlockIdentifiers.Re
             throw new IllegalArgumentException("Invalid native block layer");
         }
         return layer;
+    }
+
+    private static CustomBlockOffset.Axis readAxis(final ByteBuf buffer) {
+        return new CustomBlockOffset.Axis(buffer.readFloat(), buffer.readFloat(), Integer.toUnsignedLong(buffer.readInt()));
+    }
+
+    private static void writeAxis(final ByteBuf buffer, final CustomBlockOffset.Axis axis) {
+        buffer.writeFloat(axis.min()).writeFloat(axis.max()).writeInt((int) axis.steps());
     }
 
     private static String text(final ByteBuf buffer) {
@@ -170,8 +213,20 @@ public sealed interface NativeBlockIdentifiers permits NativeBlockIdentifiers.Re
         return value < 128 ? 1 : 2;
     }
 
-    record Reset(int dimension, int minY, int height, int air) implements NativeBlockIdentifiers {
+    record Reset(int dimension, int minY, int height, int air, String baseGameVersion, int generator) implements NativeBlockIdentifiers {
+        public Reset(final int dimension, final int minY, final int height, final int air) {
+            this(dimension, minY, height, air, "", GeneratorType.Undefined.getValue());
+        }
+
+        public Reset(final int dimension, final int minY, final int height, final int air, final String baseGameVersion) {
+            this(dimension, minY, height, air, baseGameVersion, GeneratorType.Undefined.getValue());
+        }
+
         public Reset {
+            Objects.requireNonNull(baseGameVersion);
+            if (baseGameVersion.length() > 32767) {
+                throw new IllegalArgumentException("Native world version exceeds limits");
+            }
             if ((minY & 15) != 0 || height <= 0 || height > 4096 || (height & 15) != 0
                     || (long) minY + height > Integer.MAX_VALUE) {
                 throw new IllegalArgumentException("Invalid native block world height");
@@ -182,18 +237,26 @@ public sealed interface NativeBlockIdentifiers permits NativeBlockIdentifiers.Re
     record Section(int dimension, int chunkX, int sectionY, int chunkZ, int layer, NativeBlockSection blocks) implements NativeBlockIdentifiers {
         public Section {
             NativeBlockIdentifiers.layer(layer);
-            java.util.Objects.requireNonNull(blocks);
+            Objects.requireNonNull(blocks);
         }
     }
 
     record Update(int dimension, BlockPosition position, int layer, int state) implements NativeBlockIdentifiers {
         public Update {
             NativeBlockIdentifiers.layer(layer);
-            java.util.Objects.requireNonNull(position);
+            Objects.requireNonNull(position);
         }
     }
 
-    record Name(int state, String identifier, Map<String, String> properties, int fluidJavaId) {
+    record Name(int state, String identifier, Map<String, String> properties, int fluidJavaId, Float friction, NativeBlockGeometry geometry) {
+        public Name(final int state, final String identifier, final Map<String, String> properties, final int fluidJavaId) {
+            this(state, identifier, properties, fluidJavaId, null, null);
+        }
+
+        public Name(final int state, final String identifier, final Map<String, String> properties, final int fluidJavaId, final Float friction) {
+            this(state, identifier, properties, fluidJavaId, friction, null);
+        }
+
         public Name {
             checkText(identifier);
             if (fluidJavaId < -1) {
@@ -210,9 +273,12 @@ public sealed interface NativeBlockIdentifiers permits NativeBlockIdentifiers.Re
         }
 
         public int encodedSize() {
-            int size = 8 + textSize(this.identifier) + varIntSize(this.properties.size());
+            int size = 10 + (this.friction == null ? 0 : 4) + textSize(this.identifier) + varIntSize(this.properties.size());
             for (final var property : this.properties.entrySet()) {
                 size += textSize(property.getKey()) + textSize(property.getValue());
+            }
+            if (this.geometry != null) {
+                size += varIntSize(this.geometry.collisionBoxes().size()) + 24 * this.geometry.collisionBoxes().size() + 36;
             }
             return size;
         }

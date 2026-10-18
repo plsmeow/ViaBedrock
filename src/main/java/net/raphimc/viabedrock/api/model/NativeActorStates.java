@@ -10,6 +10,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 
 /** Client-thread registry with native lifetime checks and local Java identity resolution. */
 public final class NativeActorStates {
@@ -19,6 +20,7 @@ public final class NativeActorStates {
     private final Map<Long, UUID> uniqueIds = new HashMap<>();
     private final Map<UUID, NativeShieldBlockingState> blocking = new HashMap<>();
     private final Map<UUID, NativeActorBoundsMessage> bounds = new HashMap<>();
+    private final Map<UUID, NativeMovementSources> movement = new HashMap<>();
     private long tick;
     private final Map<UUID, NativeAnimationControllers> animations = new HashMap<>();
 
@@ -27,6 +29,9 @@ public final class NativeActorStates {
         if (message instanceof NativeActorMessage.Snapshot snapshot) {
             final var previous = this.actors.put(uuid, snapshot);
             if (previous != null) {
+                if (previous.localPlayer() != snapshot.localPlayer()) {
+                    this.movement.remove(uuid);
+                }
                 this.runtimeIds.remove(previous.runtimeId(), uuid);
                 if (previous.uniqueId() != null) {
                     this.uniqueIds.remove(previous.uniqueId(), uuid);
@@ -36,6 +41,7 @@ public final class NativeActorStates {
                     this.bounds.remove(uuid);
                 }
                 if (!previous.lifetime().equals(snapshot.lifetime())) {
+                    this.movement.remove(uuid);
                     this.animations.remove(uuid);
                 }
             }
@@ -73,6 +79,29 @@ public final class NativeActorStates {
         this.blocking.remove(uuid);
         this.animations.remove(uuid);
         this.bounds.remove(uuid);
+        this.movement.remove(uuid);
+    }
+
+    public void apply(final ActorSpatialCommand message, final UUID localPlayer) {
+        final UUID uuid = message.localPlayer() ? java.util.Objects.requireNonNull(localPlayer) : message.uuid();
+        final var actor = this.actors.get(uuid);
+        if (actor == null || !actor.lifetime().equals(message.lifetime()) || actor.localPlayer() != message.localPlayer()) {
+            return;
+        }
+        final var current = this.movement.get(uuid);
+        if (current == null) {
+            this.movement.put(uuid, new NativeMovementSources(message));
+        } else {
+            current.apply(message);
+        }
+    }
+
+    public NativeMovementSources movement(final UUID uuid) {
+        return this.movement.get(uuid);
+    }
+
+    public void forEachMovement(final BiConsumer<UUID, NativeMovementSources> action) {
+        this.movement.forEach(action);
     }
 
     public void apply(final NativeActorBoundsMessage message, final UUID localPlayer) {
@@ -134,6 +163,7 @@ public final class NativeActorStates {
         this.uniqueIds.clear();
         this.blocking.clear();
         this.bounds.clear();
+        this.movement.clear();
         this.tick = 0;
         this.animations.clear();
     }

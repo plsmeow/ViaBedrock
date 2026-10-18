@@ -103,7 +103,7 @@ public class PlayerEntity extends LivingEntity {
 
     @Override
     public float eyeOffset() {
-        return 1.62F;
+        return 1.62001F;
     }
 
     public PlayerAbilities abilities() {

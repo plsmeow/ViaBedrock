@@ -21,10 +21,12 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.UnderwaterMovementAttribute;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.java.UpdateMobEffectFlag;
@@ -32,6 +34,8 @@ import net.raphimc.viabedrock.protocol.data.generated.java.Attributes;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.EntityEffect;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -83,6 +87,8 @@ public class LivingEntity extends Entity {
         javaAttributes.write(Types.VAR_INT, 0); // attribute count
         final AtomicInteger attributeCount = new AtomicInteger(0);
         final List<EntityData> javaEntityData = new ArrayList<>();
+        boolean underwaterChanged = false;
+        boolean flightChanged = false;
         for (EntityAttribute attribute : attributes) {
             if (attribute.name().equals("minecraft:health") && this instanceof PlayerEntity player && player.abilities().getBooleanValue(AbilitiesIndex.Invulnerable)) {
                 final EntityAttribute oldAttribute = this.attributes.get(attribute.name());
@@ -91,6 +97,8 @@ public class LivingEntity extends Entity {
                 }
             }
             this.attributes.put(attribute.name(), attribute);
+            underwaterChanged |= attribute.name().equals("minecraft:underwater_movement");
+            flightChanged |= attribute.name().equals("minecraft:air_drag_modifier") || attribute.name().equals("minecraft:friction_modifier");
             if (!this.translateAttribute(attribute, javaAttributes, attributeCount, javaEntityData)) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received unknown entity attribute: " + attribute.name() + " for entity type: " + this.javaType());
             }
@@ -104,6 +112,26 @@ public class LivingEntity extends Entity {
             setEntityData.write(VersionedTypes.V26_3.entityDataList, javaEntityData); // entity data
             setEntityData.send(BedrockProtocol.class);
         }
+        if (flightChanged && this instanceof ClientPlayerEntity player) {
+            player.sendFlightMovementSnapshot();
+        }
+        if (underwaterChanged) {
+            this.sendUnderwaterMovementSnapshot();
+        }
+        this.refreshVehiclePrediction();
+    }
+
+    public final void sendUnderwaterMovementSnapshot() {
+        final EntityAttribute attribute = this.attributes.get("minecraft:underwater_movement");
+        if (attribute == null || this.user.getProtocolInfo().getServerState() != State.PLAY
+                || !this.user.get(EntityTracker.class).nativeActorsJoined()
+                || !this.user.get(ChannelStorage.class).hasChannel(UnderwaterMovementAttribute.CHANNEL)) {
+            return;
+        }
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+        packet.write(Types.STRING, UnderwaterMovementAttribute.CHANNEL);
+        packet.write(UnderwaterMovementAttribute.TYPE, new UnderwaterMovementAttribute(this.javaId, attribute.computeClampedValue()));
+        packet.send(BedrockProtocol.class);
     }
 
     public final void sendEffects() {
@@ -146,6 +174,7 @@ public class LivingEntity extends Entity {
 
     public void setHealth(final float health) {
         this.attributes.put("minecraft:health", this.attributes.get("minecraft:health").withValue(health));
+        this.refreshVehiclePrediction();
     }
 
     public Map<String, EntityAttribute> attributes() {
@@ -181,7 +210,8 @@ public class LivingEntity extends Entity {
             }
             case "minecraft:air_drag_modifier", "minecraft:friction_modifier", "minecraft:bounciness" -> true; // TODO 26.2
             case "minecraft:absorption", "minecraft:follow_range", "minecraft:luck" -> true; // Ignore for generic entities
-            case "minecraft:lava_movement", "minecraft:underwater_movement" -> true; // Ignore for now because Java Edition doesn't have these attributes
+            case "minecraft:underwater_movement" -> true; // Retained and transported to registered clients after the batch
+            case "minecraft:lava_movement" -> true; // Java Edition has no corresponding attribute
             default -> false;
         };
     }

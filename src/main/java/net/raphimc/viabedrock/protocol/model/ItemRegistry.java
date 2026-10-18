@@ -233,6 +233,18 @@ public final class ItemRegistry {
                 this::definition, this::canonicalDefinition));
     }
 
+    /** Recipe descriptors discard auxiliary data on the selected Item's own Block association. */
+    public BedrockItem createRecipeResult(final int identifier, final short metadata, final byte amount,
+                                          final ItemStackHeader.Block runtimeBlock,
+                                          final BiFunction<NativeItemDefinitions.Definition<?>, Short, ItemStackHeader.Block> associatedBlock) {
+        final var selected = this.definition(identifier);
+        if (selected == null) {
+            return BedrockItem.empty();
+        }
+        final short auxiliary = this.associatedBlock(selected) != null ? 0 : (short) Math.max(0, metadata);
+        return this.createNetworkItem(identifier, auxiliary, amount, runtimeBlock, associatedBlock);
+    }
+
     public BedrockItem createDefinitionItem(final NativeItemDefinitions.Definition<?> definition, final int metadata, final int amount,
                                              final BiFunction<NativeItemDefinitions.Definition<?>, Short, ItemStackHeader.Block> associatedBlock) {
         return construct(ItemStackHeader.fromDefinition(definition, metadata, amount, associatedBlock, this::definition, this::canonicalDefinition));

@@ -86,10 +86,7 @@ public interface ItemDescriptor {
 
         @Override
         public boolean matchesItem(final UserConnection user, final BedrockItem item) {
-            if (item.isEmpty()) {
-                return false;
-            }
-            return user.get(ItemRewriter.class).getItemRegistry().tags(item).contains(this.itemTag);
+            return user.get(ItemRewriter.class).matchesRecipeTag(this.itemTag, item);
         }
 
         @Override
@@ -112,8 +109,7 @@ public interface ItemDescriptor {
 
         @Override
         public boolean matchesItem(final UserConnection user, final BedrockItem item) {
-            // TODO
-            return false;
+            return user.get(ItemRewriter.class).matchesRecipeMolang(this.tagExpression, item);
         }
 
         @Override

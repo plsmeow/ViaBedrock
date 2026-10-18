@@ -9,14 +9,33 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.NativeItemDefinitions;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeKey;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeDescriptor;
+import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
+import net.raphimc.viabedrock.protocol.model.recipe.RecipeMolangExpression;
 
 import java.util.List;
+import java.util.Set;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /** Resolved native descriptor values. Registry queries remain live for alias enumeration. */
 public sealed interface NativeRecipeDescriptor permits NativeRecipeDescriptor.Empty, NativeRecipeDescriptor.Ordinary,
-        NativeRecipeDescriptor.ComplexAlias, NativeRecipeDescriptor.Deferred {
+        NativeRecipeDescriptor.ComplexAlias, NativeRecipeDescriptor.Deferred, NativeRecipeDescriptor.Molang, NativeRecipeDescriptor.Tag {
+
+    /** Each decoded ingredient position owns its lazy name or admitted concrete payload. */
+    static NativeRecipeDescriptor resolve(final ItemDescriptor input, final Supplier<? extends Registry> registry) {
+        return switch (input) {
+            case ItemDescriptor.InvalidDescriptor _ -> Empty.INSTANCE;
+            case ItemDescriptor.ItemNameDescriptor name -> name.fullName().isEmpty() ? Empty.INSTANCE : new Deferred(name.fullName(), name.auxValue());
+            case ItemDescriptor.ItemTagDescriptor tag -> resolveTag(tag.itemTag(), registry.get());
+            case ItemDescriptor.MolangDescriptor molang -> resolveMolang(molang.tagExpression());
+            default -> throw new IllegalArgumentException("Unsupported native recipe descriptor: " + input.getType());
+        };
+    }
+
+    static NativeRecipeDescriptor resolveTag(final String name, final Registry registry) {
+        return name.isEmpty() || registry.tagMembers(name).isEmpty() ? Empty.INSTANCE : new Tag(name);
+    }
 
     static NativeRecipeDescriptor resolveName(final String name, final int auxiliary, final Registry registry) {
         if (name.isEmpty()) {
@@ -37,6 +56,10 @@ public sealed interface NativeRecipeDescriptor permits NativeRecipeDescriptor.Em
             return Empty.INSTANCE;
         }
         return new Ordinary(lookup.item, (short) Math.max(0, resolved));
+    }
+
+    static NativeRecipeDescriptor resolveMolang(final String expression) {
+        return RecipeMolangExpression.compile(expression).<NativeRecipeDescriptor>map(Molang::new).orElse(Empty.INSTANCE);
     }
 
     boolean isEmpty(Registry registry);
@@ -63,6 +86,8 @@ public sealed interface NativeRecipeDescriptor permits NativeRecipeDescriptor.Em
             case Deferred deferred -> deferred.value(registry).matchesCandidate(candidate, userdata, registry);
             case Ordinary ordinary -> candidate != null && candidate.key().matches(ordinary.key(), auxiliary -> registry.hasAssociatedBlock(ordinary.item)
                     ? registry.blockState(ordinary.item, (short) auxiliary) : null);
+            case Tag tag -> candidate != null && registry.tags(candidate.definition()).contains(tag.name);
+            case Molang molang -> candidate != null && molang.expression.matches(registry.tags(candidate.definition()));
             case ComplexAlias alias -> {
                 if (candidate == null) {
                     yield false;
@@ -83,6 +108,10 @@ public sealed interface NativeRecipeDescriptor permits NativeRecipeDescriptor.Em
     /** These are native registry/block interfaces, not a fallback policy for unavailable data. */
     interface Registry {
         boolean hasComplexAlias(String name);
+
+        List<String> tags(NativeItemDefinitions.Definition<?> item);
+
+        Set<NativeItemDefinitions.Definition<?>> tagMembers(String name);
 
         Lookup lookupItem(String name, short auxiliary);
 
@@ -149,6 +178,35 @@ public sealed interface NativeRecipeDescriptor permits NativeRecipeDescriptor.Em
         @Override
         public boolean isEmpty(final Registry registry) {
             return this.item.identifier().equals("minecraft:air");
+        }
+    }
+
+    /** Admission and emptiness enumerate the index; matching reads the candidate receiver independently. */
+    record Tag(String name) implements NativeRecipeDescriptor {
+        public Tag {
+            Objects.requireNonNull(name);
+        }
+
+        @Override
+        public boolean isEmpty(final Registry registry) {
+            for (final var member : registry.tagMembers(this.name)) {
+                if (!member.identifier().equals("minecraft:air")) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    /** Native Molang payloads have no representative even when their predicate matches concrete Items. */
+    record Molang(RecipeMolangExpression expression) implements NativeRecipeDescriptor {
+        public Molang {
+            Objects.requireNonNull(expression);
+        }
+
+        @Override
+        public boolean isEmpty(final Registry registry) {
+            return true;
         }
     }
 

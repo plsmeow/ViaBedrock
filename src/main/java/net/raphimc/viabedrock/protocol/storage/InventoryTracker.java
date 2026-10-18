@@ -34,6 +34,8 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.ContainerOpenContext;
+import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
+import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.api.model.container.player.ArmorContainer;
 import net.raphimc.viabedrock.api.model.container.player.HudContainer;
@@ -55,6 +57,8 @@ import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -225,6 +229,7 @@ public class InventoryTracker extends StoredObject {
             this.currentContainerOpenContext = null;
         }
         this.pendingCloseContainer = container;
+        this.updateInventoryOptions();
     }
 
     public void setCurrentContainerClosed(final boolean serverInitiated) {
@@ -241,6 +246,7 @@ public class InventoryTracker extends StoredObject {
         this.pendingCloseContainerGeneration = 0;
         this.currentContainerOpenContext = null;
         this.pendingCloseContainerOpenContext = null;
+        this.updateInventoryOptions();
         final InventoryRequestTracker requests = this.user().get(InventoryRequestTracker.class);
         if (requests != null) {
             requests.drainQueuedInteractions();
@@ -272,6 +278,7 @@ public class InventoryTracker extends StoredObject {
         this.pendingCloseContainerGeneration = 0;
         this.currentContainerOpenContext = null;
         this.pendingCloseContainerOpenContext = null;
+        this.updateInventoryOptions();
     }
 
     public void setCursorItemDrag(final boolean dragging) {
@@ -433,6 +440,32 @@ public class InventoryTracker extends StoredObject {
         return this.currentContainer;
     }
 
+    /** Capture the native grid, hotbar, inventory and optional cursor collections in order. */
+    public List<NativeRecipeCounter.Source> craftingSources(final Container owner, final boolean includeCursor) {
+        if (owner == null || owner != this.currentContainer) {
+            throw new IllegalStateException("Recipe sources require the current container owner");
+        }
+        final List<BedrockItem> grid = new ArrayList<>();
+        if (owner instanceof CraftingTableContainer) {
+            for (int slot = 32; slot <= 40; slot++) {
+                grid.add(owner.getItem(slot));
+            }
+        } else if (owner instanceof InventoryContainer) {
+            for (int slot = 28; slot <= 31; slot++) {
+                grid.add(this.hudContainer.getItem(slot));
+            }
+        } else {
+            throw new IllegalArgumentException("Container has no native crafting input collection");
+        }
+        final List<BedrockItem> inventory = Arrays.asList(this.inventoryContainer.getItems());
+        return List.of(
+                new NativeRecipeCounter.Source(ContainerEnumName.CraftingInputContainer, grid),
+                new NativeRecipeCounter.Source(ContainerEnumName.HotbarContainer, inventory.subList(0, 9)),
+                new NativeRecipeCounter.Source(ContainerEnumName.InventoryContainer, inventory.subList(9, inventory.size())),
+                new NativeRecipeCounter.Source(ContainerEnumName.CursorContainer,
+                        includeCursor ? List.of(this.hudContainer.getItem(0)) : List.of()));
+    }
+
     public void setCurrentContainer(final Container container) {
         this.setCurrentContainer(container, null);
     }
@@ -448,12 +481,25 @@ public class InventoryTracker extends StoredObject {
         this.lastContainerGeneration = generation;
         this.currentContainerGeneration = generation;
         this.currentContainerOpenContext = openContext;
+        this.updateInventoryOptions();
+    }
+
+    private void updateInventoryOptions() {
+        final var preferences = this.user() == null ? null : this.user().get(InventoryOptionsStorage.class);
+        if (preferences != null && preferences.projectInventory(
+                this.currentContainer != null && this.currentContainer.type() == ContainerType.WORKBENCH)) {
+            preferences.sendJavaSettings(this.user());
+        }
     }
 
     private void clearNativeContainerActions() {
         final var state = this.user() == null ? null : this.user().get(NativeContainerUiState.class);
         if (state != null) {
             state.clearActions();
+        }
+        final var cooking = this.user() == null ? null : this.user().get(NativeCookingUiState.class);
+        if (cooking != null) {
+            cooking.clear();
         }
     }
 

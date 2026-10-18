@@ -50,6 +50,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.NativeContainerUiState;
+import net.raphimc.viabedrock.protocol.storage.NativeCookingUiState;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
@@ -165,6 +166,7 @@ public final class PacketFactory {
         if (!containerSetContent.isCancelled()) {
             containerSetContent.send(BedrockProtocol.class);
             sendJavaCursorForHudUpdate(user, container);
+            NativeCookingUiState.sendUpdate(user);
         }
     }
 

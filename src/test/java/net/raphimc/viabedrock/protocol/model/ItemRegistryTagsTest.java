@@ -8,15 +8,15 @@ package net.raphimc.viabedrock.protocol.model;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
-import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
-import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
-import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeDescriptor;
+import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
@@ -106,19 +106,16 @@ final class ItemRegistryTagsTest {
     }
 
     @Test
-    void matchesOriginalNativePredicateThroughSelectedRecipeItems() throws Exception {
+    void matchesOriginalNativeTagPayloadThroughSelectedDefinitions() throws Exception {
         final String path = System.getenv("STACKANVIL_NATIVE_TAG_MATCHES");
         assumeTrue(path != null && !path.isBlank(), "Native tag predicate corpus is optional");
         try (var reader = new InputStreamReader(new GZIPInputStream(Files.newInputStream(Path.of(path))), StandardCharsets.UTF_8)) {
             final var reference = JsonParser.parseReader(reader).getAsJsonObject();
             assertEquals(ProtocolConstants.BEDROCK_PROTOCOL_VERSION, reference.get("protocol").getAsInt());
-            final var user = mock(UserConnection.class);
-            final var items = mock(ItemRewriter.class);
-            when(user.get(ItemRewriter.class)).thenReturn(items);
             for (final var value : reference.getAsJsonArray("controls")) {
                 final var control = value.getAsJsonObject();
                 final var registry = registry(control);
-                when(items.getItemRegistry()).thenReturn(registry);
+                final var context = new NativeRecipeRegistry(registry, mock(BlockStateRewriter.class));
                 for (final var definition : control.getAsJsonArray("ordinary")) {
                     final var row = definition.getAsJsonObject();
                     final String name = row.get("name").getAsString();
@@ -127,12 +124,11 @@ final class ItemRegistryTagsTest {
                     final var item = new BedrockItem(selected, (short) 0, (byte) 1);
                     for (final var query : row.getAsJsonArray("matches")) {
                         final var expected = query.getAsJsonObject();
-                        final var descriptor = new ItemDescriptor.ItemTagDescriptor(expected.get("tag").getAsString());
-                        assertEquals(expected.get("matched").getAsBoolean(), descriptor.matchesItem(user, item),
-                                () -> name + " " + descriptor.itemTag());
+                        final var descriptor = new NativeRecipeDescriptor.Tag(expected.get("tag").getAsString());
+                        assertEquals(expected.get("matched").getAsBoolean(), descriptor.matchesStack(item, context, ignored -> new ItemRecipeDescriptor(selected, (short) 0)),
+                                () -> name + " " + descriptor.name());
                     }
                 }
-                clearInvocations(user, items);
             }
         }
     }

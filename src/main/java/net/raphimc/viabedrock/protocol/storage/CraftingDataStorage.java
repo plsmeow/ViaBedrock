@@ -22,7 +22,8 @@ import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
 
 import org.jspecify.annotations.NonNull;
 
-public record CraftingDataStorage(RecipeType type, int networkId, Recipe recipe) {
+public record CraftingDataStorage(RecipeType type, int networkId, Recipe recipe,
+        boolean alwaysUnlocked) {
 
     @Override
     public @NonNull String toString() {

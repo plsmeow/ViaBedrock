@@ -37,6 +37,14 @@ import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackContext;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.model.ItemRegistry;
+import net.raphimc.viabedrock.protocol.model.ItemEntry;
+import net.raphimc.viabedrock.protocol.model.BaseGameVersion;
+import net.raphimc.viabedrock.protocol.model.ItemDescriptionContext;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
 
@@ -143,11 +151,48 @@ class InventoryPacketsTest {
         writeCreativeDescriptor(descriptors, 529, fireworkData);
         final PacketWrapper wrapper = new PacketWrapperImpl(0, descriptors, null);
 
-        assertTrue(InventoryPackets.readCreativeItem(wrapper, 0).isEmpty());
-        final BedrockItem firework = InventoryPackets.readCreativeItem(wrapper, 0);
+        final var context = mock(NetworkItemStackContext.class);
+        when(context.createNetworkItem(529, (short) 0, (byte) 1, 0)).thenReturn(new BedrockItem(529));
+        assertTrue(InventoryPackets.readCreativeItem(wrapper, 0, context).isEmpty());
+        final BedrockItem firework = InventoryPackets.readCreativeItem(wrapper, 0, context);
         assertEquals(529, firework.identifier());
         assertEquals(1, firework.tag().getCompoundTag("Fireworks").getByte("Flight"));
         assertEquals(0, descriptors.readableBytes());
+    }
+
+    @Test
+    void creativePotionMetadataStaysNonBlockAndSupportsSecondarySearchText() throws Exception {
+        final var registry = new ItemRegistry(new ItemEntry[]{new ItemEntry("minecraft:potion", 30001, false, ItemVersion.None, null)});
+        final var user = mock(UserConnection.class);
+        final var blocks = mock(BlockStateRewriter.class);
+        final var items = mock(ItemRewriter.class, CALLS_REAL_METHODS);
+        doReturn(user).when(items).user();
+        when(user.get(BlockStateRewriter.class)).thenReturn(blocks);
+        final var field = ItemRewriter.class.getDeclaredField("registry");
+        field.setAccessible(true);
+        field.set(items, registry);
+        final var data = Unpooled.buffer();
+        try {
+            BedrockTypes.VAR_INT.write(data, 30001);
+            data.writeShortLE(1);
+            BedrockTypes.UNSIGNED_VAR_INT.write(data, 5);
+            BedrockTypes.VAR_INT.write(data, 0);
+            BedrockTypes.BYTE_ARRAY.write(data, new byte[0]);
+            final var item = InventoryPackets.readCreativeItem(new PacketWrapperImpl(0, data, user), 0, items);
+            assertSame(registry.definition(30001), item.definition());
+            assertFalse(item.hasBlockState());
+            assertEquals(5, item.data());
+            final var description = registry.secondaryDescription(item, true, new ItemDescriptionContext(key -> key,
+                    () -> BaseGameVersion.INVALID, stack -> {
+                        assertFalse(stack.hasBlockState());
+                        return stack.data();
+                    }, ignored -> BedrockItem.empty(), ignored -> "", (key, value) -> Integer.toString(value)));
+            assertFalse(description.isEmpty());
+            assertEquals(0, data.readableBytes());
+            verifyNoInteractions(blocks);
+        } finally {
+            data.release();
+        }
     }
 
     private static void writeCreativeDescriptor(

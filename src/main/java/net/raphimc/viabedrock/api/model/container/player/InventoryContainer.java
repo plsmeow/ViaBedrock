@@ -26,23 +26,37 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.CraftingPlacement;
+import net.raphimc.viabedrock.api.model.container.NativeCraftingOutput;
+import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InteractPacketPayload_Action;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.model.recipe.ShapedRecipe;
+import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
+import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
-import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+
+import java.util.List;
 
 public class InventoryContainer extends Container {
 
     private byte selectedHotbarSlot = 0;
+    private BedrockItem craftingPreview = BedrockItem.empty();
 
     public InventoryContainer(final UserConnection user) {
         super(
@@ -68,6 +82,7 @@ public class InventoryContainer extends Container {
                 inventoryContainer.items,
                 inventoryContainer.validBlockTags);
         this.selectedHotbarSlot = inventoryContainer.selectedHotbarSlot;
+        this.craftingPreview = inventoryContainer.craftingPreview.copy();
     }
 
     @Override
@@ -92,6 +107,29 @@ public class InventoryContainer extends Container {
     }
 
     @Override
+    public boolean handleClick(final int revision, final short javaSlot, final byte button,
+            final ContainerInput action) {
+        if (javaSlot == 0) {
+            return this.handleCraftingOutput(revision, button, action);
+        }
+        final HudContainer hud = this.user.get(InventoryTracker.class).getHudContainer();
+        final BedrockItem[] previous = new BedrockItem[4];
+        for (int index = 0; index < previous.length; index++) {
+            previous[index] = hud.getItem(28 + index).copy();
+        }
+        final boolean handled = super.handleClick(revision, javaSlot, button, action);
+        if (handled) {
+            for (int index = 0; index < previous.length; index++) {
+                if (!previous[index].equals(hud.getItem(28 + index))) {
+                    this.refreshCraftingOutput();
+                    break;
+                }
+            }
+        }
+        return handled;
+    }
+
+    @Override
     public Item[] getJavaItems() {
         final InventoryTracker inventoryTracker = this.user.get(InventoryTracker.class);
         final Item[] inventoryItems = super.getJavaItems();
@@ -100,6 +138,8 @@ public class InventoryContainer extends Container {
         final Container hudContainer = inventoryTracker.getHudContainer();
 
         final Item[] combinedItems = StructuredItem.emptyArray(46);
+        combinedItems[0] = this.user.get(ItemRewriter.class)
+                .javaItem(inventoryTracker.getInventoryContainer().craftingPreview);
         System.arraycopy(armorItems, 0, combinedItems, 5, armorItems.length);
         System.arraycopy(inventoryItems, 9, combinedItems, 9, 27);
         System.arraycopy(inventoryItems, 0, combinedItems, 36, 9);
@@ -132,6 +172,78 @@ public class InventoryContainer extends Container {
     @Override
     public byte javaContainerId() {
         return (byte) ContainerID.CONTAINER_ID_INVENTORY.getValue();
+    }
+
+    public void refreshCraftingOutput() {
+        this.updateCraftingOutput();
+        PacketFactory.sendJavaContainerSetContent(this.user, this);
+    }
+
+    public void updateCraftingOutput() {
+        final CraftingDataTracker recipes = this.user.get(CraftingDataTracker.class);
+        if (recipes == null) {
+            return;
+        }
+        final CraftingDataTracker.RecipeMatch match = recipes.getRecipeMatch(this);
+        final BedrockItem result = match == null ? BedrockItem.empty() : craftingResult(match.data());
+        this.craftingPreview = result.copy();
+        final InventoryContainer inventory = this.user.get(InventoryTracker.class).getInventoryContainer();
+        if (inventory != this) {
+            inventory.craftingPreview = result.copy();
+        }
+    }
+
+    public boolean handleRecipePlacement(final CraftingDataStorage recipe,
+            final boolean maxItems) {
+        final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
+        if (!requests.canStartRecipePlacement()) {
+            return false;
+        }
+        final HudContainer hud = this.user.get(InventoryTracker.class).getHudContainer();
+        final CraftingPlacement.Placement placement = CraftingPlacement.plan(recipe, 2, 28,
+                hud, this, maxItems, this.user.get(ItemRewriter.class)::maxStackSize,
+                (descriptor, item) -> descriptor.matchesItem(this.user, item));
+        if (placement == null) {
+            return false;
+        }
+
+        final ItemStackRequestInfo request = new ItemStackRequestInfo(
+                requests.nextRequestId(), CraftingPlacement.actions(placement, hud, this),
+                List.of(), TextProcessingEventOrigin.unknown);
+        requests.addRequest(new InventoryRequestStorage(request, 0, hud.copy(),
+                List.of(this.copy())));
+        CraftingPlacement.apply(placement, hud, this);
+        this.refreshCraftingOutput();
+        PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[] {request});
+        return true;
+    }
+
+    private boolean handleCraftingOutput(final int revision, final byte button,
+            final ContainerInput action) {
+        if (action != ContainerInput.PICKUP && action != ContainerInput.QUICK_MOVE) {
+            return false;
+        }
+        if (action == ContainerInput.PICKUP && (button < 0 || button > 1)) {
+            return false;
+        }
+        final CraftingDataTracker.RecipeMatch match = this.user.get(CraftingDataTracker.class)
+                .getRecipeMatch(this);
+        if (match == null) {
+            return false;
+        }
+        final var hud = this.user.get(InventoryTracker.class).getHudContainer();
+        return NativeCraftingOutput.handle(this.user, this, hud, 28, match,
+                revision, action == ContainerInput.QUICK_MOVE, this::updateCraftingOutput, this::refreshCraftingOutput);
+    }
+
+    private static BedrockItem craftingResult(final CraftingDataStorage data) {
+        if (data.recipe() instanceof ShapedRecipe recipe) {
+            return recipe.getResults().get(0);
+        }
+        if (data.recipe() instanceof ShapelessRecipe recipe) {
+            return recipe.getResults().get(0);
+        }
+        return BedrockItem.empty();
     }
 
     public byte getSelectedHotbarSlot() {

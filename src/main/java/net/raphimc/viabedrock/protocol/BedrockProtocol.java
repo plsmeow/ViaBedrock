@@ -193,6 +193,7 @@ public class BedrockProtocol
         user.put(new PacketSyncStorage(user));
         user.put(new ChannelStorage());
         user.put(new NativeContainerUiState());
+        user.put(new NativeCookingUiState(user));
         user.put(new NativeHudTitleState());
         user.put(new NativeHudActionbarState());
         user.put(new NativeToastQueue());
@@ -216,6 +217,7 @@ public class BedrockProtocol
         user.put(new InventoryRequestTracker(user));
         user.put(new PlayerInventoryScreenTracker(user));
         user.put(new CraftingDataTracker(user));
+        user.put(new InventoryOptionsStorage());
         user.put(new BreakingTracker(user));
 
         user.put(new InventoryTransactionRewriter(user));

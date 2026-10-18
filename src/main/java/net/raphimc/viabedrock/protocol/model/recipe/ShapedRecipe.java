@@ -19,13 +19,15 @@ package net.raphimc.viabedrock.protocol.model.recipe;
 
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 public class ShapedRecipe extends Recipe {
 
-    private final ItemDescriptor[][] pattern; // TODO: Better representation?
+    private final int width;
+    private final int height;
+    private final List<ItemDescriptor> ingredients;
     private final List<BedrockItem> results;
     private final boolean mirrored;
 
@@ -37,18 +39,62 @@ public class ShapedRecipe extends Recipe {
             final ItemDescriptor[][] pattern,
             final List<BedrockItem> results,
             final boolean mirrored) {
+        this(uniqueId, recipeId, recipeTag, priority,
+                pattern.length == 0 ? 0 : pattern[0].length, pattern.length,
+                flatten(pattern), results, mirrored);
+    }
+
+    public ShapedRecipe(
+            final String uniqueId,
+            final UUID recipeId,
+            final String recipeTag,
+            final int priority,
+            final int width,
+            final int height,
+            final List<ItemDescriptor> ingredients,
+            final List<BedrockItem> results,
+            final boolean mirrored) {
         super(uniqueId, recipeId, recipeTag, priority);
-        this.pattern = pattern;
-        this.results = results;
+        if (!validDimensions(width, height, ingredients.size())) {
+            throw new IllegalArgumentException("Shaped recipe dimensions do not match its ingredients");
+        }
+        this.width = width;
+        this.height = height;
+        this.ingredients = List.copyOf(ingredients);
+        this.results = results.stream().map(BedrockItem::copy).toList();
         this.mirrored = mirrored;
     }
 
-    public ItemDescriptor[][] getPattern() {
-        return this.pattern;
+    public static boolean validDimensions(final int width, final int height, final long ingredientCount) {
+        return width >= 0 && height >= 0 && (long) width * height == ingredientCount;
+    }
+
+    public int getWidth() {
+        return this.width;
+    }
+
+    public int getHeight() {
+        return this.height;
+    }
+
+    public List<ItemDescriptor> getIngredients() {
+        return this.ingredients;
+    }
+
+    private static List<ItemDescriptor> flatten(final ItemDescriptor[][] pattern) {
+        final List<ItemDescriptor> ingredients = new ArrayList<>();
+        final int width = pattern.length == 0 ? 0 : pattern[0].length;
+        for (final ItemDescriptor[] row : pattern) {
+            if (row.length != width) {
+                throw new IllegalArgumentException("Shaped recipe rows have different widths");
+            }
+            ingredients.addAll(List.of(row));
+        }
+        return ingredients;
     }
 
     public List<BedrockItem> getResults() {
-        return this.results;
+        return this.results.stream().map(BedrockItem::copy).toList();
     }
 
     public boolean isMirrored() {
@@ -58,8 +104,9 @@ public class ShapedRecipe extends Recipe {
     @Override
     public String toString() {
         return "ShapedRecipe{"
-                + "pattern="
-                + Arrays.deepToString(this.pattern)
+                + "width=" + this.width
+                + ", height=" + this.height
+                + ", ingredients=" + this.ingredients
                 + ", results="
                 + this.results
                 + ", mirrored="

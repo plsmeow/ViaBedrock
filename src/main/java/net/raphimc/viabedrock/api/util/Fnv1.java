@@ -45,6 +45,15 @@ public final class Fnv1 {
         return hash;
     }
 
+    public static long fnv1a_64(final byte[] data) {
+        long hash = FNV1_64_INIT;
+        for (final byte value : data) {
+            hash ^= Byte.toUnsignedLong(value);
+            hash *= FNV1_PRIME_64;
+        }
+        return hash;
+    }
+
     private Fnv1() {
     }
 

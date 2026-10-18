@@ -224,6 +224,13 @@ public class InventoryRequestTracker extends StoredObject {
         return !this.requests.isEmpty() || this.craftedItemSynchronization != null || this.batchChanges != null;
     }
 
+    public boolean canStartRecipePlacement() {
+        final var inventory = this.user().get(InventoryTracker.class);
+        final var container = inventory == null ? null : inventory.getCurrentContainer();
+        return !this.hasPending() && !this.recovery.isActive() && !this.isWaitingForInventoryOpen()
+                && (container == null || !container.hasIncrementalDrag());
+    }
+
     public boolean isPredictingClick() {
         return this.predictingClick;
     }
@@ -495,6 +502,7 @@ public class InventoryRequestTracker extends StoredObject {
             this.transferBatch = null;
             this.craftedItemSynchronization = null;
             this.resetRecovery();
+            tracker.getInventoryContainer().updateCraftingOutput();
             PacketFactory.sendJavaContainerSetContent(this.user(), tracker.getInventoryContainer());
         }
     }
@@ -552,6 +560,7 @@ public class InventoryRequestTracker extends StoredObject {
             this.batchChanges.addAll(changed);
             return;
         }
+        tracker.getInventoryContainer().updateCraftingOutput();
         if (response.result() == ItemStackNetResult.Success) {
             this.drainQueuedInteractions();
         }
@@ -589,6 +598,7 @@ public class InventoryRequestTracker extends StoredObject {
             this.predictingClick = wasPredicting;
             this.batchChanges = null;
         }
+        inventory.getInventoryContainer().updateCraftingOutput();
         if (batch.responses().values().stream().allMatch(response -> response.response().result() == ItemStackNetResult.Success)) {
             this.drainQueuedInteractions();
         }

@@ -41,7 +41,10 @@ public final class CraftingDataReader {
         for (int i = 0, size = packet.read(BedrockTypes.UNSIGNED_VAR_INT); i < size; i++) {
             final UUID uuid = packet.read(BedrockTypes.UUID);
             final int netId = packet.read(BedrockTypes.UNSIGNED_VAR_INT);
-            recipes.add(new CraftingDataStorage(RecipeType.MULTI, netId, new MultiRecipe(uuid)));
+            final MultiRecipe recipe = MultiRecipe.fromUuid(uuid);
+            if (recipe != null) {
+                recipes.add(new CraftingDataStorage(RecipeType.MULTI, netId, recipe, true));
+            }
         }
         readShapeless(packet, items, recipes, RecipeType.USER_DATA_SHAPELESS);
         readShapeless(packet, items, recipes, RecipeType.SHAPELESS_CHEMISTRY);
@@ -81,31 +84,19 @@ public final class CraftingDataReader {
             final int width = packet.read(BedrockTypes.VAR_INT);
             final int height = packet.read(BedrockTypes.VAR_INT);
             final ItemDescriptor[] flat = packet.read(INGREDIENTS);
-            final List<BedrockItem> results = Arrays.asList(packet.read(items.itemArrayType()));
+            final List<BedrockItem> results = Arrays.asList(packet.read(items.recipeResultArrayType()));
             final UUID uuid = packet.read(BedrockTypes.UUID);
             final String tag = packet.read(BedrockTypes.STRING);
             final int priority = packet.read(BedrockTypes.VAR_INT);
             final boolean symmetric = packet.read(Types.BOOLEAN);
-            readUnlocking(packet);
+            final boolean alwaysUnlocked = readUnlocking(packet);
             final int netId = packet.read(BedrockTypes.UNSIGNED_VAR_INT);
-            if (width <= 0
-                    || height <= 0
-                    || width > 3
-                    || height > 3
-                    || flat.length != width * height
-                    || results.isEmpty()) {
+            if (!ShapedRecipe.validDimensions(width, height, flat.length) || !validResults(items, results)) {
                 continue;
             }
-            final ItemDescriptor[][] pattern = new ItemDescriptor[height][width];
-            for (int y = 0; y < height; y++) {
-                System.arraycopy(flat, y * width, pattern[y], 0, width);
-            }
-            recipes.add(
-                    new CraftingDataStorage(
-                            type,
-                            netId,
-                            new ShapedRecipe(
-                                    id, uuid, tag, priority, pattern, results, symmetric)));
+            recipes.add(new CraftingDataStorage(type, netId,
+                    new ShapedRecipe(id, uuid, tag, priority, width, height, Arrays.asList(flat), results, symmetric),
+                    alwaysUnlocked));
         }
     }
 
@@ -117,19 +108,20 @@ public final class CraftingDataReader {
         for (int i = 0, size = packet.read(BedrockTypes.UNSIGNED_VAR_INT); i < size; i++) {
             final String id = packet.read(BedrockTypes.STRING);
             final List<ItemDescriptor> ingredients = Arrays.asList(packet.read(INGREDIENTS));
-            final List<BedrockItem> results = Arrays.asList(packet.read(items.itemArrayType()));
+            final List<BedrockItem> results = Arrays.asList(packet.read(items.recipeResultArrayType()));
             final UUID uuid = packet.read(BedrockTypes.UUID);
             final String tag = packet.read(BedrockTypes.STRING);
             final int priority = packet.read(BedrockTypes.VAR_INT);
-            readUnlocking(packet);
+            final boolean alwaysUnlocked = readUnlocking(packet);
             final int netId = packet.read(BedrockTypes.UNSIGNED_VAR_INT);
-            if (!results.isEmpty()) {
+            if (validResults(items, results)) {
                 recipes.add(
                         new CraftingDataStorage(
                                 type,
                                 netId,
                                 new ShapelessRecipe(
-                                        id, uuid, tag, priority, ingredients, results)));
+                                        id, uuid, tag, priority, ingredients, results),
+                                alwaysUnlocked));
             }
         }
     }
@@ -145,27 +137,45 @@ public final class CraftingDataReader {
             final ItemDescriptor base = packet.read(INGREDIENT);
             final ItemDescriptor addition = packet.read(INGREDIENT);
             final BedrockItem result =
-                    transform ? packet.read(items.itemType()) : BedrockItem.empty();
+                    transform ? packet.read(items.recipeResultType()) : BedrockItem.empty();
             final String tag = packet.read(BedrockTypes.STRING);
             final int netId = packet.read(BedrockTypes.UNSIGNED_VAR_INT);
+            if (transform && !validResults(items, List.of(result))) {
+                continue;
+            }
             final UUID uuid = UUID.nameUUIDFromBytes(id.getBytes(StandardCharsets.UTF_8));
             recipes.add(
                     new CraftingDataStorage(
                             transform ? RecipeType.SMITHING_TRANSFORM : RecipeType.SMITHING_TRIM,
                             netId,
                             new SmithingRecipe(
-                                    id, uuid, tag, 0, template, base, addition, result)));
+                                    id, uuid, tag, 0, template, base, addition, result),
+                            true));
         }
     }
 
-    private static void readUnlocking(final PacketWrapper packet) {
-        if (!packet.read(Types.BOOLEAN)) {
-            return;
+    private static boolean validResults(final ItemRewriter items, final List<BedrockItem> results) {
+        if (results.isEmpty()) {
+            return false;
         }
-        packet.read(BedrockTypes.VAR_INT); // unlock context
+        for (final BedrockItem result : results) {
+            final String identifier = items.itemIdentifier(result);
+            if (result.isEmpty() || identifier == null || "minecraft:air".equals(identifier)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean readUnlocking(final PacketWrapper packet) {
+        if (!packet.read(Types.BOOLEAN)) {
+            return true;
+        }
+        final int context = packet.read(BedrockTypes.VAR_INT);
         if (packet.read(Types.BOOLEAN)) {
             packet.read(INGREDIENTS);
         }
+        return context == 1; // AlwaysUnlocked
     }
 
     private CraftingDataReader() { }

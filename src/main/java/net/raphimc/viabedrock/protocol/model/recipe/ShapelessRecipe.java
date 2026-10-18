@@ -35,8 +35,8 @@ public class ShapelessRecipe extends Recipe {
             final List<ItemDescriptor> ingredients,
             final List<BedrockItem> results) {
         super(uniqueId, recipeId, recipeTag, priority);
-        this.ingredients = ingredients;
-        this.results = results;
+        this.ingredients = List.copyOf(ingredients);
+        this.results = results.stream().map(BedrockItem::copy).toList();
     }
 
     public List<ItemDescriptor> getIngredients() {
@@ -44,7 +44,7 @@ public class ShapelessRecipe extends Recipe {
     }
 
     public List<BedrockItem> getResults() {
-        return this.results;
+        return this.results.stream().map(BedrockItem::copy).toList();
     }
 
     @Override

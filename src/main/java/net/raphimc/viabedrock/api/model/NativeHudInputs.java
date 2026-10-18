@@ -14,6 +14,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudActionbarUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudChatUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.HudRecipeToastUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudRootUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudTitleUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudToastUi;
@@ -114,6 +115,15 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
         return inputs;
     }
 
+    public static JsonObject recipeToast(final String title, final String longestText, final String item, final HudToastUi.Phase phase) {
+        final JsonObject inputs = new JsonObject();
+        inputs.addProperty("title", title);
+        inputs.addProperty("longest_text", longestText);
+        inputs.addProperty("item", item);
+        inputs.addProperty("phase", phase.name());
+        return inputs;
+    }
+
     public static JsonObject actionbar(final String text) {
         final JsonObject inputs = new JsonObject();
         inputs.addProperty("text", text);
@@ -194,7 +204,10 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
                 yield new HudChatUi(string(inputs, "text"), instances).resolve(program);
             }
             case SCOREBOARD -> new ScoreboardUi(string(inputs, "title"), rows(inputs)).resolve(program);
-            case TOAST -> new HudToastUi(string(inputs, "title"), string(inputs, "content"),
+            case TOAST -> inputs.has("item")
+                    ? new HudRecipeToastUi(string(inputs, "title"), string(inputs, "longest_text"), string(inputs, "item"),
+                    HudToastUi.Phase.valueOf(string(inputs, "phase"))).resolve(program)
+                    : new HudToastUi(string(inputs, "title"), string(inputs, "content"),
                     HudToastUi.Phase.valueOf(string(inputs, "phase"))).resolve(program);
             case ROOT -> {
                 final List<String> names = new ArrayList<>();

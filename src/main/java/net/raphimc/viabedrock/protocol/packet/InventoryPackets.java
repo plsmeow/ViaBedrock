@@ -26,6 +26,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.FormText;
+import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.model.NativeFormMessage;
 import net.raphimc.viabedrock.api.model.ServerSettingsFormMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
@@ -94,6 +95,7 @@ import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.api.model.container.HorseContainer;
 import net.raphimc.viabedrock.api.model.container.block.*;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.TextUtil;
@@ -105,6 +107,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
 import net.raphimc.viabedrock.protocol.model.ItemCooldown;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
@@ -113,6 +116,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.model.recipe.EnchantData;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
@@ -121,10 +125,12 @@ import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.InventoryTypes;
 import net.raphimc.viabedrock.protocol.types.item.BedrockItemType;
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackContext;
 import net.raphimc.viabedrock.protocol.types.recipe.CraftingDataReader;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.logging.Level;
 
 public final class InventoryPackets {
@@ -207,11 +213,69 @@ public final class InventoryPackets {
         final short javaId = container.translateContainerData(id);
         if (javaId < 0) {
             wrapper.cancel();
+            NativeCookingUiState.after(wrapper);
             return;
         }
         wrapper.write(Types.VAR_INT, Byte.toUnsignedInt(container.javaContainerId()));
         wrapper.write(Types.SHORT, javaId);
         wrapper.write(Types.SHORT, (short) value);
+        NativeCookingUiState.after(wrapper);
+    }
+
+    static void handleFurnaceOptions(final PacketWrapper wrapper) {
+        final var options = wrapper.read(BedrockTypes.FURNACE_OPTIONS);
+        final var preferences = wrapper.user().get(InventoryOptionsStorage.class);
+        if (preferences.apply(options)) {
+            preferences.writeJavaSettings(wrapper);
+        } else {
+            wrapper.cancel();
+        }
+        InventoryOptionsStorage.sendNativeUpdate(wrapper.user(), options);
+        NativeCookingUiState.after(wrapper);
+    }
+
+    static void handleInventoryOptions(final PacketWrapper wrapper) {
+        final var preferences = wrapper.user().get(InventoryOptionsStorage.class);
+        preferences.applyInventory(wrapper.read(BedrockTypes.INVENTORY_OPTIONS), craftingInventory(wrapper.user()));
+        preferences.writeJavaSettings(wrapper);
+    }
+
+    private static boolean craftingInventory(final UserConnection user) {
+        final var container = user.get(InventoryTracker.class).getCurrentContainer();
+        return container != null && container.type() == ContainerType.WORKBENCH;
+    }
+
+    static void handleJavaRecipeBookSettings(final PacketWrapper wrapper) {
+        final int bookType = wrapper.read(Types.VAR_INT);
+        final boolean open = wrapper.read(Types.BOOLEAN);
+        final boolean filtering = wrapper.read(Types.BOOLEAN);
+        if (bookType == 0) {
+            wrapper.setPacketType(ServerboundBedrockPackets.SET_PLAYER_INVENTORY_OPTIONS);
+            wrapper.write(BedrockTypes.INVENTORY_OPTIONS, wrapper.user().get(InventoryOptionsStorage.class)
+                    .changeJavaInventoryBook(craftingInventory(wrapper.user()), open, filtering));
+            return;
+        }
+        final var options = wrapper.user().get(InventoryOptionsStorage.class)
+                .changeJavaFurnaceBook(bookType, open, filtering);
+        if (options == null) {
+            wrapper.cancel();
+        } else {
+            wrapper.write(BedrockTypes.FURNACE_OPTIONS, options);
+            InventoryOptionsStorage.sendNativeUpdate(wrapper.user(), options);
+            NativeCookingUiState.sendUpdate(wrapper.user());
+        }
+    }
+
+    static void handleNativeFurnaceOptions(final UserConnection user, final FurnaceOptions options) {
+        final var packet = PacketWrapper.create(ServerboundBedrockPackets.SET_PLAYER_FURNACE_OPTIONS, user);
+        packet.write(BedrockTypes.FURNACE_OPTIONS, options);
+        packet.sendToServer(BedrockProtocol.class);
+        final var preferences = user.get(InventoryOptionsStorage.class);
+        if (preferences.apply(options)) {
+            preferences.sendJavaSettings(user);
+        }
+        InventoryOptionsStorage.sendNativeUpdate(user, options);
+        NativeCookingUiState.sendUpdate(user);
     }
 
     static void handleContainerClose(final PacketWrapper wrapper) {
@@ -643,9 +707,15 @@ public final class InventoryPackets {
                     if (container instanceof LecternContainer lectern) {
                         lectern.sendInitialState();
                     }
-                    sendNativeContainerPresentation(wrapper, container instanceof ChestContainer chest && chest.logical()
-                            ? ContainerUi.Kind.LOGICAL_CHEST
-                            : nativeContainerKind(screenType, blockTag, container.size()), openingTitle.presentation());
+                    if (container instanceof FurnaceContainer && NativeCookingUiState.enabled(wrapper.user())) {
+                        wrapper.send(BedrockProtocol.class);
+                        wrapper.cancel();
+                        NativeCookingUiState.sendOpening(wrapper.user(), openingTitle.presentation());
+                    } else {
+                        sendNativeContainerPresentation(wrapper, container instanceof ChestContainer chest && chest.logical()
+                                ? ContainerUi.Kind.LOGICAL_CHEST
+                                : nativeContainerKind(screenType, blockTag, container.size()), openingTitle.presentation());
+                    }
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_CLOSE,
@@ -685,6 +755,9 @@ public final class InventoryPackets {
                         container.markServerUpdate();
                         wrapper.user().get(InventoryRequestTracker.class)
                                 .handleAuthoritativeContent(container);
+                        if (container.type() == ContainerType.HUD) {
+                            inventoryTracker.getInventoryContainer().updateCraftingOutput();
+                        }
                         if (container instanceof StonecutterContainer stonecutter) {
                             stonecutter.refreshInput();
                             wrapper.cancel();
@@ -692,6 +765,7 @@ public final class InventoryPackets {
                         }
                         PacketFactory.writeJavaContainerSetContent(wrapper, container);
                         PacketFactory.sendJavaCursorForHudUpdate(wrapper.user(), container);
+                        NativeCookingUiState.after(wrapper);
                     } else {
                         wrapper.cancel();
                     }
@@ -728,6 +802,12 @@ public final class InventoryPackets {
                             wrapper.cancel();
                             return;
                         }
+                        if (container.type() == ContainerType.HUD
+                                && ((slot >= 28 && slot <= 31) || slot == 50)) {
+                            inventoryTracker.getInventoryContainer().refreshCraftingOutput();
+                            wrapper.cancel();
+                            return;
+                        }
                         if (container instanceof StonecutterContainer stonecutter && slot == 3) {
                             stonecutter.refreshInput();
                             wrapper.cancel();
@@ -752,6 +832,7 @@ public final class InventoryPackets {
                         }
                         wrapper.write(
                                 VersionedTypes.V26_3.item, container.getJavaItem(slot)); // item
+                        NativeCookingUiState.after(wrapper);
                     } else {
                         wrapper.cancel();
                     }
@@ -816,6 +897,14 @@ public final class InventoryPackets {
                     }
                 });
         protocol.registerClientbound(
+                ClientboundBedrockPackets.SET_PLAYER_FURNACE_OPTIONS,
+                ClientboundPackets26_3.RECIPE_BOOK_SETTINGS,
+                InventoryPackets::handleFurnaceOptions);
+        protocol.registerClientbound(
+                ClientboundBedrockPackets.SET_PLAYER_INVENTORY_OPTIONS,
+                ClientboundPackets26_3.RECIPE_BOOK_SETTINGS,
+                InventoryPackets::handleInventoryOptions);
+        protocol.registerClientbound(
                 ClientboundBedrockPackets.CRAFTING_DATA,
                 null,
                 wrapper -> {
@@ -824,7 +913,42 @@ public final class InventoryPackets {
                             wrapper.user().get(CraftingDataTracker.class);
                     final CraftingDataReader.Data data = CraftingDataReader.read(wrapper);
                     tracker.updateCraftingDataList(data.recipes(), data.clearRecipes());
+                    wrapper.user().get(InventoryTracker.class).getInventoryContainer()
+                            .refreshCraftingOutput();
                     tracker.sendJavaUpdateRecipes(wrapper.user());
+                    NativeCookingUiState.sendUpdate(wrapper.user());
+                });
+        protocol.registerClientbound(
+                ClientboundBedrockPackets.UNLOCKED_RECIPES,
+                null,
+                wrapper -> {
+                    wrapper.cancel();
+                    final int type = wrapper.read(BedrockTypes.INT_LE);
+                    final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                    final List<String> ids = new ArrayList<>(count);
+                    for (int i = 0; i < count; i++) {
+                        ids.add(wrapper.read(BedrockTypes.STRING));
+                    }
+                    final CraftingDataTracker tracker =
+                            wrapper.user().get(CraftingDataTracker.class);
+                    final ClientPlayerEntity player = wrapper.user().get(EntityTracker.class).getClientPlayer();
+                    final GameRulesStorage rules = wrapper.user().get(GameRulesStorage.class);
+                    final Set<String> toastIds = player == null ? Set.of() : CraftingDataTracker.recipeToastIds(type, ids,
+                            GameTypeRewriter.isCreativeMode(player.gameType(), wrapper.user().get(GameSessionStorage.class).getLevelGameType()),
+                            Boolean.TRUE.equals(rules.getGameRule("recipesUnlock")), Boolean.TRUE.equals(rules.getGameRule("showRecipeMessages")));
+                    tracker.updateUnlockedRecipes(type, ids);
+                    if (!toastIds.isEmpty() && ResourcePackStorage.nativeUiContext(wrapper.user(), NativeHudInputs.CHANNEL) != 0) {
+                        // A native UI frontend shows the native recipe toast instead of Java's.
+                        final List<String> items = tracker.recipeToastItems(ids);
+                        if (!items.isEmpty()) {
+                            HudPackets.presentToast(wrapper.user(), wrapper.user().get(NativeToastQueue.class)
+                                    .add(new NativeToastQueue.RecipeUnlock(items)));
+                        }
+                        tracker.sendJavaUpdateRecipes(wrapper.user());
+                    } else {
+                        tracker.sendJavaUpdateRecipes(wrapper.user(), toastIds);
+                    }
+                    NativeCookingUiState.sendUpdate(wrapper.user());
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_SET_DATA,
@@ -1038,6 +1162,46 @@ public final class InventoryPackets {
                                     wrapper.user(), inventoryTracker.getInventoryContainer());
                         }
                         PacketFactory.sendJavaContainerSetContent(wrapper.user(), container);
+                    }
+                });
+        protocol.registerServerbound(
+                ServerboundPackets26_3.RECIPE_BOOK_CHANGE_SETTINGS,
+                ServerboundBedrockPackets.SET_PLAYER_FURNACE_OPTIONS,
+                InventoryPackets::handleJavaRecipeBookSettings);
+        protocol.registerServerbound(
+                ServerboundPackets26_3.PLACE_RECIPE,
+                null,
+                wrapper -> {
+                    wrapper.cancel();
+                    final int containerId = wrapper.read(Types.VAR_INT);
+                    final int displayId = wrapper.read(Types.VAR_INT);
+                    final boolean maxItems = wrapper.read(Types.BOOLEAN);
+                    final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
+                    final Container container = inventory.getContainerServerbound((byte) containerId);
+                    if (container instanceof CraftingTableContainer
+                            || container instanceof InventoryContainer || container instanceof FurnaceContainer) {
+                        final CraftingDataTracker recipes =
+                                wrapper.user().get(CraftingDataTracker.class);
+                        final CraftingDataStorage recipe = recipes.getDisplayedRecipe(displayId);
+                        final boolean compatible = recipe != null && (container instanceof FurnaceContainer furnace
+                                ? furnace.acceptsRecipe(recipe) : "crafting_table".equals(recipe.recipe().getRecipeTag()));
+                        final boolean placed = compatible && switch (container) {
+                            case CraftingTableContainer table -> table.handleRecipePlacement(recipe, maxItems);
+                            case FurnaceContainer furnace -> furnace.handleRecipePlacement(recipe, maxItems);
+                            case InventoryContainer player -> player.handleRecipePlacement(recipe, maxItems);
+                            default -> false;
+                        };
+                        if (placed) {
+                            return;
+                        }
+                        PacketFactory.sendJavaContainerSetContent(wrapper.user(), container);
+                        if (container != inventory.getInventoryContainer()) {
+                            PacketFactory.sendJavaContainerSetContent(
+                                    wrapper.user(), inventory.getInventoryContainer());
+                        }
+                        if (compatible) {
+                            recipes.sendJavaGhostRecipe(wrapper.user(), containerId, displayId);
+                        }
                     }
                 });
         protocol.registerServerbound(
@@ -1924,10 +2088,10 @@ public final class InventoryPackets {
 
     private static BedrockItem readCreativeItem(final PacketWrapper wrapper, final ItemRewriter itemRewriter)
             throws InformativeException {
-        return readCreativeItem(wrapper, itemRewriter.getItems().getOrDefault("minecraft:shield", 0));
+        return readCreativeItem(wrapper, itemRewriter.getItems().getOrDefault("minecraft:shield", 0), itemRewriter);
     }
 
-    static BedrockItem readCreativeItem(final PacketWrapper wrapper, final int blockingId)
+    static BedrockItem readCreativeItem(final PacketWrapper wrapper, final int blockingId, final NetworkItemStackContext context)
             throws InformativeException {
         final int id = wrapper.read(BedrockTypes.VAR_INT);
         final int amount = wrapper.read(BedrockTypes.UNSIGNED_SHORT_LE);
@@ -1937,13 +2101,12 @@ public final class InventoryPackets {
         if (id == 0) {
             return BedrockItem.empty();
         }
-        final BedrockItem item = new BedrockItem(id);
-        item.setAmount(amount);
-        item.setData(data);
-        item.setBlockRuntimeId(blockRuntimeId);
+        final BedrockItem item = context.createNetworkItem(id, (short) data, (byte) amount, blockRuntimeId);
         final ByteBuf buffer = Unpooled.wrappedBuffer(userData);
         try {
-            BedrockItemType.readUserData(buffer, item, blockingId);
+            if (!item.isEmpty()) {
+                BedrockItemType.readUserData(buffer, item, blockingId);
+            }
         } finally {
             buffer.release();
         }

@@ -41,7 +41,7 @@ public class SmithingRecipe extends Recipe {
         this.template = template;
         this.baseIngredient = baseIngredient;
         this.additionIngredient = additionIngredient;
-        this.result = result;
+        this.result = result.copy();
     }
 
     @Override
@@ -72,7 +72,7 @@ public class SmithingRecipe extends Recipe {
     }
 
     public BedrockItem getResult() {
-        return this.result;
+        return this.result.copy();
     }
 
 }

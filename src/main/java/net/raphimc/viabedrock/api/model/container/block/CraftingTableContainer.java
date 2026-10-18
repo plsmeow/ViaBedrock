@@ -22,6 +22,8 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.CraftingPlacement;
+import net.raphimc.viabedrock.api.model.container.NativeCraftingOutput;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -31,18 +33,17 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
-import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
-import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapedRecipe;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
+import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker.RecipeMatch;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public final class CraftingTableContainer extends Container {
@@ -104,92 +105,55 @@ public final class CraftingTableContainer extends Container {
         if (action != ContainerInput.PICKUP && action != ContainerInput.QUICK_MOVE) {
             return false;
         }
-        if (action == ContainerInput.PICKUP && button != 0) {
+        if (action == ContainerInput.PICKUP && (button < 0 || button > 1)) {
             return false;
         }
 
-        final CraftingDataStorage recipe =
-                this.user.get(CraftingDataTracker.class).getRecipeData(this, "crafting_table");
-        if (recipe == null) {
+        final RecipeMatch match =
+                this.user.get(CraftingDataTracker.class).getRecipeMatch(this);
+        if (match == null) {
             return false;
         }
-        final BedrockItem result = result(recipe);
-        if (result.isEmpty()) {
-            return false;
-        }
+        return NativeCraftingOutput.handle(this.user, this, this, 32, match,
+                revision, action == ContainerInput.QUICK_MOVE, this::updateOutput, this::refreshOutput);
+    }
+
+    public boolean handleRecipePlacement(final CraftingDataStorage recipe,
+            final boolean maxItems) {
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
-        final InventoryContainer player = inventory.getInventoryContainer();
-        final boolean toInventory = action == ContainerInput.QUICK_MOVE;
-        if (!toInventory && !inventory.getHudContainer().getItem(0).isEmpty()) {
+        final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
+        if (!requests.canStartRecipePlacement()) {
             return false;
         }
-        final int destination = toInventory ? firstEmptySlot(player) : 0;
-        if (destination < 0) {
+        final InventoryContainer player = inventory.getInventoryContainer();
+        final CraftingPlacement.Placement placement = CraftingPlacement.plan(recipe, 3, 32,
+                this, player, maxItems, this.user.get(ItemRewriter.class)::maxStackSize,
+                (descriptor, item) -> descriptor.matchesItem(this.user, item));
+        if (placement == null) {
             return false;
         }
 
-        final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
-        final int requestId = requests.nextRequestId();
-        final List<ItemStackRequestAction> actions = new ArrayList<>();
-        actions.add(new ItemStackRequestAction.CraftRecipeAction(recipe.networkId(), 1));
-        for (int slot = 32; slot <= 40; slot++) {
-            final BedrockItem ingredient = this.getItem(slot);
-            if (ingredient.isEmpty()) {
-                continue;
-            }
-            if (ingredient.netId() == null) {
-                return false;
-            }
-            actions.add(
-                    new ItemStackRequestAction.ConsumeAction(
-                            1,
-                            new ItemStackRequestSlotInfo(
-                                    this.getFullContainerName(slot),
-                                    (byte) slot,
-                                    ingredient.netId())));
-        }
-        final FullContainerName targetName =
-                toInventory
-                        ? player.getFullContainerName(destination)
-                        : inventory.getHudContainer().getFullContainerName(0);
-        actions.add(
-                new ItemStackRequestAction.PlaceAction(
-                        result.amount(),
-                        new ItemStackRequestSlotInfo(
-                                new FullContainerName(
-                                        ContainerEnumName.CreatedOutputContainer, null),
-                                (byte) 50,
-                                requestId),
-                        new ItemStackRequestSlotInfo(targetName, (byte) destination, 0)));
-        final ItemStackRequestInfo request =
-                new ItemStackRequestInfo(
-                        requestId, actions, List.of(), TextProcessingEventOrigin.unknown);
-        final List<Container> snapshots =
-                toInventory ? List.of(this.copy(), player.copy()) : List.of(this.copy());
-        requests.addRequest(
-                new InventoryRequestStorage(
-                        request, revision, inventory.getHudContainer().copy(), snapshots));
-        for (int slot = 32; slot <= 40; slot++) {
-            final BedrockItem ingredient = this.getItem(slot);
-            if (!ingredient.isEmpty()) {
-                this.setItem(slot, this.itemAfterRemovingAmount(ingredient, 1));
-            }
-        }
-        if (toInventory) {
-            player.setItem(destination, result.copy());
-        } else {
-            inventory.getHudContainer().setItem(0, result.copy());
-        }
+        final ItemStackRequestInfo request = new ItemStackRequestInfo(
+                requests.nextRequestId(), CraftingPlacement.actions(placement, this, player),
+                List.of(), TextProcessingEventOrigin.unknown);
+        requests.addRequest(new InventoryRequestStorage(request, 0,
+                inventory.getHudContainer().copy(), List.of(this.copy(), player.copy())));
+        CraftingPlacement.apply(placement, this, player);
         this.refreshOutput();
+        PacketFactory.sendJavaContainerSetContent(this.user, player);
         PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[] {request});
         return true;
     }
 
     public void refreshOutput() {
+        this.updateOutput();
+        PacketFactory.sendJavaContainerSetContent(this.user, this);
+    }
+
+    private void updateOutput() {
         final CraftingDataStorage recipe =
                 this.user.get(CraftingDataTracker.class).getRecipeData(this, "crafting_table");
         this.setItem(50, recipe == null ? BedrockItem.empty() : result(recipe).copy());
-        PacketFactory.sendJavaContainerSetContent(this.user, this);
     }
 
     private static BedrockItem result(final CraftingDataStorage data) {
@@ -200,20 +164,6 @@ public final class CraftingTableContainer extends Container {
             return recipe.getResults().get(0);
         }
         return BedrockItem.empty();
-    }
-
-    private static int firstEmptySlot(final InventoryContainer inventory) {
-        for (int slot = 9; slot < inventory.size(); slot++) {
-            if (inventory.getItem(slot).isEmpty()) {
-                return slot;
-            }
-        }
-        for (int slot = 0; slot < 9; slot++) {
-            if (inventory.getItem(slot).isEmpty()) {
-                return slot;
-            }
-        }
-        return -1;
     }
 
 }

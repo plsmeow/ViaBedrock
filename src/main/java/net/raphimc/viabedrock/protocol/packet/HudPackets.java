@@ -25,6 +25,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.util.Pair;
 import java.util.ArrayList;
@@ -300,7 +301,9 @@ public final class HudPackets {
 
     /**
      * Shows a toast phase through the native HUD frontend. Showing a toast plays random.toast at full volume and pitch,
-     * like the native toast manager's UI sound. A toast whose popup does not resolve is skipped.
+     * like the native toast manager's UI sound (0x140fa1710). A recipe toast plays random.toast_recipe_unlocking_in
+     * instead, and random.toast_recipe_unlocking_out when it starts sliding out (0x140fa05d5). A toast whose popup
+     * does not resolve is skipped.
      */
     public static void presentToast(final UserConnection user, final NativeToastQueue.Step step) {
         if (step == null) {
@@ -308,22 +311,41 @@ public final class HudPackets {
         }
         final int context = ResourcePackStorage.nativeUiContext(user, NativeHudInputs.CHANNEL);
         final var resources = user.get(ResourcePackStorage.class);
-        if (context == 0 || new HudToastUi(step.toast().title(), step.toast().content(), step.phase())
-                .resolve(resources.getJsonUiProgram()) == null) {
+        final JsonObject inputs;
+        final String sound;
+        switch (step.toast()) {
+            case NativeToastQueue.Toast toast -> {
+                inputs = NativeHudInputs.toast(toast.title(), toast.content(), step.phase());
+                sound = step.phase() == HudToastUi.Phase.IN ? "random.toast" : null;
+            }
+            case NativeToastQueue.RecipeUnlock recipes -> {
+                final var texts = resources.getTexts();
+                final String title = texts.translate("recipeToast.newUnlock.title");
+                final String more = recipes.items().size() > NativeToastQueue.RecipeUnlock.SHOWN_ENTRIES
+                        ? "+ " + (recipes.items().size() - NativeToastQueue.RecipeUnlock.SHOWN_ENTRIES)
+                        + texts.translate("recipeToast.newUnlock.moreRecipes") : "";
+                // The client measures the widest line with its font (0x140fa4b80). Character count stands in here.
+                inputs = NativeHudInputs.recipeToast(recipes.moreRecipes() > 0 ? more : title,
+                        more.length() > title.length() ? more : title, recipes.items().get(recipes.index()), step.phase());
+                sound = step.update() ? null : step.phase() == HudToastUi.Phase.IN
+                        ? "random.toast_recipe_unlocking_in" : "random.toast_recipe_unlocking_out";
+            }
+        }
+        if (context == 0 || new NativeHudInputs(context, NativeHudInputs.Kind.TOAST, inputs.toString(), !step.update(), step.ticks())
+                .resolve(resources.getJsonUiProgram()).scene().isEmpty()) {
             return;
         }
         final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
         payload.write(Types.STRING, NativeHudInputs.CHANNEL);
-        payload.write(NativeHudInputs.TYPE, new NativeHudInputs(context, NativeHudInputs.Kind.TOAST,
-                NativeHudInputs.toast(step.toast().title(), step.toast().content(), step.phase()).toString(), true, step.ticks()));
+        payload.write(NativeHudInputs.TYPE, new NativeHudInputs(context, NativeHudInputs.Kind.TOAST, inputs.toString(), !step.update(), step.ticks()));
         payload.send(BedrockProtocol.class);
         final ClientPlayerEntity player = user.get(EntityTracker.class).getClientPlayer();
-        if (step.phase() == HudToastUi.Phase.IN && player != null) {
+        if (sound != null && player != null) {
             final Position3f position = player.position();
-            final PacketWrapper sound = PacketWrapper.create(ClientboundBedrockPackets.PLAY_SOUND, user);
-            sound.write(PlaySound.TYPE, new PlaySound("random.toast", new BlockPosition((int) (position.x() * 8),
+            final PacketWrapper packet = PacketWrapper.create(ClientboundBedrockPackets.PLAY_SOUND, user);
+            packet.write(PlaySound.TYPE, new PlaySound(sound, new BlockPosition((int) (position.x() * 8),
                     (int) (position.y() * 8), (int) (position.z() * 8)), 1F, 1F, 0, true, null, null));
-            sound.send(BedrockProtocol.class, false);
+            packet.send(BedrockProtocol.class, false);
         }
     }
 

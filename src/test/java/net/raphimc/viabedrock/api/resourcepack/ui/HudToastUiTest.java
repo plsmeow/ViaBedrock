@@ -38,6 +38,28 @@ final class HudToastUiTest {
         assertFalse(named(hidden, "subtext_offset").get("visible").getAsBoolean(), "empty content hides the content line");
     }
 
+    @Test
+    void recipeToastSlidesTheRecipePopupThirtyFourPixelsWithTheResultIcon() {
+        Assumptions.assumeTrue(HudToastUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var program = new ResourcePackStorage(List.of()).getJsonUiProgram();
+
+        final var shown = nodes(new HudRecipeToastUi("New recipe unlocked!", "New recipe unlocked!", "minecraft:stick",
+                HudToastUi.Phase.IN).resolve(program));
+        assertEquals("[{\"anim_type\":\"offset\",\"easing\":\"linear\",\"from\":[0,0],\"to\":[0,34],\"duration\":0.5,"
+                + "\"end_event\":\"toast_animation_in_finished\"}]",
+                named(shown, "recipe_unlocked").getAsJsonObject("animation_program").get("tracks").toString());
+        assertEquals("New recipe unlocked!", named(shown, "label").get("text").getAsString());
+        assertEquals("", named(shown, "title").get("text").getAsString(), "crafting table recipes have no station line");
+        assertEquals("minecraft:stick", named(shown, "item_renderer").get("item").getAsString());
+
+        final var hidden = nodes(new HudRecipeToastUi("+ 5 more recipes", "+ 5 more recipes", "minecraft:stick",
+                HudToastUi.Phase.OUT).resolve(program));
+        assertEquals("[{\"anim_type\":\"offset\",\"easing\":\"linear\",\"from\":[0,34],\"to\":[0,0],\"duration\":0.4,"
+                + "\"end_event\":\"toast_animation_out_finished\"}]",
+                named(hidden, "recipe_unlocked").getAsJsonObject("animation_program").get("tracks").toString());
+        assertEquals("+ 5 more recipes", named(hidden, "label").get("text").getAsString());
+    }
+
     private static List<JsonObject> nodes(final JsonObject scene) {
         assertNotNull(scene);
         final var nodes = new ArrayList<JsonObject>();

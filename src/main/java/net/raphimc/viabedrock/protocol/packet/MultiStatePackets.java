@@ -33,6 +33,9 @@ import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
 import net.raphimc.viabedrock.api.model.NativeSkinChange;
 import net.raphimc.viabedrock.api.model.NativeSkinFragment;
+import net.raphimc.viabedrock.api.model.NativeCustomEntityMessage;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.resourcepack.NativeResourcePayloadPack;
@@ -49,6 +52,7 @@ import net.raphimc.viabedrock.protocol.storage.NativeSkinStorage;
 import net.raphimc.viabedrock.protocol.storage.SkinChangeStorage;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerWaypointTracker;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
 import net.raphimc.viabedrock.protocol.storage.PacketSyncStorage;
@@ -167,6 +171,11 @@ public final class MultiStatePackets {
             if (channels.contains(NativeSkinFragment.CHANNEL) || channels.contains(NativeSkinChange.Result.CHANNEL)) {
                 SkinChangeStorage.refreshCapability(wrapper.user());
             }
+            if (NativeActorMessage.hasStateChannel(channels::contains)
+                    && wrapper.user().has(EntityTracker.class)) {
+                wrapper.user().get(EntityTracker.class).sendNativeActorSnapshots();
+            }
+            return;
         }
         if (channel.equals("minecraft:register")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
@@ -181,6 +190,14 @@ public final class MultiStatePackets {
             wrapper.user().get(NativeSkinStorage.class).flush();
             if (channels.contains(NativeSkinFragment.CHANNEL) || channels.contains(NativeSkinChange.Result.CHANNEL)) {
                 SkinChangeStorage.refreshCapability(wrapper.user());
+            }
+            if ((NativeActorMessage.hasStateChannel(channels::contains)
+                    || channels.contains(NativeActorBoundsMessage.CHANNEL)) && wrapper.user().has(EntityTracker.class)) {
+                wrapper.user().get(EntityTracker.class).sendNativeActorSnapshots();
+            }
+            if (NativeCustomEntityMessage.channel(channels::contains) != null
+                    && wrapper.user().has(EntityTracker.class)) {
+                wrapper.user().get(EntityTracker.class).sendNativeCustomEntitySnapshot();
             }
             if (channels.contains(NativeBlockIdentifiers.CHANNEL)
                     && wrapper.user().has(ChunkTracker.class)) {

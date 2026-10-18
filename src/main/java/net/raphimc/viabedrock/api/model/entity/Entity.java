@@ -21,6 +21,11 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
@@ -45,6 +50,10 @@ import java.util.logging.Level;
 
 public class Entity {
 
+    private static final java.util.Set<ActorDataIds> NATIVE_NUMERIC_DATA = java.util.EnumSet.of(ActorDataIds.AERIAL_ATTACK,
+            ActorDataIds.OWNER, ActorDataIds.SITTING_AMOUNT, ActorDataIds.SITTING_AMOUNT_PREVIOUS,
+            ActorDataIds.LAYING_AMOUNT, ActorDataIds.LAYING_AMOUNT_PREVIOUS);
+
     protected final UserConnection user;
     protected final long uniqueId;
     protected final long runtimeId;
@@ -67,6 +76,11 @@ public class Entity {
     protected Position3f rotation = Position3f.ZERO;
     protected boolean onGround;
     protected final Map<ActorDataIds, EntityData> entityData = new EnumMap<>(ActorDataIds.class);
+    private final UUID nativeLifetime = UUID.randomUUID();
+    private NativeActorMessage.Snapshot publishedNativeState;
+    private NativeActorBoundsMessage publishedNativeBounds;
+    private String publishedNativeChannel;
+    private final Map<String, Object> entityProperties = new HashMap<>();
     protected String name;
     protected int age;
     protected boolean hasBossBar;
@@ -85,11 +99,35 @@ public class Entity {
         this.javaType = javaType;
     }
 
+    /** The retained native actor scale; metadata index 38 defaults to one. */
+    public final float scale() {
+        final EntityData scaleData = this.entityData.get(ActorDataIds.RESERVED_038);
+        return scaleData == null ? 1F : ((Number) scaleData.value()).floatValue();
+    }
+
+    public final Map<String, Object> entityProperties() {
+        return Map.copyOf(this.entityProperties);
+    }
+
+    public final void retainEntityProperties(final Map<String, Object> properties) {
+        boolean changed = false;
+        for (Map.Entry<String, Object> entry : properties.entrySet()) {
+            changed |= !Objects.equals(this.entityProperties.put(entry.getKey(), entry.getValue()), entry.getValue());
+        }
+        if (changed) {
+            this.onEntityDataChanged();
+        }
+    }
+
     public void tick() {
         this.age++;
     }
 
     public void remove() {
+        if (this.publishedNativeState != null && this.nativeStateAvailable()) {
+            this.sendNativeActorMessage(new NativeActorMessage.Remove(this.javaUuid(), this.nativeLifetime, this instanceof ClientPlayerEntity));
+            this.publishedNativeState = null;
+        }
         if (this.hasBossBar) {
             this.hasBossBar = false;
             final PacketWrapper bossEvent = PacketWrapper.create(ClientboundPackets26_3.BOSS_EVENT, this.user);
@@ -339,6 +377,131 @@ public class Entity {
     }
 
     protected void onEntityDataChanged() {
+        this.sendNativeActorSnapshot();
+    }
+
+    public final NativeActorMessage.Snapshot nativeActorSnapshot() {
+        final var name = this.entityData.get(ActorDataIds.NAME);
+        final String nativeName = name != null && name.dataType() == EntityDataTypesBedrock.STRING
+                && name.value() instanceof String text ? text : "";
+        final var spell = this.entityData.get(ActorDataIds.DATA_SPELL_CASTING_COLOR);
+        final Integer spellColor = spell != null && spell.dataType() == EntityDataTypesBedrock.INT
+                && spell.value() instanceof Integer color ? color : null;
+        return new NativeActorMessage.Snapshot(this.javaUuid(), this.nativeLifetime, this instanceof ClientPlayerEntity,
+                this.runtimeId(), this.type == null ? "" : this.type, nativeName, this.scale(), this.entityFlags(),
+                this.nativeMetadataInt(ActorDataIds.VARIANT), this.nativeMetadataInt(ActorDataIds.MARK_VARIANT), spellColor, this.entityProperties(), this.uniqueId(), this.nativeTargetId(), this.nativeIntegerMetadata(), this.nativeColors(), this.nativeNumericMetadata());
+    }
+
+    public final void sendNativeActorSnapshot() {
+        this.sendNativeActorSnapshot(false);
+    }
+
+    /** Capability replay must publish even when the retained actor inputs did not change. */
+    public final void sendNativeActorSnapshot(final boolean force) {
+        if (!this.nativeStateAvailable() || this.user.get(EntityTracker.class).getEntityByUid(this.uniqueId()) != this) {
+            return;
+        }
+        final var snapshot = this.nativeActorSnapshot();
+        if (force || !snapshot.equals(this.publishedNativeState) || !this.nativeActorChannel().equals(this.publishedNativeChannel)) {
+            this.sendNativeActorMessage(snapshot);
+            this.publishedNativeState = snapshot;
+            this.publishedNativeChannel = this.nativeActorChannel();
+        }
+        if (this.user.get(ChannelStorage.class).hasChannel(NativeActorBoundsMessage.CHANNEL)) {
+            final var bounds = this.nativeActorBounds();
+            if (force || !bounds.equals(this.publishedNativeBounds)) {
+                final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+                payload.write(Types.STRING, NativeActorBoundsMessage.CHANNEL);
+                payload.write(NativeActorBoundsMessage.TYPE, bounds);
+                payload.send(BedrockProtocol.class);
+                this.publishedNativeBounds = bounds;
+            }
+        }
+    }
+
+    public final NativeActorBoundsMessage nativeActorBounds() {
+        return new NativeActorBoundsMessage(this.javaUuid(), this.nativeLifetime, this instanceof ClientPlayerEntity,
+                this.nativeDimension(ActorDataIds.RESERVED_053), this.nativeDimension(ActorDataIds.RESERVED_054));
+    }
+
+    private Float nativeDimension(final ActorDataIds id) {
+        final var data = this.entityData.get(id);
+        return data != null && data.dataType() == EntityDataTypesBedrock.FLOAT && data.value() instanceof Float value ? value : null;
+    }
+
+    private boolean nativeStateAvailable() {
+        return this.user != null && this.user.get(EntityTracker.class) != null
+                && this.user.get(ChannelStorage.class) != null
+                && this.user.getProtocolInfo().getServerState() == State.PLAY
+                && this.nativeActorChannel() != null
+                && this.user.get(EntityTracker.class).nativeActorsJoined();
+    }
+
+    private String nativeActorChannel() {
+        final var channels = this.user.get(ChannelStorage.class);
+        return NativeActorMessage.preferredChannel(channels::hasChannel);
+    }
+
+    /** Molang has_target reads a typed LONG slot, independently of target actor availability. */
+    public final long nativeTargetId() {
+        final var target = this.entityData.get(ActorDataIds.TARGET);
+        return target != null && target.dataType() == EntityDataTypesBedrock.LONG
+                && target.value() instanceof Long id ? id : 0L;
+    }
+
+    /** Retain raw signed values only when the native metadata entry is actually an INT. */
+    protected final java.util.Map<ActorDataIds, Integer> nativeIntegerMetadata() {
+        final java.util.Map<ActorDataIds, Integer> values = new java.util.EnumMap<>(ActorDataIds.class);
+        this.entityData.forEach((id, data) -> {
+            if (data.dataType() == EntityDataTypesBedrock.INT && data.value() instanceof Integer value) {
+                values.put(id, value);
+            }
+        });
+        return java.util.Map.copyOf(values);
+    }
+
+    /**
+     * Short, long and float actor data that native 1.26.60.5 queries read with their own type checks: the wither's
+     * AERIAL_ATTACK short (query.is_shield_powered), the OWNER long (query.has_owner) and the panda's sitting and laying floats
+     * (query.sit_amount and query.lie_amount). Other slots stay out so their changes do not republish the snapshot.
+     */
+    protected final java.util.Map<ActorDataIds, Number> nativeNumericMetadata() {
+        final java.util.Map<ActorDataIds, Number> values = new java.util.EnumMap<>(ActorDataIds.class);
+        this.entityData.forEach((id, data) -> {
+            if (!NATIVE_NUMERIC_DATA.contains(id)) {
+                return;
+            }
+            if (data.dataType() == EntityDataTypesBedrock.SHORT && data.value() instanceof Short
+                    || data.dataType() == EntityDataTypesBedrock.LONG && data.value() instanceof Long
+                    || data.dataType() == EntityDataTypesBedrock.FLOAT && data.value() instanceof Float) {
+                values.put(id, (Number) data.value());
+            }
+        });
+        return java.util.Map.copyOf(values);
+    }
+
+    protected final NativeActorMessage.Colors nativeColors() {
+        return new NativeActorMessage.Colors(this.nativePaletteIndex(ActorDataIds.COLOR_INDEX),
+                this.nativePaletteIndex(ActorDataIds.COLOR_2_INDEX));
+    }
+
+    private int nativePaletteIndex(final ActorDataIds id) {
+        final var data = this.entityData.get(id);
+        return data != null && data.dataType() == EntityDataTypesBedrock.BYTE && data.value() instanceof Byte value
+                ? Byte.toUnsignedInt(value) : 0;
+    }
+
+    private int nativeMetadataInt(final ActorDataIds id) {
+        final var value = this.entityData.get(id);
+        return value != null && value.value() instanceof Number number ? number.intValue() : 0;
+    }
+
+    private void sendNativeActorMessage(final NativeActorMessage message) {
+        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+        final String channel = this.nativeActorChannel();
+        payload.write(Types.STRING, channel);
+        payload.write(NativeActorMessage.type(channel), message);
+        payload.send(BedrockProtocol.class);
     }
 
 }

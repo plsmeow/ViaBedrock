@@ -540,6 +540,8 @@ public final class JoinPackets {
         joinGame.send(BedrockProtocol.class);
         user.get(PlayerWaypointTracker.class).markJoined();
         user.get(NativeSkinStorage.class).markJoined();
+        user.get(EntityTracker.class).markNativeActorsJoined();
+        user.get(EntityTracker.class).sendNativeCustomEntitySnapshot();
 
         WorldPackets.sendNativeCommandCapability(user);
         SkinChangeStorage.refreshCapability(user);

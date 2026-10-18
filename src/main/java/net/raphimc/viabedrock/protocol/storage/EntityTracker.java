@@ -63,6 +63,7 @@ public class EntityTracker extends StoredObject {
 
     private final AtomicInteger idCounter = new AtomicInteger(2);
 
+    private boolean nativeActorsJoined;
     private ClientPlayerEntity clientPlayerEntity = null;
     private final Long2ObjectMap<Entity> entities = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<Long> runtimeIdToUniqueId = new Long2ObjectOpenHashMap<>();
@@ -121,6 +122,9 @@ public class EntityTracker extends StoredObject {
         }
 
         this.resolvePendingEntityLinks();
+        if (this.user().get(EntityTracker.class) == this) {
+            entity.sendNativeActorSnapshot();
+        }
 
         return entity;
     }
@@ -325,6 +329,27 @@ public class EntityTracker extends StoredObject {
         }
         for (BlockPosition position : toRemove) {
             this.removeItemFrame(position);
+        }
+    }
+
+    public boolean nativeActorsJoined() {
+        return this.nativeActorsJoined;
+    }
+
+    public void markNativeActorsJoined() {
+        this.nativeActorsJoined = true;
+        this.sendNativeActorSnapshots();
+    }
+
+    public void sendNativeActorSnapshots() {
+        this.entities.values().forEach(entity -> entity.sendNativeActorSnapshot(true));
+    }
+
+    public void sendNativeCustomEntitySnapshot() {
+        for (Entity entity : this.entities.values()) {
+            if (entity instanceof CustomEntity customEntity) {
+                customEntity.refreshNativeRenderer();
+            }
         }
     }
 

@@ -131,6 +131,20 @@ public class ClientPlayerEntity extends PlayerEntity {
         attributes.send(BedrockProtocol.class);
     }
 
+    /** Java does not derive these attributes from translated Bedrock abilities. */
+    public void sendInteractionRanges() {
+        final PacketWrapper attributes = PacketWrapper.create(ClientboundPackets26_3.UPDATE_ATTRIBUTES, this.user);
+        attributes.write(Types.VAR_INT, this.javaId); // entity id
+        attributes.write(Types.VAR_INT, 2); // attribute count
+        attributes.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEntityAttributes().get(Attributes.BLOCK_INTERACTION_RANGE));
+        attributes.write(Types.DOUBLE, (double) 5.7F);
+        attributes.write(Types.VAR_INT, 0); // modifier count
+        attributes.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEntityAttributes().get(Attributes.ENTITY_INTERACTION_RANGE));
+        attributes.write(Types.DOUBLE, GameTypeRewriter.isCreativeMode(this.gameType, this.gameSession.getLevelGameType()) ? (double) 5.7F : 3D);
+        attributes.write(Types.VAR_INT, 0); // modifier count
+        attributes.send(BedrockProtocol.class);
+    }
+
     @Override
     public void tick() {
         super.tick();
@@ -617,6 +631,9 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void updateJavaGameMode() {
         this.javaGameMode = GameTypeRewriter.getEffectiveGameMode(this.gameType, this.gameSession.getLevelGameType());
+        if (this.initiallySpawned) {
+            this.sendInteractionRanges();
+        }
         final VehiclePredictionStorage vehicles = this.user.get(VehiclePredictionStorage.class);
         if (vehicles != null) {
             vehicles.invalidate(this);

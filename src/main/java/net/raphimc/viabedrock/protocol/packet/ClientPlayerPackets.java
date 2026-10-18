@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.Vector3d;
@@ -31,6 +32,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets
 import com.viaversion.viaversion.util.Pair;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.model.NativeActorAttack;
 import net.raphimc.viabedrock.api.model.entity.AbstractHorseEntity;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -152,6 +154,35 @@ public final class ClientPlayerPackets {
         return clientPlayer != null && vehicle.runtimeId() == clientPlayer.mountEntityRuntimeId() && vehicle.mountEntityRuntimeId() == -1
                 && !vehicle.passengers().isEmpty() && vehicle.passengers().getFirst() == clientPlayer.uniqueId()
                 && predictedVehicle(entityTracker, clientPlayer) == null;
+    }
+
+    static void handleNativeActorAttack(final UserConnection user, final NativeActorAttack attack) {
+        final Entity entity = user.get(EntityTracker.class).nativeAttackTarget(attack);
+        if (entity == null) {
+            return;
+        }
+        final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, user);
+        writeActorAttack(packet, entity, attack.position());
+        packet.sendToServer(BedrockProtocol.class);
+    }
+
+    private static void writeActorAttack(final PacketWrapper wrapper, final Entity entity, final Position3f hit) {
+        final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
+        final InventoryContainer inventoryContainer = wrapper.user().get(InventoryTracker.class).getInventoryContainer();
+        wrapper.write(BedrockTypes.VAR_INT, 0); // legacy request id
+        wrapper.write(Types.BOOLEAN, false); // has legacy data
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, ComplexInventoryTransaction_Type.ItemUseOnEntityTransaction.getValue()); // transaction type
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, 0); // actions count
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, entity.runtimeId()); // entity runtime id
+        wrapper.write(BedrockTypes.VAR_INT, ItemUseOnActorActionType.Attack.getValue()); // action type
+        wrapper.write(BedrockTypes.VAR_INT, (int) inventoryContainer.getSelectedHotbarSlot()); // hotbar slot
+        wrapper.write(Types.UNSIGNED_BYTE, (short) HandSlot.Mainhand.getValue()); // hand
+        wrapper.write(wrapper.user().get(ItemRewriter.class).newItemType(), inventoryContainer.getSelectedHotbarItem()); // held item
+        wrapper.write(BedrockTypes.POSITION_3F, entityTracker.getClientPlayer().position()); // player position
+        wrapper.write(BedrockTypes.POSITION_3F, hit); // click position
+
+        entityTracker.getClientPlayer().sendSwingPacketToServer();
+        entityTracker.getClientPlayer().cancelNextSwingPacket();
     }
 
     public static void register(final BedrockProtocol protocol) {
@@ -546,7 +577,6 @@ public final class ClientPlayerPackets {
         });
         protocol.registerServerbound(ServerboundPackets26_3.ATTACK, ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
-            final InventoryContainer inventoryContainer = wrapper.user().get(InventoryTracker.class).getInventoryContainer();
             final int entityId = wrapper.read(Types.VAR_INT); // entity id
             final Entity entity = entityTracker.getEntityByJid(entityId);
             if (entity == null) {
@@ -554,20 +584,7 @@ public final class ClientPlayerPackets {
                 return;
             }
 
-            wrapper.write(BedrockTypes.VAR_INT, 0); // legacy request id
-            wrapper.write(Types.BOOLEAN, false); // has legacy data
-            wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, ComplexInventoryTransaction_Type.ItemUseOnEntityTransaction.getValue()); // transaction type
-            wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, 0); // actions count
-            wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, entity.runtimeId()); // entity runtime id
-            wrapper.write(BedrockTypes.VAR_INT, ItemUseOnActorActionType.Attack.getValue()); // action type
-            wrapper.write(BedrockTypes.VAR_INT, (int) inventoryContainer.getSelectedHotbarSlot()); // hotbar slot
-            wrapper.write(Types.BYTE, (byte) HandSlot.Mainhand.getValue()); // hand slot
-            wrapper.write(wrapper.user().get(ItemRewriter.class).newItemType(), inventoryContainer.getSelectedHotbarItem()); // held item
-            wrapper.write(BedrockTypes.POSITION_3F, entityTracker.getClientPlayer().position()); // player position
-            wrapper.write(BedrockTypes.POSITION_3F, Position3f.ZERO); // click position
-
-            entityTracker.getClientPlayer().sendSwingPacketToServer();
-            entityTracker.getClientPlayer().cancelNextSwingPacket();
+            writeActorAttack(wrapper, entity, Position3f.ZERO);
         });
         protocol.registerServerbound(ServerboundPackets26_3.INTERACT, ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
@@ -614,7 +631,7 @@ public final class ClientPlayerPackets {
             wrapper.write(wrapper.user().get(ItemRewriter.class).newItemType(), inventoryContainer.getSelectedHotbarItem()); // held item
             wrapper.write(BedrockTypes.POSITION_3F, entityTracker.getClientPlayer().position()); // player position
             final Vector3d location = wrapper.read(Types.LOW_PRECISION_VECTOR); // location
-            wrapper.write(BedrockTypes.POSITION_3F, entity.position().add((float) location.x(), (float) location.y(), (float) location.z())); // click position
+            wrapper.write(BedrockTypes.POSITION_3F, entityTracker.interactionClickPosition(entityId, location)); // click position
             wrapper.read(Types.BOOLEAN); // using secondary action
         });
         protocol.registerServerbound(ServerboundPackets26_3.MOVE_PLAYER_STATUS_ONLY, null, wrapper -> {

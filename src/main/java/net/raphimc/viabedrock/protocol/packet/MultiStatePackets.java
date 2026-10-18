@@ -52,6 +52,8 @@ import net.raphimc.viabedrock.api.model.EmoteAction;
 import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
+import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
+import net.raphimc.viabedrock.api.model.NativeActorAttack;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
 import net.raphimc.viabedrock.api.model.PlayerInput;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
@@ -225,6 +227,16 @@ public final class MultiStatePackets {
             }
             return;
         }
+        if (channel.equals(NativeActorAttack.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
+                try {
+                    ClientPlayerPackets.handleNativeActorAttack(wrapper.user(), wrapper.read(NativeActorAttack.TYPE));
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Invalid coordinates or identities never become a Bedrock attack.
+                }
+            }
+            return;
+        }
         if (channel.equals(CommandBlockEdit.CHANNEL)) {
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
                 try {
@@ -284,6 +296,7 @@ public final class MultiStatePackets {
             if (NativeActorMessage.hasStateChannel(channels::contains)
                     && wrapper.user().has(EntityTracker.class)) {
                 wrapper.user().get(EntityTracker.class).sendNativeActorSnapshots();
+                wrapper.user().get(EntityTracker.class).sendNativePickingSnapshots();
             }
             return;
         }
@@ -341,6 +354,10 @@ public final class MultiStatePackets {
                     || channels.contains(NativeActorBoundsMessage.CHANNEL)
                     || channels.contains(ActorSpatialCommand.CHANNEL)) && wrapper.user().has(EntityTracker.class)) {
                 wrapper.user().get(EntityTracker.class).sendNativeActorSnapshots();
+            }
+            if ((channels.contains(NativeActorPickingMessage.CHANNEL) || NativeActorMessage.hasStateChannel(channels::contains))
+                    && wrapper.user().has(EntityTracker.class)) {
+                wrapper.user().get(EntityTracker.class).sendNativePickingSnapshots();
             }
             if (NativeCustomEntityMessage.channel(channels::contains) != null
                     && wrapper.user().has(EntityTracker.class)) {

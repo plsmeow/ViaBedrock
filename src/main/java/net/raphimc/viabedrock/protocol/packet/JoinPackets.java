@@ -632,6 +632,7 @@ public final class JoinPackets {
         clientPlayer.createTeam();
         clientPlayer.sendInitialEntityData();
         clientPlayer.sendStepHeight();
+        clientPlayer.sendInteractionRanges();
         clientPlayer.updateAttributes(clientPlayer.attributes().values().toArray(new EntityAttribute[0]));
         user.get(InventoryTracker.class).getArmorContainer().sendAttributes();
         clientPlayer.setAbilities(clientPlayer.abilities());

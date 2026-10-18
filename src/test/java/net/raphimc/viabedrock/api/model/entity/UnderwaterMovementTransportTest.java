@@ -68,6 +68,9 @@ class UnderwaterMovementTransportTest {
                     if (method.getName().equals("getProtocolInfo")) {
                         return info;
                     }
+                    if (method.getName().equals("has")) {
+                        return arguments[0] == EntityTracker.class || arguments[0] == ChannelStorage.class;
+                    }
                     if (method.getName().equals("get")) {
                         if (arguments[0] == EntityTracker.class) {
                             return trackers[0];

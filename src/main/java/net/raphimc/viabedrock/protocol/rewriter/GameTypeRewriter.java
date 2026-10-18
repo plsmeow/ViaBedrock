@@ -22,6 +22,12 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 
 public final class GameTypeRewriter {
 
+    /** Native creative permission does not inherit the level mode for Undefined. */
+    public static boolean isCreativeMode(final GameType playerGameType, final GameType levelGameType) {
+        return playerGameType == GameType.Creative
+                || playerGameType == GameType.Default && levelGameType == GameType.Creative;
+    }
+
     public static GameMode getEffectiveGameMode(final GameType playerGameType, final GameType levelGameType) {
         GameType effectiveGameType = playerGameType;
         if (effectiveGameType == GameType.Undefined || effectiveGameType == GameType.Default) {

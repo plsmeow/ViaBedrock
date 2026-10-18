@@ -10,39 +10,39 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import net.raphimc.viabedrock.api.chunk.light.ChunkLight;
-import net.raphimc.viabedrock.api.chunk.light.LightEngine;
-import net.raphimc.viabedrock.api.model.BlockState;
-import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import com.viaversion.viaversion.libs.fastutil.longs.LongLinkedOpenHashSet;
-import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
-import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
-import net.raphimc.viabedrock.api.model.BedrockBlockState;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
-import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
-import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
-import net.raphimc.viabedrock.api.model.BlockState;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
+import net.raphimc.viabedrock.api.chunk.light.ChunkLight;
+import net.raphimc.viabedrock.api.chunk.light.LightEngine;
+import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
+import net.raphimc.viabedrock.api.model.BedrockBlockState;
+import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.CustomBlockOffset;
+import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
+import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -396,6 +396,25 @@ class ChunkTrackerTest {
 
         assertEquals(upper.withProperty("open", "true"), ChunkTracker.connectUpperDoor(upper, lower));
         assertEquals(upper, ChunkTracker.connectUpperDoor(upper, BlockState.fromString("minecraft:iron_door[half=lower,open=true]")));
+    }
+
+    @Test
+    void customCarrierLightingIsIsolatedFromVanillaAndOtherSessions() {
+        final byte[] vanillaEmission = {0, 0, 0, 0};
+        final byte[] vanillaOpacity = {0, 15, 15, 15};
+        final CustomBlockVisual lamp = new CustomBlockVisual("test:lamp", 1, "test_texture", "{}", "alpha_test", List.of(), List.of(), false, 12, 0, java.util.Map.of(), java.util.Map.of(), CustomBlockOffset.NONE);
+        final CustomBlockVisual clipped = new CustomBlockVisual("test:invalid", 2, "test_texture", "{}", "opaque", List.of(), List.of(), true, 30, -1, java.util.Map.of(), java.util.Map.of(), CustomBlockOffset.NONE);
+        final CustomBlockVisual outside = new CustomBlockVisual("test:outside", 99, "test_texture", "{}", "opaque", List.of(), List.of(), true, 15, 15, java.util.Map.of(), java.util.Map.of(), CustomBlockOffset.NONE);
+        final List<CustomBlockVisual> visuals = List.of(lamp, clipped, outside);
+
+        final byte[] emission = ChunkTracker.customLightValues(vanillaEmission, visuals, CustomBlockVisual::lightEmission);
+        final byte[] opacity = ChunkTracker.customLightValues(vanillaOpacity, visuals, CustomBlockVisual::lightDampening);
+        assertArrayEquals(new byte[]{0, 12, 15, 0}, emission);
+        assertArrayEquals(new byte[]{0, 0, 0, 15}, opacity);
+        assertArrayEquals(new byte[]{0, 0, 0, 0}, vanillaEmission);
+        assertArrayEquals(new byte[]{0, 15, 15, 15}, vanillaOpacity);
+        assertTrue(ChunkTracker.changesLight(0, 1, emission, opacity));
+        assertFalse(ChunkTracker.changesLight(1, 2, vanillaEmission, vanillaOpacity));
     }
 
     private static BedrockChunkSectionImpl sectionWithBlock(final int blockId) {

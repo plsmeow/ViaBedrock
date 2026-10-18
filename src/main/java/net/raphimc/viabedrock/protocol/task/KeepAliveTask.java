@@ -21,10 +21,12 @@ import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundConfigurationPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -36,12 +38,18 @@ public class KeepAliveTask implements Runnable {
             final State state = info.getProtocolInfo().getServerState();
             if ((state == State.PLAY || state == State.CONFIGURATION) && info.getProtocolInfo().getPipeline().contains(BedrockProtocol.class)) {
                 info.getChannel().eventLoop().submit(() -> {
-                    if (!info.getChannel().isActive()) {
+                    final State currentState = info.getProtocolInfo().getServerState();
+                    if (!info.getChannel().isActive()
+                            || (info.getProtocolInfo().protocolVersion().newerThanOrEqualTo(ProtocolVersion.v1_20_2)
+                                && currentState != info.getProtocolInfo().getClientState())
+                            || (currentState != State.PLAY && currentState != State.CONFIGURATION)
+                            || !info.getProtocolInfo().getPipeline().contains(BedrockProtocol.class)
+                            || !Via.getManager().getProviders().get(NettyPipelineProvider.class).isJavaOutboundReady(info)) {
                         return;
                     }
 
                     try {
-                        final PacketWrapper keepAlive = PacketWrapper.create(info.getProtocolInfo().getServerState() == State.PLAY ? ClientboundPackets26_3.KEEP_ALIVE : ClientboundConfigurationPackets26_3.KEEP_ALIVE, info);
+                        final PacketWrapper keepAlive = PacketWrapper.create(currentState == State.PLAY ? ClientboundPackets26_3.KEEP_ALIVE : ClientboundConfigurationPackets26_3.KEEP_ALIVE, info);
                         keepAlive.write(Types.LONG, ThreadLocalRandom.current().nextLong()); // id
                         keepAlive.send(BedrockProtocol.class);
                     } catch (final Throwable e) {

@@ -18,6 +18,16 @@
 package net.raphimc.viabedrock.protocol.model;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.IntTag;
 
 public record BlockProperties(String name, CompoundTag properties) {
+
+    /** A missing compound prevents registration; other ID tag types decode as zero. */
+    public Integer legacyId() {
+        if (!(this.properties.get("vanilla_block_data") instanceof CompoundTag vanilla)) {
+            return null;
+        }
+        return vanilla.get("block_id") instanceof IntTag identifier ? identifier.asInt() & 0xFFFF : 0;
+    }
+
 }

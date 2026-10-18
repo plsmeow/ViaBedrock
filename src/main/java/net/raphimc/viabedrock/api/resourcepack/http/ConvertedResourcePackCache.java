@@ -17,7 +17,9 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.http;
 
+import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
@@ -83,7 +85,8 @@ public class ConvertedResourcePackCache {
         this(directory, mode, storage -> {
             try {
                 final long start = System.nanoTime();
-                final Content content = ResourcePackRewriter.bedrockToJava(storage);
+                final Content content = storage.getCustomBlockVisuals().isEmpty()
+                        ? ResourcePackRewriter.bedrockToJava(storage) : ResourcePackRewriter.customBlocksToJava(storage);
                 ViaBedrock.getPlatform().getLogger().log(Level.INFO, "Converted resource packs in " + ((System.nanoTime() - start) / 1_000_000L) + "ms");
                 return content;
             } catch (final Exception e) {
@@ -109,7 +112,7 @@ public class ConvertedResourcePackCache {
         if (this.mode == ViaBedrockConfig.PackCacheMode.DISABLED) {
             return this.executor.submit(() -> this.convert(storage));
         }
-        return this.executor.submit(() -> fingerprint(storage.getPackStackTopToBottom())).thenCompose(key ->
+        return this.executor.submit(() -> fingerprint(storage)).thenCompose(key ->
                 this.prepare(key, storage).thenApply(pack -> {
                     storage.getConverterData().putAll(pack.converterData());
                     return pack;
@@ -280,7 +283,8 @@ public class ConvertedResourcePackCache {
         return new Pack(null, bytes, bytes.length, sha1, id, converterData);
     }
 
-    static String fingerprint(final Collection<ResourcePack> packs) {
+    /** Content and converter identity shared by resource-only preparation caches. */
+    public static String fingerprint(final Collection<ResourcePack> packs) {
         final MessageDigest digest = digest("SHA-256");
         try (var output = new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(), digest))) {
             writeString(output, ViaBedrock.IMPL_VERSION);
@@ -305,6 +309,29 @@ public class ConvertedResourcePackCache {
             throw new CompletionException(e);
         }
         return HexFormat.of().formatHex(digest.digest());
+    }
+
+    static String fingerprint(final ResourcePackStorage storage) {
+        final StringBuilder identity = new StringBuilder(fingerprint(storage.getPackStackTopToBottom()))
+                .append("\nbase-with-block-supplements:1");
+        if (!storage.getCustomBlockVisuals().isEmpty()) {
+            identity.append("\nshared-custom-block-textures:1");
+        }
+        storage.getCustomBlockVisuals().entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).forEach(entry -> {
+            final var visual = entry.getValue();
+            identity.append('\n').append(entry.getKey()).append(':').append(visual.bedrockState()).append(':').append(visual.modelJson())
+                    .append(':').append(CustomBlockProperties.of(visual))
+                    .append(':').append(textureIdentity(visual.textures()))
+                    .append(':').append(textureIdentity(visual.textureRenderMethods()));
+        });
+        return HexFormat.of().formatHex(digest("SHA-256").digest(identity.toString().getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static String textureIdentity(final Map<String, String> bindings) {
+        final JsonObject identity = new JsonObject();
+        bindings.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> identity.addProperty(entry.getKey(), entry.getValue()));
+        return identity.toString();
     }
 
     private static void writeString(final DataOutputStream output, final String value) throws IOException {

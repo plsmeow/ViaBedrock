@@ -25,6 +25,49 @@ The Java data generator and its setup steps are in [generator/README.md](generat
 
 [GeyserMC/Geyser](https://github.com/GeyserMC/Geyser/blob/fd35d5918ae8e8b6c05d91179315fa00413c1f65/core/src/main/resources/bedrock/block_palette.26_60.nbt)
 
+### data/bedrock/data_driven_blocks.nbt
+
+Upstream uses [the same data bytes](https://github.com/CloudburstMC/Data/blob/e5c84599b43b2670e9c22ae3d032f925a7d9590c/data_driven_blocks.nbt).
+Unmodified [CloudburstMC/Data snapshot](https://github.com/CloudburstMC/Data/blob/0021592b1a4253528bad1e1d8b537e306e097557/data_driven_blocks.nbt).
+Its SHA-256 is `6177d78243a36ec6e28d4b0d22df1fa3c191e0cd61082ab8c85df0b15a1e1d9d`.
+The bundled [Cloudburst data license](src/main/resources/META-INF/licenses/cloudburst-data.txt) covers this file.
+
+The file contains a gzip-compressed, big-endian NBT compound keyed by block identifier.
+Its 98 keys match the server-defined vanilla registrations captured from BDS 1.26.60.6, protocol 2225.
+Official Bedrock 1.26.60.5 registries confirm that these types require definitions in `StartGame`.
+The loader uses their names to filter the canonical palette. It preserves canonical state objects, hashes, and ordering.
+
+To restore this verified snapshot, run:
+
+```bash
+curl --fail --location https://raw.githubusercontent.com/CloudburstMC/Data/0021592b1a4253528bad1e1d8b537e306e097557/data_driven_blocks.nbt --output src/main/resources/assets/viabedrock/data/bedrock/data_driven_blocks.nbt
+sha256sum src/main/resources/assets/viabedrock/data/bedrock/data_driven_blocks.nbt
+```
+
+For a protocol update, select a matching source revision and compare its registrations with stock BDS and the native client.
+Then update the source link, checksum, and palette regression expectations together.
+The complete block palette alone does not identify conditional registrations.
+
+### data/bedrock/block_item_states.json
+
+This file records defaults, auxiliary variants, and legacy serialization names for Bedrock 1.26.51.1, protocol 2193.
+A pinned BDS Script API 2.9.0 fixture obtains defaults for all 1,477 registered blocks.
+The query removes virtual legacy accessor fields before comparing registered state properties.
+Exactly 26 defaults differ from canonical palette slot zero.
+
+A separate inventory fixture compares 4,950 numeric-data cases across 75 command-available block item types.
+It corrects the previous all-zero glow-lichen table, including the legacy face-bit remapping.
+The remaining curated auxiliary entries and serialization names retain the target reference data.
+These server checks do not independently verify the Windows client's cold auxiliary cache or custom archetype constructors.
+
+### data/bedrock/block_property_values.json
+
+The property values come from the original property serializers in Bedrock 1.26.51.1, build 51061372, protocol 2193.
+The private executable reference runs the complete property initializer and serializes all 708 observed ordinals across 118 property names.
+`direction` has a declared count of four, but chalkboards register sixteen values.
+The bundled block palette supplies each block's legacy ID, property set, domain count, and canonical order.
+These inputs reconstruct sparse descriptor metadata without a second per-block ID or offset table.
+
 ### data/bedrock/block_sounds.json
 
 This file has been generated using `./gradlew generateBedrockSoundLists` from the official bedrock client's assets folder.
@@ -34,9 +77,6 @@ This file has been generated using `./gradlew generateBedrockSoundLists` from th
 [microsoft.com](https://learn.microsoft.com/en-us/minecraft/creator/documents/intro-block-traits?view=minecraft-bedrock-stable)  
 [Mojang/bedrock-samples](https://github.com/Mojang/bedrock-samples/blob/84aa19df535fcf6d044f28bf76f236029bd8407a/metadata/doc_modules/addons.json)  
 [wiki.bedrock.dev](https://wiki.bedrock.dev/blocks/block-traits.html)
-
-### data/bedrock/data_driven_blocks.nbt
-[CloudburstMC/Data](https://github.com/CloudburstMC/Data/blob/e5c84599b43b2670e9c22ae3d032f925a7d9590c/data_driven_blocks.nbt)
 
 ### data/bedrock/effects.json
 
@@ -137,3 +177,10 @@ It adds `minecraft:ice_ball` with numeric ID 156 to the previous stable table.
 The generated experimental sound table also requires `minecraft:frostbite`.
 Its identifier, spawn egg, and numeric ID 155 come from the matching client definition and `ActorType` metadata.
 The Frostbite entry is a curated experimental addition, not part of the default server registry capture.
+
+### data/bedrock/block_registry_aliases.json
+
+Curated native block aliases for Bedrock 1.26.51.1, build 51061372, protocol 2193.
+The matching executable and private registry lookup probes supply these identities.
+Keep primary registrations ahead of alias lookup.
+Namespace fallback and complete runtime registration still need native comparison.

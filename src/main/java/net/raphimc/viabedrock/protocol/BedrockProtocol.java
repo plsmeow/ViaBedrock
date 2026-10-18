@@ -53,7 +53,12 @@ import net.raphimc.viabedrock.protocol.task.*;
 import java.util.EnumSet;
 import java.util.logging.Level;
 
-public class BedrockProtocol extends StatelessTransitionProtocol<ClientboundBedrockPackets, ClientboundPackets26_3, ServerboundBedrockPackets, ServerboundPackets26_3> {
+public class BedrockProtocol
+        extends StatelessTransitionProtocol<
+                ClientboundBedrockPackets,
+                ClientboundPackets26_3,
+                ServerboundBedrockPackets,
+                ServerboundPackets26_3> {
 
     public static final BedrockMappingData MAPPINGS = new BedrockMappingData();
 
@@ -75,6 +80,7 @@ public class BedrockProtocol extends StatelessTransitionProtocol<ClientboundBedr
         ClientboundBedrockPackets.DIMENSION_DATA,
         ClientboundBedrockPackets.AVAILABLE_COMMANDS,
         ClientboundBedrockPackets.SYNC_WORLD_CLOCKS,
+        ClientboundBedrockPackets.VOXEL_SHAPES,
         ClientboundBedrockPackets.START_GAME
     );
 
@@ -98,6 +104,7 @@ public class BedrockProtocol extends StatelessTransitionProtocol<ClientboundBedr
         ClientPlayerPackets.register(this);
         OtherPlayerPackets.register(this);
         WorldPackets.register(this);
+        VoxelShapePackets.register(this);
         MapPackets.register(this);
         EntityPackets.register(this);
         HudPackets.register(this);
@@ -145,6 +152,7 @@ public class BedrockProtocol extends StatelessTransitionProtocol<ClientboundBedr
         user.put(new ClientSettingsStorage("en_us", 12, 0, true, (short) 127, 1, false, true, 0));
         user.put(new GameSessionStorage(user));
         user.put(new WorldClockTracker());
+        user.put(new VoxelShapeRegistry());
         user.put(new BlockInteractionSoundTracker());
         user.put(new ResourcePackDownloadTracker());
         user.put(new BlobCache(user));
@@ -177,11 +185,25 @@ public class BedrockProtocol extends StatelessTransitionProtocol<ClientboundBedr
                 ViaBedrock.getPlatform().getLogger().warning("Received unknown packet " + wrapper.getId() + " in state " + serverState + " with content: " + ByteBufUtil.hexDump(content));
                 throw CancelException.generate();
             }
+            final WorldPacketBuffer worldPackets = wrapper.user().get(WorldPacketBuffer.class);
+            if (worldPackets != null && packet == ClientboundBedrockPackets.START_GAME) {
+                throw CancelException.generate();
+            }
+            if (worldPackets != null && (worldPackets.holdsAll() || !BEFORE_PLAY_STATE_WHITELIST.contains(packet) || packet == ClientboundBedrockPackets.PLAY_STATUS)) {
+                final ByteBuf input = ((PacketWrapperImpl) wrapper).getInputBuffer();
+                final byte[] payload = new byte[input.readableBytes()];
+                input.getBytes(input.readerIndex(), payload);
+                worldPackets.queue(packet, payload);
+                throw CancelException.generate();
+            }
             if (serverState != State.PLAY && (packet == ClientboundBedrockPackets.PLAYER_LIST || packet == ClientboundBedrockPackets.PLAYER_SKIN)) {
                 wrapper.user().get(NativeSkinStorage.class).deferBeforeJoin(packet, ((PacketWrapperImpl) wrapper).getInputBuffer());
                 throw CancelException.generate();
             }
-            if (serverState == State.LOGIN && !LOGIN_STATE_WHITELIST.contains(packet) && BEFORE_PLAY_STATE_WHITELIST.contains(packet)) { // Bedrock client can skip the login state
+            if (serverState == State.LOGIN
+                    && !LOGIN_STATE_WHITELIST.contains(packet)
+                    && BEFORE_PLAY_STATE_WHITELIST.contains(
+                            packet)) { // Bedrock client can skip the login state
                 ViaBedrock.getPlatform().getLogger().warning("Skipping LOGIN state");
                 final PacketWrapper playStatus = PacketWrapper.create(ClientboundBedrockPackets.PLAY_STATUS, wrapper.user());
                 playStatus.write(Types.INT, PlayStatus.LoginSuccess.getValue()); // status

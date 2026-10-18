@@ -29,9 +29,44 @@ import java.util.logging.Level;
 public class TextureDefinitions {
 
     private final Map<String, List<ItemTextureDefinition>> itemTextures = new HashMap<>();
+    private final Map<String, String> terrainTextures = new HashMap<>();
+    private final Map<String, List<String>> terrainTextureVariants = new HashMap<>();
+    private final Set<String> serverTerrainTextures = new HashSet<>();
 
     public TextureDefinitions(final ResourcePackStorage resourcePackStorage) {
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
+            if (pack.content().contains("textures/terrain_texture.json")) {
+                try {
+                    final JsonObject terrainTexture = pack.content().getJson("textures/terrain_texture.json");
+                    final JsonObject textureData = terrainTexture.getAsJsonObject("texture_data");
+                    if (textureData != null) {
+                        for (Map.Entry<String, JsonElement> entry : textureData.entrySet()) {
+                            if (!entry.getValue().isJsonObject()) {
+                                continue;
+                            }
+                            final String path = firstTexturePath(entry.getValue().getAsJsonObject().get("textures"));
+                            if (path != null) {
+                                this.terrainTextures.put(entry.getKey(), path);
+                                final JsonElement textures = entry.getValue().getAsJsonObject().get("textures");
+                                if (textures.isJsonArray()) {
+                                    final List<String> variants = new ArrayList<>();
+                                    for (final JsonElement texture : textures.getAsJsonArray()) {
+                                        variants.add(firstTexturePath(texture));
+                                    }
+                                    this.terrainTextureVariants.put(entry.getKey(), Collections.unmodifiableList(variants));
+                                } else {
+                                    this.terrainTextureVariants.remove(entry.getKey());
+                                }
+                                if (resourcePackStorage.isServerPack(pack)) {
+                                    this.serverTerrainTextures.add(entry.getKey());
+                                }
+                            }
+                        }
+                    }
+                } catch (final Throwable e) {
+                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse terrain_texture.json in pack " + pack.key(), e);
+                }
+            }
             if (pack.content().contains("textures/item_texture.json")) {
                 try {
                     final JsonObject itemTexture = pack.content().getJson("textures/item_texture.json");
@@ -46,7 +81,16 @@ public class TextureDefinitions {
                                 itemTextureDefinitions.add(new ItemTextureDefinition(name, textures.getAsString()));
                             } else if (textures.isJsonArray()) {
                                 for (JsonElement texture : textures.getAsJsonArray()) {
-                                    itemTextureDefinitions.add(new ItemTextureDefinition(name, texture.getAsString()));
+                                    final String path = firstTexturePath(texture);
+                                    if (path != null) {
+                                        itemTextureDefinitions.add(new ItemTextureDefinition(name, path));
+                                    }
+                                }
+                            }
+                            if (textures.isJsonObject()) {
+                                final String path = firstTexturePath(textures);
+                                if (path != null) {
+                                    itemTextureDefinitions.add(new ItemTextureDefinition(name, path));
                                 }
                             }
                             this.itemTextures.put(name, itemTextureDefinitions);
@@ -61,6 +105,46 @@ public class TextureDefinitions {
 
     public Map<String, List<ItemTextureDefinition>> itemTextures() {
         return Collections.unmodifiableMap(this.itemTextures);
+    }
+
+    public Map<String, String> terrainTextures() {
+        return Collections.unmodifiableMap(this.terrainTextures);
+    }
+
+    /** Bedrock auxiliary values select atlas entries, while a scalar override applies to every variant. */
+    public String terrainTexture(final String name, final int index) {
+        if (index < 0) {
+            return null;
+        }
+        final List<String> variants = this.terrainTextureVariants.get(name);
+        return variants == null ? this.terrainTextures.get(name) : index < variants.size() ? variants.get(index) : null;
+    }
+
+    public Set<String> serverTerrainTextures() {
+        return Collections.unmodifiableSet(this.serverTerrainTextures);
+    }
+
+    private static String firstTexturePath(final JsonElement textures) {
+        if (textures == null || textures.isJsonNull()) {
+            return null;
+        }
+        if (textures.isJsonPrimitive()) {
+            return textures.getAsString();
+        }
+        if (textures.isJsonArray() && !textures.getAsJsonArray().isEmpty()) {
+            return firstTexturePath(textures.getAsJsonArray().get(0));
+        }
+        if (textures.isJsonObject()) {
+            final JsonObject texture = textures.getAsJsonObject();
+            final JsonElement variations = texture.get("variations");
+            if (variations != null && variations.isJsonArray()) {
+                return firstTexturePath(variations);
+            }
+            if (texture.has("path")) {
+                return texture.get("path").getAsString();
+            }
+        }
+        return null;
     }
 
     public record ItemTextureDefinition(String name, String texturePath) {

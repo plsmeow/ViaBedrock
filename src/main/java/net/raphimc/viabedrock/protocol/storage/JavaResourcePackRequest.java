@@ -8,5 +8,5 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.viaversion.api.connection.StorableObject;
 import java.util.UUID;
 
-/** Correlates Java acknowledgements with the complete converted stack currently advertised. */
+/** Correlates Java acknowledgements with the base or block supplement currently advertised. */
 public record JavaResourcePackRequest(UUID id) implements StorableObject { }

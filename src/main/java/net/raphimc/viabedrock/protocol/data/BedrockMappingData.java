@@ -50,6 +50,7 @@ import net.raphimc.viabedrock.api.chunk.blockstate.BlockStateUpgrader;
 import net.raphimc.viabedrock.api.item.ItemUpgrader;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.ReservedJavaBlocks;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.api.resourcepack.definition.SoundDefinitions;
@@ -121,6 +122,7 @@ public class BedrockMappingData extends MappingDataBase {
     private byte[] javaBlockLightEmission;
     private byte[] javaBlockOpacity;
     private int nativeLightStateStart;
+    private ReservedJavaBlocks reservedJavaBlocks;
 
     // Biomes
     private CompoundTag bedrockBiomeDefinitions;
@@ -177,7 +179,7 @@ public class BedrockMappingData extends MappingDataBase {
     }
 
     @Override
-    public void load() {
+    public synchronized void load() {
         if (Via.getManager().isDebug()) {
             this.getLogger().info("Loading " + this.unmappedVersion + " -> " + this.mappedVersion + " mappings...");
         }
@@ -379,6 +381,7 @@ public class BedrockMappingData extends MappingDataBase {
                 this.dataDrivenBedrockBlocks.add(entry.getKey());
             }
 
+            this.applyReservedJavaBlocks();
             this.loadBlockLightProperties();
         }
 
@@ -1075,6 +1078,49 @@ public class BedrockMappingData extends MappingDataBase {
         DataValues.validate();
     }
 
+    /**
+     * Adds Java blocks that the client registered after the vanilla blocks so custom Bedrock blocks can use them
+     * as carriers. A platform calls this once at startup, before or after the mappings load.
+     *
+     * @param blocks     the Java block registry ids of the reserved blocks
+     * @param states     the Java block state ids of every state of those blocks
+     * @param emptyModel the model for reserved states that no custom block uses
+     */
+    public synchronized void reserveJavaBlockStates(final Map<String, Integer> blocks, final Map<BlockState, Integer> states,
+                                                    final String emptyModel) {
+        if (this.reservedJavaBlocks != null) {
+            throw new IllegalStateException("Java block states are already reserved");
+        }
+        this.reservedJavaBlocks = new ReservedJavaBlocks(Map.copyOf(blocks), Map.copyOf(states), emptyModel);
+        if (this.javaBlockStates != null) {
+            this.applyReservedJavaBlocks();
+            this.loadBlockLightProperties();
+        }
+    }
+
+    private void applyReservedJavaBlocks() {
+        if (this.reservedJavaBlocks == null) {
+            return;
+        }
+        final boolean conflicts = this.reservedJavaBlocks.blocks().entrySet().stream()
+                .anyMatch(entry -> this.javaBlocks.containsKey(Key.namespaced(entry.getKey())) || this.javaBlocks.containsValue(entry.getValue()))
+                || this.reservedJavaBlocks.states().entrySet().stream()
+                .anyMatch(entry -> this.javaBlockStates.containsKey(entry.getKey()) || this.javaBlockStates.containsValue(entry.getValue()));
+        if (conflicts) {
+            // Another mod's blocks or a different game version moved the ids; vanilla carriers still work.
+            this.getLogger().warning("Ignoring reserved Java block states that overlap known blocks");
+            this.reservedJavaBlocks = null;
+            return;
+        }
+        this.reservedJavaBlocks.blocks().forEach((identifier, id) -> this.javaBlocks.put(Key.namespaced(identifier), id));
+        this.reservedJavaBlocks.states().forEach(this.javaBlockStates::put);
+    }
+
+    /** Returns the platform's reserved Java blocks, or null when the client only has vanilla blocks. */
+    public ReservedJavaBlocks getReservedJavaBlocks() {
+        return this.reservedJavaBlocks;
+    }
+
     private void loadBlockLightProperties() {
         final JsonObject lightPropertiesJson = this.readJson("java/block_light_properties.json");
 
@@ -1095,7 +1141,8 @@ public class BedrockMappingData extends MappingDataBase {
             opacityByIdentifier.put(identifier, entry.getValue().getAsInt());
         }
 
-        final int stateCount = this.javaBlockStates.size();
+        // Reserved states follow the vanilla states, and light-only states follow both.
+        final int stateCount = this.javaBlockStates.values().stream().mapToInt(Integer::intValue).max().orElse(-1) + 1;
         final byte[] javaEmission = new byte[stateCount];
         final byte[] javaOpacity = new byte[stateCount];
         Arrays.fill(javaOpacity, (byte) 15); // Blocks that are not listed are treated as full opaque cubes

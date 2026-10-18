@@ -22,6 +22,7 @@ import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomAttachableResourceRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomEntityResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomItemTextureResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.GlyphSheetResourceRewriter;
@@ -68,6 +69,17 @@ public final class ResourcePackRewriter {
         }
         javaContent.putJson("pack.mcmeta", createPackManifest());
         return javaContent;
+    }
+
+    /** Only StartGame-dependent block resources; the accepted base pack must remain below this supplement. */
+    public static Content customBlocksToJava(final ResourcePackStorage resourcePackStorage) {
+        if (resourcePackStorage.getCustomBlockVisuals().isEmpty()) {
+            throw new IllegalArgumentException("Missing custom block visuals");
+        }
+        final Content content = new InMemoryContent();
+        new CustomBlockResourceRewriter().submitTasks(resourcePackStorage, task -> content.putAll(task.get()));
+        content.putJson("pack.mcmeta", createPackManifest());
+        return content;
     }
 
     private static JsonObject createPackManifest() {

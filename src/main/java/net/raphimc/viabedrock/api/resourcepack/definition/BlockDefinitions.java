@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -27,6 +28,7 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.logging.Level;
 
 // https://wiki.bedrock.dev/blocks/blocks-intro.html
@@ -45,7 +47,15 @@ public class BlockDefinitions {
                         }
                         final JsonObject block = entry.getValue().getAsJsonObject();
                         final String sound = block.has("sound") ? block.get("sound").getAsString() : null;
-                        this.blocks.put(Key.namespaced(entry.getKey()), new BlockDefinition(Key.namespaced(entry.getKey()), sound));
+                        final Map<String, String> textures = new LinkedHashMap<>();
+                        if (block.get("textures") instanceof JsonPrimitive texture) {
+                            textures.put("*", texture.getAsString());
+                        } else if (block.get("textures") instanceof JsonObject faces) {
+                            for (Map.Entry<String, JsonElement> face : faces.entrySet()) {
+                                textures.put(face.getKey(), face.getValue().getAsString());
+                            }
+                        }
+                        this.blocks.put(Key.namespaced(entry.getKey()), new BlockDefinition(Key.namespaced(entry.getKey()), sound, textures));
                     }
                 } catch (final Throwable e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse blocks.json in pack " + pack.key(), e);
@@ -62,7 +72,10 @@ public class BlockDefinitions {
         return Collections.unmodifiableMap(this.blocks);
     }
 
-    public record BlockDefinition(String identifier, String sound) {
+    public record BlockDefinition(String identifier, String sound, Map<String, String> textures) {
+        public BlockDefinition {
+            textures = Map.copyOf(textures);
+        }
     }
 
 }

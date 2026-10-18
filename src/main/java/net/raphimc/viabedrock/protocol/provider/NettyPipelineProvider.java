@@ -25,6 +25,11 @@ import javax.crypto.SecretKey;
 
 public abstract class NettyPipelineProvider implements Provider {
 
+    /** Direct clients can temporarily remove their outbound Java encoder while changing protocol state. */
+    public boolean isJavaOutboundReady(final UserConnection user) {
+        return true;
+    }
+
     /**
      * Enables compression/decompression for the given user. May get called multiple times for the same user.
      *

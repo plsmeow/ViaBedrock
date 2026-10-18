@@ -37,7 +37,16 @@ import static org.mockito.Mockito.*;
 class JavaResourcePackLifecycleTest {
 
     @Test
-    void replacesThePreviousServerStackBeforeAdvertisingTheCompleteConversion() throws Exception {
+    void replacesBothPacksFromThePreviousServerBeforeAdvertisingTheDestinationBase() throws Exception {
+        assertPackRequest(true);
+    }
+
+    @Test
+    void keepsTheAcceptedBaseLoadedWhenAdvertisingItsBlockSupplement() throws Exception {
+        assertPackRequest(false);
+    }
+
+    private static void assertPackRequest(final boolean replaceStack) throws Exception {
         final UserConnection user = mock(UserConnection.class);
         final UUID id = UUID.randomUUID();
         final UUID token = UUID.randomUUID();
@@ -60,15 +69,19 @@ class JavaResourcePackLifecycleTest {
                 return wrapper;
             });
             final var send = ResourcePackPackets.class.getDeclaredMethod("sendJavaResourcePack", UserConnection.class,
-                    ConvertedResourcePackCache.Pack.class, UUID.class);
+                    ConvertedResourcePackCache.Pack.class, UUID.class, boolean.class);
             send.setAccessible(true);
-            send.invoke(null, user, pack, token);
+            send.invoke(null, user, pack, token, replaceStack);
         }
-        assertEquals(List.of(ClientboundConfigurationPackets26_3.RESOURCE_PACK_POP,
-                ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH), sent);
-        assertNull(wrappers.get(sent.get(0)).get(Types.OPTIONAL_UUID, 0));
-        assertEquals(id, wrappers.get(sent.get(1)).get(Types.UUID, 0));
-        assertEquals("http://localhost/packs?token=" + token, wrappers.get(sent.get(1)).get(Types.STRING, 0));
+        assertEquals(replaceStack ? List.of(ClientboundConfigurationPackets26_3.RESOURCE_PACK_POP,
+                ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH) : List.of(ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH), sent);
+        if (replaceStack) {
+            assertNull(wrappers.get(ClientboundConfigurationPackets26_3.RESOURCE_PACK_POP).get(Types.OPTIONAL_UUID, 0));
+        }
+        final PacketWrapper request = wrappers.get(ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH);
+        assertEquals(id, request.get(Types.UUID, 0));
+        assertEquals("http://localhost/packs?token=" + token, request.get(Types.STRING, 0));
+        assertEquals("exact-zip-hash", request.get(Types.STRING, 1));
         verify(user).put(new JavaResourcePackRequest(id));
     }
 

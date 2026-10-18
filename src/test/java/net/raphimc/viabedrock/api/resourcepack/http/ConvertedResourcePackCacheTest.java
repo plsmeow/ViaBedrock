@@ -17,7 +17,10 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.http;
 
+import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.content.SubpackContent;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
@@ -34,6 +37,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.UUID;
 import java.util.Map;
 import java.util.Random;
@@ -158,6 +162,68 @@ class ConvertedResourcePackCacheTest {
         } finally {
             replacement.stop();
         }
+    }
+
+    @Test
+    void flatBoundsThatChangeTheCameraEnvelopeInvalidateTheConvertedPack() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of());
+        final var plane = new CustomBlockVisual.Box(0, 0, 0, 0, 1, 1);
+        final var volume = new CustomBlockVisual.Box(0.25, 0, 0.25, 0.5, 1, 0.5);
+        final var mixed = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
+                List.of(plane, volume), List.of(), false, 0, 15, Map.of(), Map.of(), CustomBlockOffset.NONE);
+        final var solid = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
+                List.of(volume), List.of(), false, 0, 15, Map.of(), Map.of(), CustomBlockOffset.NONE);
+        storage.setCustomBlockVisuals(Map.of(42, mixed));
+        final String fingerprint = ConvertedResourcePackCache.fingerprint(storage);
+        storage.setCustomBlockVisuals(Map.of(42, solid));
+        assertNotEquals(CustomBlockProperties.of(mixed).cameraBoxesAt(0, 64, 0), CustomBlockProperties.of(solid).cameraBoxesAt(0, 64, 0));
+        assertNotEquals(fingerprint, ConvertedResourcePackCache.fingerprint(storage));
+    }
+
+    @Test
+    void runtimeTextureSelectionsAndPixelMethodsInvalidateTheConvertedPack() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of());
+        storage.setCustomBlockVisuals(Map.of(42, texturedVisual(Map.of("all", "first"), Map.of("all", "opaque"))));
+        final String original = ConvertedResourcePackCache.fingerprint(storage);
+        storage.setCustomBlockVisuals(Map.of(42, texturedVisual(Map.of("all", "second"), Map.of("all", "opaque"))));
+        assertNotEquals(original, ConvertedResourcePackCache.fingerprint(storage));
+        storage.setCustomBlockVisuals(Map.of(42, texturedVisual(Map.of("all", "first"), Map.of("all", "alpha_test"))));
+        assertNotEquals(original, ConvertedResourcePackCache.fingerprint(storage));
+    }
+
+    @Test
+    void bindingIterationOrderDoesNotInvalidateAnIdenticalConvertedPack() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of());
+        final Map<String, String> first = new LinkedHashMap<>();
+        first.put("side", "wall");
+        first.put("top", "roof");
+        final Map<String, String> reversed = new LinkedHashMap<>();
+        reversed.put("top", "roof");
+        reversed.put("side", "wall");
+        storage.setCustomBlockVisuals(Map.of(42, texturedVisual(first, Map.of("side", "opaque", "top", "opaque"))));
+        final String original = ConvertedResourcePackCache.fingerprint(storage);
+        storage.setCustomBlockVisuals(Map.of(42, texturedVisual(reversed, Map.of("top", "opaque", "side", "opaque"))));
+        assertEquals(original, ConvertedResourcePackCache.fingerprint(storage));
+    }
+
+    private static CustomBlockVisual texturedVisual(final Map<String, String> textures, final Map<String, String> methods) {
+        return new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque", List.of(), List.of(),
+                false, 0, 15, textures, methods, CustomBlockOffset.NONE);
+    }
+
+    @Test
+    void physicalPropertiesInvalidateAnOtherwiseIdenticalCustomModel() {
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of());
+        final var full = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
+                List.of(new CustomBlockVisual.Box(0, 0, 0, 1, 1, 1)), List.of(), true, 0, 15, Map.of(), Map.of(), CustomBlockOffset.NONE);
+        final var half = new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
+                List.of(new CustomBlockVisual.Box(0, 0, 0, 1, 0.5, 1)), List.of(), true, 0, 15, Map.of(), Map.of(), CustomBlockOffset.NONE);
+        storage.setCustomBlockVisuals(Map.of(42, full));
+        final String original = ConvertedResourcePackCache.fingerprint(storage);
+        storage.setCustomBlockVisuals(Map.of(42, half));
+        assertNotEquals(original, ConvertedResourcePackCache.fingerprint(storage));
+        storage.setCustomBlockVisuals(Map.of(42, full));
+        assertEquals(original, ConvertedResourcePackCache.fingerprint(storage));
     }
 
     @Test

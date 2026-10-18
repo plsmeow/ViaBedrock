@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StorableObject;
+import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
@@ -33,14 +34,18 @@ public class ResourcePackStorage implements StorableObject {
 
     private final Set<ResourcePack> packStackBottomToTop = Collections.newSetFromMap(new LinkedHashMap<>(128, 0.75F, true));
     private final Set<ResourcePack> packStackTopToBottom = Collections.newSetFromMap(new LinkedHashMap<>(128, 0.75F, false));
-
     private final Set<ResourcePack> serverPacks = new HashSet<>();
 
     private boolean loadedOnJavaClient;
+    private volatile Map<Integer, CustomBlockVisual> customBlockVisuals = Map.of();
+    private volatile Map<String, Integer> customBlockStateMappings = Map.of();
+    private UUID customBlockPackId;
     private final Map<String, Object> converterData = new ConcurrentHashMap<>();
 
     private final TextDefinitions texts;
     private final BlockDefinitions blocks;
+    private final BlockCullingDefinitions blockCulling;
+    private VoxelShapeRegistry.Snapshot voxelShapes = new VoxelShapeRegistry.Snapshot(List.of(), Map.of(), 0);
     private final ItemDefinitions items;
     private final AttachableDefinitions attachables;
     private final TextureDefinitions textures;
@@ -74,6 +79,7 @@ public class ResourcePackStorage implements StorableObject {
 
         this.texts = new TextDefinitions(this);
         this.blocks = new BlockDefinitions(this);
+        this.blockCulling = new BlockCullingDefinitions(this);
         this.items = new ItemDefinitions(this);
         this.attachables = new AttachableDefinitions(this);
         this.textures = new TextureDefinitions(this);
@@ -125,6 +131,30 @@ public class ResourcePackStorage implements StorableObject {
         return this.loadedOnJavaClient;
     }
 
+    public Map<Integer, CustomBlockVisual> getCustomBlockVisuals() {
+        return this.customBlockVisuals;
+    }
+
+    public UUID getCustomBlockPackId() {
+        return this.customBlockPackId;
+    }
+
+    public void setCustomBlockPackId(final UUID id) {
+        this.customBlockPackId = id;
+    }
+
+    public void setCustomBlockVisuals(final Map<Integer, CustomBlockVisual> visuals) {
+        this.customBlockVisuals = Map.copyOf(visuals);
+    }
+
+    public Map<String, Integer> getCustomBlockStateMappings() {
+        return this.customBlockStateMappings;
+    }
+
+    public void setCustomBlockStateMappings(final Map<String, Integer> states) {
+        this.customBlockStateMappings = Map.copyOf(states);
+    }
+
     public void setLoadedOnJavaClient() {
         this.loadedOnJavaClient = true;
     }
@@ -135,6 +165,18 @@ public class ResourcePackStorage implements StorableObject {
 
     public TextDefinitions getTexts() {
         return this.texts;
+    }
+
+    public BlockCullingDefinitions getBlockCulling() {
+        return this.blockCulling;
+    }
+
+    public VoxelShapeRegistry.Snapshot getVoxelShapes() {
+        return this.voxelShapes;
+    }
+
+    public void setVoxelShapes(final VoxelShapeRegistry.Snapshot shapes) {
+        this.voxelShapes = shapes;
     }
 
     public BlockDefinitions getBlocks() {

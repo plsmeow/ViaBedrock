@@ -50,6 +50,8 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.SoundSource;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.model.PlaySound;
+import net.raphimc.viabedrock.protocol.model.SoundUpdate;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.BreakingTracker;
@@ -69,83 +71,26 @@ public final class WorldEffectPackets {
     private static final boolean LEVEL_SOUND_DEBUG_LOG = false;
 
     public static void register(final BedrockProtocol protocol) {
-        /*protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_SOUND_DATA, null, wrapper -> {
-         *     wrapper.read(BedrockTypes.UNSIGNED_LONG_LE); // server sound handle
-         *
-         *     if (wrapper.read(Types.BOOLEAN)) { // Stop Sound
-         *         wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-         *     }
-         *
-         *     if (wrapper.read(Types.BOOLEAN)) { // Set Volume
-         *         wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-         *
-         *         final float volume = wrapper.read(BedrockTypes.FLOAT_LE); // volume
-         *     }
-         *
-         *     if (wrapper.read(Types.BOOLEAN)) { // Set Pitch
-         *         wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-         *
-         *         final float pitch = wrapper.read(BedrockTypes.FLOAT_LE); // pitch
-         *     }
-         *
-         *     if  (wrapper.read(Types.BOOLEAN)) { // Set Fade
-         *         wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-         *
-         *         final float targetVolume = wrapper.read(BedrockTypes.FLOAT_LE); // targetVolume
-         *         final float duration = wrapper.read(BedrockTypes.FLOAT_LE); // duration
-         *     }
-         *
-         *     if (wrapper.read(Types.BOOLEAN)) { // Set SeekTo
-         *         wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-         *
-         *         final float seconds = wrapper.read(BedrockTypes.FLOAT_LE); // seconds
-         *     }
-         *
-         *     if (wrapper.read(Types.BOOLEAN)) { // Set Pause
-         *         wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-         *     }
-         *
-         *     if (wrapper.read(Types.BOOLEAN)) { // Set Resume
-         *         wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-         *     }
-         *
-         *     wrapper.cancel();
-         *     // TODO: Server handle based sound manager
-         * });*/
+        protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_SOUND_DATA, null, wrapper -> {
+            wrapper.read(SoundUpdate.TYPE);
+            // Java's sound packet has no per-instance playback controls.
+            wrapper.cancel();
+        });
         protocol.registerClientbound(ClientboundBedrockPackets.PLAY_SOUND, ClientboundPackets26_3.SOUND, wrapper -> {
-            final String name = wrapper.read(BedrockTypes.STRING); // sound name
-            final BlockPosition position = wrapper.read(BedrockTypes.BLOCK_POSITION); // position
-            final float volume = wrapper.read(BedrockTypes.FLOAT_LE); // volume
-            final float pitch = wrapper.read(BedrockTypes.FLOAT_LE); // pitch
-            wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // loop count
-            wrapper.read(Types.BOOLEAN); // bypass listener range check
-            if (wrapper.read(Types.BOOLEAN)) { // has server sound handle
-                wrapper.read(BedrockTypes.LONG_LE); // server sound handle
-            }
-            if (wrapper.read(Types.BOOLEAN)) { // has playback position
-                wrapper.read(BedrockTypes.FLOAT_LE); // playback position
-            }
-
-            final BedrockMappingData.JavaSound javaSound = BedrockProtocol.MAPPINGS.getBedrockToJavaSounds().get(name);
+            final PlaySound sound = wrapper.read(PlaySound.TYPE);
+            final BedrockMappingData.JavaSound javaSound = BedrockProtocol.MAPPINGS.getBedrockToJavaSounds().get(sound.name());
             if (javaSound == null) {
-                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock sound: " + name);
+                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock sound: " + sound.name());
                 wrapper.cancel();
                 return;
             }
 
-            wrapper.write(Types.SOUND_EVENT, Holder.of(javaSound.id())); // sound id
-            wrapper.write(Types.VAR_INT, javaSound.category().ordinal()); // category
-            wrapper.write(Types.INT, position.x() * 8); // x
-            wrapper.write(Types.INT, position.y() * 8); // y
-            wrapper.write(Types.INT, position.z() * 8); // z
-            wrapper.write(Types.FLOAT, volume); // volume
-            wrapper.write(Types.FLOAT, pitch); // pitch
-            wrapper.write(Types.LONG, ThreadLocalRandom.current().nextLong()); // seed
+            writePlaySound(wrapper, sound, javaSound.id(), javaSound.category().ordinal(), ThreadLocalRandom.current().nextLong());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.STOP_SOUND, ClientboundPackets26_3.STOP_SOUND, wrapper -> {
             final String name = wrapper.read(BedrockTypes.STRING); // sound name
             final boolean stopAll = wrapper.read(Types.BOOLEAN); // stop all
-            wrapper.read(Types.BOOLEAN); // stop music | Ignored because it seems to do nothing
+            wrapper.read(Types.BOOLEAN); // stop music
 
             if (stopAll) {
                 wrapper.write(Types.BYTE, (byte) 0); // flags
@@ -745,6 +690,18 @@ public final class WorldEffectPackets {
             configuredSound = soundEvents.get(null); // generic sound
         }
         return configuredSound;
+    }
+
+    static void writePlaySound(final PacketWrapper wrapper, final PlaySound sound, final int soundId, final int category, final long seed) {
+        wrapper.write(Types.SOUND_EVENT, Holder.of(soundId));
+        wrapper.write(Types.VAR_INT, category);
+        // Both protocols encode these fields in eighths of a block. Preserve the integers exactly.
+        wrapper.write(Types.INT, sound.positionEighths().x());
+        wrapper.write(Types.INT, sound.positionEighths().y());
+        wrapper.write(Types.INT, sound.positionEighths().z());
+        wrapper.write(Types.FLOAT, sound.volume());
+        wrapper.write(Types.FLOAT, sound.pitch());
+        wrapper.write(Types.LONG, seed);
     }
 
     private WorldEffectPackets() {

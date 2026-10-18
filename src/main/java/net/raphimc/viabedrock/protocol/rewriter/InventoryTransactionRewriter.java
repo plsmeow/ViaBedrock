@@ -30,17 +30,25 @@ import net.raphimc.viabedrock.protocol.types.inventory.InventoryTransactionPacke
 public class InventoryTransactionRewriter extends StoredObject {
 
     private final Type<BedrockInventoryTransaction> inventoryTransactionType;
+    private final Type<BedrockInventoryTransaction> packedItemUseTransactionType;
     private final Type<InventoryActionData[]> inventoryActionDataType;
 
     public InventoryTransactionRewriter(final UserConnection user) {
         super(user);
 
         this.inventoryActionDataType = new ArrayType<>(new InventoryActionDataType(user), BedrockTypes.UNSIGNED_VAR_INT);
-        this.inventoryTransactionType = new InventoryTransactionPacketType(user, this.inventoryActionDataType);
+        this.inventoryTransactionType = new InventoryTransactionPacketType(
+                () -> user.get(ItemRewriter.class).newItemType(), this.inventoryActionDataType);
+        this.packedItemUseTransactionType = new InventoryTransactionPacketType(
+                () -> user.get(ItemRewriter.class).newItemType(), this.inventoryActionDataType, true);
     }
 
     public Type<BedrockInventoryTransaction> getInventoryTransactionType() {
         return this.inventoryTransactionType;
+    }
+
+    public Type<BedrockInventoryTransaction> getPackedItemUseTransactionType() {
+        return this.packedItemUseTransactionType;
     }
 
     public Type<InventoryActionData[]> getInventoryActionDataType() {

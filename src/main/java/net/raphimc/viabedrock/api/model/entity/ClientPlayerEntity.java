@@ -97,6 +97,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private final List<AuthInputBlockAction> nextAuthInputBlockActions = new ArrayList<>();
     private ItemStackRequestInfo authInputItemStackRequest;
     private BedrockInventoryTransaction authInputItemInteraction;
+    private final Deque<BedrockInventoryTransaction> pendingFlightItemUses = new ArrayDeque<>();
     private Set<InputFlag> inputFlags = EnumSet.noneOf(InputFlag.class);
     private Set<InputFlag> prevInputFlags = EnumSet.noneOf(InputFlag.class);
     private boolean horizontalCollision;
@@ -816,6 +817,10 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public BedrockInventoryTransaction authInputItemInteraction() {
         return this.authInputItemInteraction;
+    }
+
+    public Deque<BedrockInventoryTransaction> pendingFlightItemUses() {
+        return this.pendingFlightItemUses;
     }
 
     public void setAuthInputItemInteraction(final BedrockInventoryTransaction transaction) {

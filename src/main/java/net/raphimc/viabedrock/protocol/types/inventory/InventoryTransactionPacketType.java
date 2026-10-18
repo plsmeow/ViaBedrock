@@ -17,7 +17,6 @@
  */
 package net.raphimc.viabedrock.protocol.types.inventory;
 
-import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.ByteBuf;
@@ -27,29 +26,36 @@ import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransacti
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.model.inventory.LegacySetItemSlotData;
-import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.InventoryTypes;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 public class InventoryTransactionPacketType extends Type<BedrockInventoryTransaction> {
 
-    private final UserConnection user;
+    private final Supplier<Type<BedrockItem>> itemType;
     private final Type<InventoryActionData[]> inventoryActionDataType;
+    private final boolean packedItemUse;
 
-    public InventoryTransactionPacketType(final UserConnection user, final Type<InventoryActionData[]> inventoryActionDataType) {
+    public InventoryTransactionPacketType(final Supplier<Type<BedrockItem>> itemType,
+                                          final Type<InventoryActionData[]> inventoryActionDataType) {
+        this(itemType, inventoryActionDataType, false);
+    }
+
+    public InventoryTransactionPacketType(final Supplier<Type<BedrockItem>> itemType,
+                                          final Type<InventoryActionData[]> inventoryActionDataType,
+                                          final boolean packedItemUse) {
         super(BedrockInventoryTransaction.class);
-        this.user = user;
+        this.itemType = itemType;
         this.inventoryActionDataType = inventoryActionDataType;
+        this.packedItemUse = packedItemUse;
     }
 
     @Override
     public BedrockInventoryTransaction read(final ByteBuf buffer) {
-        final ItemRewriter itemRewriter = this.user.get(ItemRewriter.class);
-        if (itemRewriter == null) {
-            throw new IllegalStateException("ItemRewriter not found for user " + this.user);
-        }
+        final Type<BedrockItem> itemType = this.itemType.get();
 
         final int legacyRequestId = BedrockTypes.VAR_INT.read(buffer);
         LegacySetItemSlotData[] legacySlots = new LegacySetItemSlotData[0];
@@ -59,7 +65,9 @@ public class InventoryTransactionPacketType extends Type<BedrockInventoryTransac
             }
         }
 
-        final ComplexInventoryTransaction_Type type = ComplexInventoryTransaction_Type.getByValue(BedrockTypes.UNSIGNED_VAR_INT.read(buffer));
+        final ComplexInventoryTransaction_Type type = this.packedItemUse
+                ? ComplexInventoryTransaction_Type.ItemUseTransaction
+                : ComplexInventoryTransaction_Type.getByValue(BedrockTypes.UNSIGNED_VAR_INT.read(buffer));
         final InventoryActionData[] actions = this.inventoryActionDataType.read(buffer);
         final InventoryTransactionData transactionData = switch (type) {
             case NormalTransaction -> new InventoryTransactionData.NormalTransactionData();
@@ -71,7 +79,7 @@ public class InventoryTransactionPacketType extends Type<BedrockInventoryTransac
                 buffer.readByte(),
                 BedrockTypes.VAR_INT.read(buffer),
                 HandSlot.getByValue(buffer.readByte()),
-                itemRewriter.newItemType().read(buffer),
+                itemType.read(buffer),
                 BedrockTypes.POSITION_3F.read(buffer),
                 BedrockTypes.POSITION_3F.read(buffer),
                 BedrockTypes.UNSIGNED_VAR_INT.read(buffer),
@@ -83,14 +91,14 @@ public class InventoryTransactionPacketType extends Type<BedrockInventoryTransac
                 ItemUseOnActorActionType.getByValue(BedrockTypes.VAR_INT.read(buffer)),
                 BedrockTypes.VAR_INT.read(buffer),
                 HandSlot.getByValue(buffer.readByte()),
-                itemRewriter.newItemType().read(buffer),
+                itemType.read(buffer),
                 BedrockTypes.POSITION_3F.read(buffer),
                 BedrockTypes.POSITION_3F.read(buffer)
             );
             case ItemReleaseTransaction -> new InventoryTransactionData.ReleaseItemTransactionData(
                 ItemReleaseActionType.getByValue(BedrockTypes.VAR_INT.read(buffer)),
                 BedrockTypes.VAR_INT.read(buffer),
-                itemRewriter.newItemType().read(buffer),
+                itemType.read(buffer),
                 BedrockTypes.POSITION_3F.read(buffer),
                 HandSlot.getByValue(buffer.readByte())
             );
@@ -101,9 +109,9 @@ public class InventoryTransactionPacketType extends Type<BedrockInventoryTransac
 
     @Override
     public void write(final ByteBuf buffer, final BedrockInventoryTransaction bedrockInventoryTransaction) {
-        final ItemRewriter itemRewriter = this.user.get(ItemRewriter.class);
-        if (itemRewriter == null) {
-            throw new IllegalStateException("ItemRewriter not found for user " + this.user);
+        final Type<BedrockItem> itemType = this.itemType.get();
+        if (this.packedItemUse && bedrockInventoryTransaction.transactionType() != ComplexInventoryTransaction_Type.ItemUseTransaction) {
+            throw new IllegalArgumentException("Player auth input only accepts item-use transactions");
         }
 
         BedrockTypes.VAR_INT.write(buffer, bedrockInventoryTransaction.legacyRequestId());
@@ -112,7 +120,9 @@ public class InventoryTransactionPacketType extends Type<BedrockInventoryTransac
             InventoryTypes.LEGACY_SET_ITEM_SLOT_DATA.write(buffer, bedrockInventoryTransaction.legacySlots().toArray(new LegacySetItemSlotData[0]));
         }
 
-        BedrockTypes.UNSIGNED_VAR_INT.write(buffer, bedrockInventoryTransaction.transactionType().getValue());
+        if (!this.packedItemUse) {
+            BedrockTypes.UNSIGNED_VAR_INT.write(buffer, bedrockInventoryTransaction.transactionType().getValue());
+        }
         if (bedrockInventoryTransaction.actions() != null) { //TODO: Make actions list Optional
             this.inventoryActionDataType.write(buffer, bedrockInventoryTransaction.actions().toArray(new InventoryActionData[0]));
         } else {
@@ -130,7 +140,7 @@ public class InventoryTransactionPacketType extends Type<BedrockInventoryTransac
                 buffer.writeByte(data.face());
                 BedrockTypes.VAR_INT.write(buffer, data.hotbarSlot());
                 buffer.writeByte(data.handSlot().getValue());
-                itemRewriter.newItemType().write(buffer, data.itemInHand());
+                itemType.write(buffer, data.itemInHand());
                 BedrockTypes.POSITION_3F.write(buffer, data.playerPosition());
                 BedrockTypes.POSITION_3F.write(buffer, data.clickPosition());
                 BedrockTypes.UNSIGNED_VAR_INT.write(buffer, data.blockRuntimeId());
@@ -143,7 +153,7 @@ public class InventoryTransactionPacketType extends Type<BedrockInventoryTransac
                 BedrockTypes.VAR_INT.write(buffer, data.actionType().getValue());
                 BedrockTypes.VAR_INT.write(buffer, data.hotbarSlot());
                 buffer.writeByte(data.handSlot().getValue());
-                itemRewriter.newItemType().write(buffer, data.itemInHand());
+                itemType.write(buffer, data.itemInHand());
                 BedrockTypes.POSITION_3F.write(buffer, data.playerPosition());
                 BedrockTypes.POSITION_3F.write(buffer, data.clickPosition());
             }
@@ -151,7 +161,7 @@ public class InventoryTransactionPacketType extends Type<BedrockInventoryTransac
                 final InventoryTransactionData.ReleaseItemTransactionData data = (InventoryTransactionData.ReleaseItemTransactionData) bedrockInventoryTransaction.transactionData();
                 BedrockTypes.VAR_INT.write(buffer, data.actionType().getValue());
                 BedrockTypes.VAR_INT.write(buffer, data.hotbarSlot());
-                itemRewriter.newItemType().write(buffer, data.itemInHand());
+                itemType.write(buffer, data.itemInHand());
                 BedrockTypes.POSITION_3F.write(buffer, data.headPosition());
                 buffer.writeByte(data.handSlot().getValue());
             }

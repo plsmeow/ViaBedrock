@@ -15,15 +15,24 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerActionType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransaction_Type;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HandSlot;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemUseActionType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemUseTriggerType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemUsePredictedResult;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemUseClientCooldownState;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
@@ -31,12 +40,16 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
+import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
+import net.raphimc.viabedrock.protocol.types.inventory.InventoryTransactionPacketType;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
 import java.util.UUID;
 import java.util.List;
+import java.util.ArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -297,10 +310,87 @@ class ClientPlayerPacketsTest {
         assertFalse(player.authInputData().contains(PlayerAuthInputData.PaddlingLeft));
     }
 
+    @Test
+    void glideCorrectionWritesServerVelocityAsAbsoluteJavaVelocity() {
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(),
+                new PlayerAbilities(1, (byte) 0, (byte) 0));
+        player.setPosition(new Position3f(3F, 64F, 5F));
+        final PacketWrapper packet = new PacketWrapperImpl(ClientboundPackets26_3.PLAYER_POSITION,
+                Unpooled.buffer(), user);
+
+        player.writePlayerPositionPacketToClient(packet, Relative.ROTATION, true,
+                new Position3f(0.4F, 0.1F, -0.2F));
+
+        assertEquals(0.4F, packet.get(Types.DOUBLE, 3).floatValue());
+        assertEquals(0.1F, packet.get(Types.DOUBLE, 4).floatValue());
+        assertEquals(-0.2F, packet.get(Types.DOUBLE, 5).floatValue());
+        assertEquals(Relative.Y_ROT.getBit() | Relative.X_ROT.getBit(),
+                packet.get(Types.INT, 0));
+    }
+
     private static ClientPlayerEntity player() {
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
         return new ClientPlayerEntity(user, 1, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
     }
+
+    @Test
+    void flightUsesFollowGlideInputAsStandalonePacketsWithoutReplacingMining() {
+        final ClientPlayerEntity player = player();
+        player.addAuthInputData(PlayerAuthInputData.StartGliding);
+        final BedrockInventoryTransaction mining = new BedrockInventoryTransaction(
+                0, null, null, ComplexInventoryTransaction_Type.ItemUseTransaction,
+                new InventoryTransactionData.UseItemTransactionData(
+                        ItemUseActionType.Destroy, ItemUseTriggerType.Player_Input,
+                        new BlockPosition(1, 2, 3), 0, 2, HandSlot.Mainhand,
+                        new BedrockItem(1), Position3f.ZERO, Position3f.ZERO, 0,
+                        ItemUsePredictedResult.Success, ItemUseClientCooldownState.Off));
+        player.setAuthInputItemInteraction(mining);
+        for (HandSlot hand : HandSlot.values()) {
+            player.pendingFlightItemUses().addLast(new BedrockInventoryTransaction(
+                    0, null, null, ComplexInventoryTransaction_Type.ItemUseTransaction,
+                    new InventoryTransactionData.UseItemTransactionData(
+                            ItemUseActionType.Use, ItemUseTriggerType.Player_Input,
+                            new BlockPosition(0, 0, 0), 255, 2, hand,
+                            new BedrockItem(12), Position3f.ZERO, Position3f.ZERO, 0,
+                            ItemUsePredictedResult.Success, ItemUseClientCooldownState.Off)));
+        }
+        final List<SentPacket> emitted = new ArrayList<>();
+        final PacketWrapper input = capturedPacket(ServerboundBedrockPackets.PLAYER_AUTH_INPUT, emitted);
+        ClientPlayerPackets.flushFlightItemUses(input, player,
+                new InventoryTransactionPacketType(() -> null, null));
+
+        assertEquals(List.of(ServerboundBedrockPackets.PLAYER_AUTH_INPUT,
+                        ServerboundBedrockPackets.INVENTORY_TRANSACTION,
+                        ServerboundBedrockPackets.INVENTORY_TRANSACTION),
+                emitted.stream().map(SentPacket::type).toList());
+        assertEquals(List.of(HandSlot.Mainhand, HandSlot.Offhand),
+                emitted.subList(1, 3).stream().map(packet ->
+                        ((InventoryTransactionData.UseItemTransactionData) packet.transaction().transactionData()).handSlot()).toList());
+        assertEquals(mining, player.authInputItemInteraction());
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.StartGliding));
+        assertTrue(player.pendingFlightItemUses().isEmpty());
+        ClientPlayerPackets.flushFlightItemUses(input, player, null);
+        assertEquals(3, emitted.size());
+    }
+
+    private static PacketWrapper capturedPacket(final PacketType type, final List<SentPacket> emitted) {
+        final BedrockInventoryTransaction[] transaction = new BedrockInventoryTransaction[1];
+        return (PacketWrapper) Proxy.newProxyInstance(PacketWrapper.class.getClassLoader(),
+                new Class<?>[]{PacketWrapper.class}, (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "create" -> {
+                            return capturedPacket((PacketType) args[0], emitted);
+                        }
+                        case "write" -> transaction[0] = (BedrockInventoryTransaction) args[1];
+                        case "sendToServer" -> emitted.add(new SentPacket(type, transaction[0]));
+                    }
+                    return null;
+                });
+    }
+
+    private record SentPacket(PacketType type, BedrockInventoryTransaction transaction) { }
 
 }

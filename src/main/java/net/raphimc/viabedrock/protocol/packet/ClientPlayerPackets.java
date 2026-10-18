@@ -366,6 +366,22 @@ public final class ClientPlayerPackets {
                         ItemUsePredictedResult.Success, ItemUseClientCooldownState.Off)));
     }
 
+    static void flushFlightItemUses(final PacketWrapper authInput, final ClientPlayerEntity player,
+                                    final Type<BedrockInventoryTransaction> transactionType) {
+        if (player.pendingFlightItemUses().isEmpty()) {
+            return;
+        }
+        // Establish this frame's glide start and movement before applying item use.
+        // Native air-use transactions are separate packets paired with the next input frame.
+        authInput.sendToServer(BedrockProtocol.class);
+        authInput.cancel();
+        while (!player.pendingFlightItemUses().isEmpty()) {
+            final PacketWrapper itemUse = authInput.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION);
+            itemUse.write(transactionType, player.pendingFlightItemUses().removeFirst());
+            itemUse.sendToServer(BedrockProtocol.class);
+        }
+    }
+
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.RESPAWN, ClientboundPackets26_3.RESPAWN, wrapper -> {
             final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
@@ -972,6 +988,7 @@ public final class ClientPlayerPackets {
                 clientPlayer.setShieldBlockingHand(null);
                 clientPlayer.setAuthInputItemInteraction(null);
                 clientPlayer.setAuthInputItemStackRequest(null);
+                clientPlayer.pendingFlightItemUses().clear();
                 wrapper.cancel();
                 return;
             }
@@ -1101,7 +1118,7 @@ public final class ClientPlayerPackets {
             wrapper.write(Types.BOOLEAN, itemInteraction != null);
             if (itemInteraction != null) {
                 wrapper.write(wrapper.user().get(InventoryTransactionRewriter.class)
-                        .getInventoryTransactionType(), itemInteraction);
+                        .getPackedItemUseTransactionType(), itemInteraction);
             }
             final ItemStackRequestInfo itemStackRequest = clientPlayer.authInputItemStackRequest();
             wrapper.write(Types.BOOLEAN, itemStackRequest != null);
@@ -1139,6 +1156,8 @@ public final class ClientPlayerPackets {
             wrapper.write(BedrockTypes.POSITION_2F, playerInput.rawInput().movement()); // raw move vector
 
             clientPlayer.completeAuthInputFrame();
+            flushFlightItemUses(wrapper, clientPlayer,
+                    wrapper.user().get(InventoryTransactionRewriter.class).getInventoryTransactionType());
         });
         protocol.registerServerbound(ServerboundPackets26_3.PLAYER_ABILITIES, null, wrapper -> {
             wrapper.cancel();

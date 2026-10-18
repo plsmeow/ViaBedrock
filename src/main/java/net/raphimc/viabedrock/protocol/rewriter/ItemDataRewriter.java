@@ -26,6 +26,9 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.api.minecraft.item.data.BlockStateProperties;
+import com.viaversion.viaversion.api.minecraft.item.data.BannerPatternLayer;
+import net.raphimc.viabedrock.protocol.data.enums.DyeColor;
+import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
 import com.viaversion.viaversion.api.minecraft.item.data.DyedColor;
 import com.viaversion.viaversion.api.minecraft.item.data.Enchantments;
 import com.viaversion.viaversion.api.minecraft.item.data.EnumTypes;
@@ -45,7 +48,6 @@ import net.raphimc.viabedrock.api.util.RegistryUtil;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
-import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FireworkData;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -258,6 +260,32 @@ public final class ItemDataRewriter {
         return materialId < 0 || patternId < 0 ? null : new ArmorTrim26_3(Holder.of(materialId), Holder.of(patternId));
     }
 
+    public static BannerPatternLayer[] bannerPatterns(final CompoundTag tag, final CompoundTag registry,
+                                                     final Map<String, String> mappings) {
+        return bannerPatterns(tag, registry, mappings, false);
+    }
+
+    private static BannerPatternLayer[] bannerPatterns(final CompoundTag tag, final CompoundTag registry,
+                                                       final Map<String, String> mappings, final boolean shield) {
+        final ListTag<CompoundTag> patterns = tag.getListTag("Patterns", CompoundTag.class);
+        if (patterns == null) {
+            return new BannerPatternLayer[0];
+        }
+        final List<BannerPatternLayer> result = new ArrayList<>();
+        for (int index = 0; index < (shield ? Math.min(6, patterns.size()) : patterns.size()); index++) {
+            final CompoundTag layer = patterns.get(index);
+            final String code = layer.getString("Pattern", "");
+            final String name = shield ? mappings.getOrDefault(code, "minecraft:base") : mappings.get(code);
+            final int value = layer.getInt("Color", DyeColor.BLACK.bedrockId());
+            final DyeColor color = shield ? DyeColor.getByBedrockId(value & 255, DyeColor.PURPLE) : DyeColor.getByBedrockId(value);
+            final int id = name == null ? -1 : registryIndex(registry, name);
+            if (id >= 0 && color != null) {
+                result.add(new BannerPatternLayer(Holder.of(id), color.javaId()));
+            }
+        }
+        return result.toArray(BannerPatternLayer[]::new);
+    }
+
     // BedrockTag can be null
     public static void handleItem(final UserConnection user, final String identifier, final BedrockItem bedrockItem, final CompoundTag bedrockTag, final Item javaItem) {
 
@@ -290,6 +318,19 @@ public final class ItemDataRewriter {
             final ArmorTrim26_3 trim = armorTrim(bedrockTag, BedrockProtocol.MAPPINGS.getJavaRegistries());
             if (trim != null) {
                 javaItem.dataContainer().set(StructuredDataKey.TRIM26_3, trim);
+            }
+
+            if (identifier.equals("minecraft:banner") || identifier.equals("minecraft:shield")) {
+                javaItem.dataContainer().set(StructuredDataKey.BANNER_PATTERNS,
+                        bannerPatterns(bedrockTag, BedrockProtocol.MAPPINGS.getJavaRegistries().getCompoundTag(RegistryKeys.BANNER_PATTERN),
+                                BedrockProtocol.MAPPINGS.getBedrockToJavaBannerPatterns(), identifier.equals("minecraft:shield")));
+                final var patterns = bedrockTag.getListTag("Patterns", CompoundTag.class);
+                if (identifier.equals("minecraft:shield") && (bedrockTag.get("Base") instanceof IntTag
+                        || patterns != null && !patterns.isEmpty())) {
+                    final int base = bedrockTag.getInt("Base", 0);
+                    final DyeColor color = DyeColor.getByBedrockId(base == -1 ? 15 : base & 255, DyeColor.PURPLE);
+                    javaItem.dataContainer().set(StructuredDataKey.BASE_COLOR, (int) color.javaId());
+                }
             }
 
             if (DYED_LEATHER_ARMOR_ITEMS.contains(identifier)

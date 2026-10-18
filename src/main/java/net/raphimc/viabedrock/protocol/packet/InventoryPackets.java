@@ -649,6 +649,7 @@ public final class InventoryPackets {
                         container =
                                         new SmithingContainer(
                                                 wrapper.user(), containerId, title, containerPosition);
+                        case LOOM -> container = new LoomContainer(wrapper.user(), containerId, title, containerPosition);
                         case STONECUTTER ->
                         container =
                                         new StonecutterContainer(

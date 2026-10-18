@@ -42,6 +42,7 @@ public class CustomBlockTags {
     public static final String JUKEBOX = "jukebox";
     public static final String LECTERN = "lectern";
     public static final String LODESTONE = "lodestone";
+    public static final String LOOM = "loom";
     public static final String MOB_SPAWNER = "mob_spawner";
     public static final String MOVING_BLOCK = "moving_block";
     public static final String NETHER_REACTOR = "nether_reactor";
@@ -63,4 +64,5 @@ public class CustomBlockTags {
     public static final String VAULT = "vault";
     public static final String WATER = "water";
     public static final String WORKBENCH = "workbench";
+
 }

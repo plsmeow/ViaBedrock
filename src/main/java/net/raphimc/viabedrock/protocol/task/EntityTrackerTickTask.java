@@ -21,6 +21,7 @@ import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.CameraEffectsStorage;
 
 public class EntityTrackerTickTask implements Runnable {
 
@@ -36,6 +37,11 @@ public class EntityTrackerTickTask implements Runnable {
 
                     try {
                         entityTracker.tick();
+                        final CameraEffectsStorage camera = info.get(CameraEffectsStorage.class);
+                        if (camera != null) {
+                            camera.tick();
+                            camera.tickAimAssist();
+                        }
                     } catch (final Throwable e) {
                         BedrockProtocol.kickForIllegalState(info, "Error ticking entity tracker. See console for details.", e);
                     }

@@ -216,6 +216,10 @@ public class Entity {
         return this.javaId;
     }
 
+    public UUID nativeLifetime() {
+        return this.nativeLifetime;
+    }
+
     public UUID javaUuid() {
         return this.javaUuid;
     }

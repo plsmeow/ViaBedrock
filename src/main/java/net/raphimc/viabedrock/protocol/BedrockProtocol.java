@@ -159,6 +159,7 @@ public class BedrockProtocol
     @Override
     public void init(final UserConnection user) {
         user.put(new ClientSettingsStorage("en_us", 12, 0, true, (short) 127, 1, false, true, 0));
+        user.put(new ChunkRadiusNegotiation(user));
         user.put(new GameSessionStorage(user));
         user.put(new WorldClockTracker());
         user.put(new VoxelShapeRegistry());

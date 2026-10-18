@@ -556,7 +556,10 @@ public final class WorldPackets {
             @Override
             public void register() {
                 map(BedrockTypes.VAR_INT, Types.VAR_INT); // radius
-                handler(wrapper -> wrapper.user().get(ChunkTracker.class).setRadius(wrapper.get(Types.VAR_INT, 0)));
+                handler(wrapper -> {
+                    wrapper.user().get(ChunkRadiusNegotiation.class).acknowledge();
+                    wrapper.user().get(ChunkTracker.class).setRadius(wrapper.get(Types.VAR_INT, 0));
+                });
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_TIME, ClientboundPackets26_3.SET_TIME, wrapper -> {

@@ -96,6 +96,13 @@ repositories {
 dependencies {
     compileOnly "org.cloudburstmc.netty:netty-transport-raknet:2.0.0.CR4-20260921.144528-1"
     compileOnly "com.viaversion:viaversion-common:5.12.0"
+
+    testImplementation "com.viaversion:viaversion-common:5.12.0"
+    testImplementation "com.google.guava:guava:33.7.1-jre"
+    testImplementation "io.netty:netty-handler:4.2.18.Final"
+    testImplementation "org.junit.jupiter:junit-jupiter:6.1.3"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher:6.1.3"
+
     compileOnly "org.yaml:snakeyaml:2.7"
     compileOnly "com.google.guava:guava:33.8.0-jre"
     compileOnly "io.netty:netty-handler:4.2.20.Final"
@@ -160,6 +167,10 @@ def registerToolTask(String name, String toolMainClass, String toolDescription) 
         classpath = sourceSets.tool.runtimeClasspath
         workingDir = rootDir
     }
+}
+
+tasks.named("test") {
+    useJUnitPlatform()
 }
 
 registerToolTask("generateJavaDataEnums", "net.raphimc.viabedrock.tool.generator.JavaDataEnumGenerator",

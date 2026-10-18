@@ -43,6 +43,7 @@ import net.raphimc.viabedrock.api.model.RemotePlayerMovement;
 import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
 import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
+import net.raphimc.viabedrock.api.model.NativeFishingEvent;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -62,6 +63,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ParticleType;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.AnimateAction;
+import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
@@ -70,6 +72,8 @@ import net.raphimc.viabedrock.protocol.model.*;
 import net.raphimc.viabedrock.protocol.rewriter.EntityMetadataRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityPropertyTracker;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -461,6 +465,10 @@ public final class EntityPackets {
             }
             final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
             final boolean dismountingPlayer = clientPlayer != null && clientPlayer.mountEntityRuntimeId() == entity.runtimeId();
+            if (entity instanceof LivingEntity livingEntity) {
+                // The server can remove a dying actor before this client's animation ends; keep its cloud.
+                livingEntity.flushDeathCloud();
+            }
             entityTracker.removeEntity(entity);
 
             wrapper.write(Types.VAR_INT_ARRAY_PRIMITIVE, new int[]{entity.javaId()}); // entity ids
@@ -552,6 +560,43 @@ public final class EntityPackets {
                 hurt.send(BedrockProtocol.class);
             }
             switch (event) {
+                case FISHHOOK_FISHPOS, FISHHOOK_HOOKTIME, FISHHOOK_TEASE -> {
+                    wrapper.cancel();
+                    if (entity.javaType() == EntityTypes26_3.FISHING_BOBBER) {
+                        final NativeFishingEvent feedback = NativeFishingEvent.fromMetadata(entity.javaId(), entity.javaUuid(),
+                                NativeFishingEvent.Kind.fromId(rawEvent), entity.entityData());
+                        final boolean nativeFeedback = wrapper.user().get(ChannelStorage.class).hasChannel(NativeFishingEvent.CHANNEL);
+                        if (nativeFeedback) {
+                            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                            payload.write(Types.STRING, NativeFishingEvent.CHANNEL);
+                            payload.write(NativeFishingEvent.TYPE, feedback);
+                            payload.send(BedrockProtocol.class);
+                        }
+                        if (feedback.kind() == NativeFishingEvent.Kind.BITE) {
+                            entity.playSound("splash");
+                        }
+                        if (!nativeFeedback) {
+                            final Position3f position = entity.javaPosition();
+                            final Position3f waterPosition = feedback.waterPosition(position, position.y());
+                            final var block = wrapper.user().get(BlockStateRewriter.class).blockState(
+                                    wrapper.user().get(ChunkTracker.class).getBlockState(new BlockPosition(
+                                            (int) waterPosition.x(), (int) waterPosition.y(), (int) waterPosition.z())));
+                            final boolean water = block != null && (block.namespacedIdentifier().equals("minecraft:water")
+                                    || block.namespacedIdentifier().equals("minecraft:flowing_water"));
+                            final float sample = feedback.kind() == NativeFishingEvent.Kind.APPROACH
+                                    ? ThreadLocalRandom.current().nextFloat() : 0F;
+                            for (final NativeFishingEvent.Emission emission : feedback.particles(position, position.y(), 0.15F, sample, water)) {
+                                final var particle = BedrockProtocol.MAPPINGS.getBedrockToJavaParticles().get(emission.identifier());
+                                if (particle != null) {
+                                    final var direction = emission.direction();
+                                    final var directed = new BedrockMappingData.JavaParticle(
+                                            particle.particle(), direction.x(), direction.y(), direction.z(), 1F, 0);
+                                    PacketFactory.sendJavaLevelParticles(wrapper.user(), emission.origin(), directed);
+                                }
+                            }
+                        }
+                    }
+                }
                 case HURT -> {
                     final CompoundTag damageTypeRegistry = gameSession.getJavaRegistries().getCompoundTag(RegistryKeys.DAMAGE_TYPE);
                     final SharedTypes_Legacy_ActorDamageCause damageCause = SharedTypes_Legacy_ActorDamageCause.getByValue(data, SharedTypes_Legacy_ActorDamageCause.Override);
@@ -573,12 +618,19 @@ public final class EntityPackets {
                     if (entity instanceof LivingEntity livingEntity) {
                         livingEntity.setHealth(0F);
                         livingEntity.sendAttribute("minecraft:health");
+                        if (wasAlive) {
+                            // Native spawns the death cloud when the 20-tick death animation ends, for the local player too.
+                            livingEntity.startDeath();
+                        }
                     }
                     if (entity == entityTracker.getClientPlayer()) {
                         PacketFactory.sendJavaLocalDeath(wrapper.user(), wasAlive);
                     }
                     if (entity != entityTracker.getClientPlayer()) {
                         entity.playSound("death");
+                        if (!(entity instanceof LivingEntity)) {
+                            PacketFactory.sendJavaEntityEvent(wrapper.user(), entity, EntityEvent.POOF);
+                        }
                     }
                 }
                 case SQUID_FLEEING -> {
@@ -688,9 +740,13 @@ public final class EntityPackets {
                     dropLeash(wrapper.user(), entity);
                 }
                 default -> {
-                    wrapper.cancel();
-                    // TODO: Handle remaining events
-                    // throw new IllegalStateException("Unhandled ActorEvent: " + event);
+                    final EntityEvent javaEvent = javaEntityEvent(event, entity.javaType());
+                    if (javaEvent == null) {
+                        wrapper.cancel();
+                    } else {
+                        wrapper.write(Types.INT, entity.javaId()); // entity id
+                        wrapper.write(Types.BYTE, javaEvent.getValue()); // event
+                    }
                 }
             }
         });
@@ -1079,6 +1135,34 @@ public final class EntityPackets {
     private static Position3f headPosition(final Entity entity) {
         final Position3f feet = entity.position().subtract(0F, entity.eyeOffset(), 0F);
         return new Position3f(feet.x(), feet.y() + actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F) * 0.85F, feet.z());
+    }
+
+    static EntityEvent javaEntityEvent(final ActorEvent event, final EntityTypes26_3 javaEntityType) {
+        return switch (event) {
+            case TAMING_FAILED -> EntityEvent.TAMING_FAILED;
+            case TAMING_SUCCEEDED -> EntityEvent.TAMING_SUCCEEDED;
+            case SHAKE_WETNESS -> EntityEvent.SHAKE_WETNESS;
+            case EAT_GRASS -> EntityEvent.EAT_GRASS;
+            case ZOMBIE_CONVERTING -> EntityEvent.ZOMBIE_CONVERTING;
+            case START_OFFER_FLOWER -> EntityEvent.OFFER_FLOWER;
+            case STOP_OFFER_FLOWER -> EntityEvent.STOP_OFFER_FLOWER;
+            case LOVE_HEARTS -> javaEntityType.is(EntityTypes26_3.VILLAGER) ? EntityEvent.LOVE_HEARTS : EntityEvent.IN_LOVE_HEARTS;
+            case VILLAGER_ANGRY -> EntityEvent.VILLAGER_ANGRY;
+            case VILLAGER_HAPPY -> EntityEvent.VILLAGER_HAPPY;
+            case WITCH_HAT_MAGIC -> EntityEvent.WITCH_HAT_MAGIC;
+            case FIREWORKS_EXPLODE -> EntityEvent.FIREWORKS_EXPLODE;
+            case SILVERFISH_MERGE_ANIM -> EntityEvent.SILVERFISH_MERGE_ANIM;
+            case GUARDIAN_ATTACK_SOUND -> EntityEvent.GUARDIAN_ATTACK_SOUND;
+            case AIR_SUPPLY -> EntityEvent.DROWN_PARTICLES;
+            case SHAKE -> EntityEvent.SHAKE;
+            case INSTANT_DEATH -> EntityEvent.POOF;
+            case TALISMAN_ACTIVATE -> EntityEvent.PROTECTED_FROM_DEATH;
+            case TREASURE_HUNT -> EntityEvent.DOLPHIN_LOOKING_FOR_TREASURE;
+            case VIBRATION_DETECTED -> EntityEvent.TENDRILS_SHIVER;
+            case START_ATTACKING -> EntityEvent.START_ATTACKING;
+            case SHAKE_WETNESS_STOP -> EntityEvent.CANCEL_SHAKE_WETNESS;
+            default -> null;
+        };
     }
 
     private EntityPackets() {

@@ -28,7 +28,6 @@ import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
-import com.viaversion.viaversion.libs.fastutil.ints.IntSet;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BlockState;
@@ -457,14 +456,18 @@ public class Entity {
     }
 
     public void playSound(final String soundEvent) {
+        final Set<ActorFlags> flags = this.entityFlags();
+        if (flags.contains(ActorFlags.SILENT)) {
+            return;
+        }
         final PacketWrapper levelSoundEvent = PacketWrapper.create(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, this.user);
         levelSoundEvent.write(BedrockTypes.STRING, soundEvent); // event
         levelSoundEvent.write(BedrockTypes.POSITION_3F, this.position); // position
-        levelSoundEvent.write(BedrockTypes.VAR_INT, 0); // data
+        levelSoundEvent.write(BedrockTypes.VAR_INT, -1); // no block sound data
         levelSoundEvent.write(BedrockTypes.STRING, this.type); // entity identifier
-        levelSoundEvent.write(Types.BOOLEAN, false); // is baby mob
+        levelSoundEvent.write(Types.BOOLEAN, flags.contains(ActorFlags.BABY)); // is baby mob
         levelSoundEvent.write(Types.BOOLEAN, false); // is global sound
-        levelSoundEvent.write(BedrockTypes.LONG_LE, -1L); // entity unique id
+        levelSoundEvent.write(BedrockTypes.LONG_LE, this.uniqueId); // entity unique id
         levelSoundEvent.write(BedrockTypes.OPTIONAL_POSITION_3F, null); // fire at position
         levelSoundEvent.send(BedrockProtocol.class, false);
     }

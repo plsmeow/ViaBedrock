@@ -27,8 +27,10 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.UnderwaterMovementAttribute;
+import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
+import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
 import net.raphimc.viabedrock.protocol.data.enums.java.UpdateMobEffectFlag;
 import net.raphimc.viabedrock.protocol.data.generated.java.Attributes;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
@@ -43,7 +45,12 @@ import java.util.logging.Level;
 
 public class LivingEntity extends Entity {
 
+    /** The Bedrock death animation lasts 20 ticks; the white death cloud replaces the body when it ends. */
+    static final int DEATH_CLOUD_TICKS = 20;
+
     protected final Map<String, EntityAttribute> attributes = new HashMap<>();
+    /** Ticks since the Bedrock death event while the death cloud is pending, otherwise -1. */
+    private int deathTicks = -1;
     protected final Map<String, EntityEffect> effects = new HashMap<>();
 
     public LivingEntity(final UserConnection user, final long uniqueId, final long runtimeId, final String type, final int javaId, final UUID javaUuid, final EntityTypes26_3 javaType) {
@@ -54,6 +61,10 @@ public class LivingEntity extends Entity {
     @Override
     public void tick() {
         super.tick();
+
+        if (this.tickDeathCloud()) {
+            this.spawnDeathCloud();
+        }
 
         final Set<String> effectsToRemove = new HashSet<>();
         for (EntityEffect effect : this.effects.values()) {
@@ -168,11 +179,41 @@ public class LivingEntity extends Entity {
         this.effects.clear();
     }
 
+    /** Starts the death animation. The death cloud follows when it ends, as on the Bedrock client. */
+    public void startDeath() {
+        this.deathTicks = 0;
+    }
+
+    /** Advances the death animation and returns true once, on the tick its cloud is due. */
+    boolean tickDeathCloud() {
+        if (this.deathTicks < 0 || ++this.deathTicks < DEATH_CLOUD_TICKS) {
+            return false;
+        }
+        this.deathTicks = -1;
+        return true;
+    }
+
+    /** Spawns a still pending death cloud now, before the server removes the body. */
+    public void flushDeathCloud() {
+        if (this.deathTicks >= 0) {
+            this.deathTicks = -1;
+            this.spawnDeathCloud();
+        }
+    }
+
+    private void spawnDeathCloud() {
+        PacketFactory.sendJavaEntityEvent(this.user, this, EntityEvent.POOF);
+    }
+
     public boolean isDead() {
         return this.attributes.get("minecraft:health").computeClampedValue() <= 0F;
     }
 
     public void setHealth(final float health) {
+        if (health > 0F) {
+            // A respawned or healed actor has no pending death animation.
+            this.deathTicks = -1;
+        }
         this.attributes.put("minecraft:health", this.attributes.get("minecraft:health").withValue(health));
         this.refreshVehiclePrediction();
     }

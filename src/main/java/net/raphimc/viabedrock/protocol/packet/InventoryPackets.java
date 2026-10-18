@@ -56,6 +56,7 @@ import net.lenni0451.mcstructs_bedrock.forms.types.CustomForm;
 import net.lenni0451.mcstructs_bedrock.forms.types.ModalForm;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTextUtils;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.CommandBlockOpen;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
@@ -121,6 +122,13 @@ public final class InventoryPackets {
                     return;
                 }
                 case CONTAINER -> container = new ChestContainer(wrapper.user(), containerId, title, position, 27);
+                case COMMAND_BLOCK -> {
+                    wrapper.cancel();
+                    if (!WorldPackets.openNativeCommandBlock(wrapper.user(), containerId, blockEntity)) {
+                        PacketFactory.sendBedrockContainerClose(wrapper.user(), containerId, ContainerType.NONE);
+                    }
+                    return;
+                }
                 case NONE, CAULDRON, JUKEBOX, ARMOR, HAND, HUD, DECORATED_POT -> { // Bedrock client can't open these containers
                     wrapper.cancel();
                     return;
@@ -146,6 +154,15 @@ public final class InventoryPackets {
                 handler(wrapper -> {
                     final ContainerType containerType = ContainerType.getByValue(wrapper.read(Types.BYTE)); // type
                     final boolean serverInitiated = wrapper.read(Types.BOOLEAN); // server initiated
+
+                    final CommandBlockSession command = wrapper.user().get(CommandBlockSession.class);
+                    if (command != null && command.matches((byte) (int) wrapper.get(Types.VAR_INT, 0))) {
+                        WorldPackets.sendNativeCommandScreen(wrapper.user(), new CommandBlockOpen(false, command.containerId(), null));
+                        wrapper.user().remove(CommandBlockSession.class);
+                        wrapper.cancel();
+                        return;
+                    }
+
 
                     final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
                     final Container container = serverInitiated ? inventoryTracker.getCurrentContainer() : inventoryTracker.getPendingCloseContainer();
@@ -511,6 +528,11 @@ public final class InventoryPackets {
                 handler(wrapper -> {
                     final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
                     final byte containerId = wrapper.get(Types.BYTE, 0);
+                    final CommandBlockSession command = wrapper.user().get(CommandBlockSession.class);
+                    if (command != null && command.matches(containerId)) {
+                        command.beginClose();
+                        return;
+                    }
                     final Container container = inventoryTracker.getContainerServerbound(containerId);
                     if (container == null) {
                         wrapper.cancel();

@@ -539,6 +539,8 @@ public final class JoinPackets {
         joinGame.send(BedrockProtocol.class);
         user.get(PlayerWaypointTracker.class).markJoined();
 
+        WorldPackets.sendNativeCommandCapability(user);
+
         clientPlayer.createTeam();
         clientPlayer.sendInitialEntityData();
         clientPlayer.updateAttributes(clientPlayer.attributes().values().toArray(new EntityAttribute[0]));

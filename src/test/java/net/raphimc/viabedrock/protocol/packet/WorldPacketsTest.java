@@ -11,19 +11,24 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandBlockMode;
 import net.raphimc.viabedrock.protocol.storage.WorldClockTracker;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WorldPacketsTest {
 
@@ -38,6 +43,47 @@ class WorldPacketsTest {
         assertEquals(24, WorldPackets.requestSectionCount(-1, 24));
         assertEquals(24, WorldPackets.requestSectionCount(64, 24));
         assertEquals(16, WorldPackets.requestSectionCount(-1, 16));
+    }
+
+    @Test
+    void writesCommandBlockModeAndPreservesBedrockOnlySettings() throws Exception {
+        final CompoundTag tag = new CompoundTag();
+        tag.putString("CustomName", "Runner");
+        tag.putString("LastOutput", "done");
+        tag.putInt("TickDelay", 8);
+        tag.putByte("ExecuteOnFirstTick", (byte) 1);
+        final BlockPosition position = new BlockPosition(4, 70, -6);
+        final PacketWrapper wrapper = new PacketWrapperImpl(ServerboundBedrockPackets.COMMAND_BLOCK_UPDATE, null, null);
+        WorldPackets.writeCommandBlockUpdate(wrapper, position, "say test", WorldPackets.commandBlockMode(0),
+                true, true, false, tag);
+
+        final ByteBuf buffer = Unpooled.buffer();
+        try {
+            wrapper.writeToBuffer(buffer);
+            assertEquals(ServerboundBedrockPackets.COMMAND_BLOCK_UPDATE.getId(), Types.VAR_INT.read(buffer));
+            assertTrue(Types.BOOLEAN.read(buffer));
+            assertEquals(position, BedrockTypes.BLOCK_POSITION.read(buffer));
+            assertEquals(CommandBlockMode.Chain.getValue(), BedrockTypes.UNSIGNED_VAR_INT.read(buffer));
+            assertTrue(Types.BOOLEAN.read(buffer));
+            assertTrue(Types.BOOLEAN.read(buffer));
+            assertEquals("say test", BedrockTypes.STRING.read(buffer));
+            assertEquals("done", BedrockTypes.STRING.read(buffer));
+            assertEquals("Runner", BedrockTypes.STRING.read(buffer));
+            assertEquals("", BedrockTypes.STRING.read(buffer));
+            assertTrue(Types.BOOLEAN.read(buffer));
+            assertEquals(8, BedrockTypes.INT_LE.read(buffer));
+            assertTrue(Types.BOOLEAN.read(buffer));
+            assertEquals(0, buffer.readableBytes());
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
+    void mapsJavaCommandBlockModeOrderToBedrock() {
+        assertEquals(CommandBlockMode.Chain, WorldPackets.commandBlockMode(0));
+        assertEquals(CommandBlockMode.Repeating, WorldPackets.commandBlockMode(1));
+        assertEquals(CommandBlockMode.Normal, WorldPackets.commandBlockMode(2));
     }
 
     @Test

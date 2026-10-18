@@ -45,6 +45,8 @@ public class CommandBlockBlockEntityRewriter implements BlockEntityRewriter.Rewr
         this.copy(bedrockTag, javaTag, "powered", ByteTag.class);
         this.copy(bedrockTag, javaTag, "conditionMet", ByteTag.class);
         this.copy(bedrockTag, javaTag, "auto", ByteTag.class);
+        this.copy(bedrockTag, javaTag, "TickDelay", IntTag.class);
+        this.copy(bedrockTag, javaTag, "ExecuteOnFirstTick", ByteTag.class);
         this.copyCustomName(user, bedrockTag, javaTag);
 
         if (bedrockTag.get("LastOutput") instanceof StringTag lastOutputTag) {

@@ -225,6 +225,7 @@ public final class JoinPackets {
                 final GameType levelGameType = GameType.getByValue(wrapper.read(BedrockTypes.VAR_INT), GameType.Undefined); // level game type
                 final boolean hardcore = wrapper.read(Types.BOOLEAN); // hardcore
                 final Difficulty difficulty = Difficulty.getByValue(wrapper.read(BedrockTypes.VAR_INT), Difficulty.Unknown); // difficulty
+                wrapper.user().get(GameSessionStorage.class).setDifficulty(difficulty);
                 wrapper.read(BedrockTypes.BLOCK_POSITION); // default spawn position
                 wrapper.read(Types.BOOLEAN); // achievements disabled
                 final EditorWorldType editorWorldType = EditorWorldType.getByValue(wrapper.read(BedrockTypes.VAR_INT)); // world editor type

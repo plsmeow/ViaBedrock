@@ -28,9 +28,11 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandOriginType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Difficulty;
 import net.raphimc.viabedrock.protocol.model.CommandOriginData;
 import net.raphimc.viabedrock.protocol.storage.BlobCache;
 import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.Map;
@@ -44,6 +46,8 @@ public final class PlayPackets {
             public void register() {
                 map(BedrockTypes.UNSIGNED_VAR_INT, Types.VAR_INT); // difficulty
                 create(Types.BOOLEAN, false); // locked
+                handler(wrapper -> wrapper.user().get(GameSessionStorage.class).setDifficulty(
+                        Difficulty.getByValue(wrapper.get(Types.VAR_INT, 0), Difficulty.Unknown)));
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.CLIENT_CACHE_MISS_RESPONSE, null, wrapper -> {
@@ -83,6 +87,15 @@ public final class PlayPackets {
         protocol.registerClientbound(ClientboundBedrockPackets.GAME_RULES_CHANGED, null, wrapper -> {
             wrapper.cancel();
             wrapper.user().get(GameRulesStorage.class).updateGameRules(wrapper.read(BedrockTypes.GAME_RULE_ARRAY)); // game rules
+        });
+
+        protocol.registerServerbound(ServerboundPackets26_3.CHANGE_DIFFICULTY, ServerboundBedrockPackets.SET_DIFFICULTY, wrapper -> {
+            final int difficulty = wrapper.read(Types.VAR_INT);
+            if (difficulty < 0 || difficulty > 3) {
+                wrapper.cancel();
+                return;
+            }
+            wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, difficulty);
         });
 
         protocol.registerServerbound(ServerboundPackets26_3.SET_GAME_RULE, null, wrapper -> {

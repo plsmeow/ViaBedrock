@@ -20,6 +20,10 @@ package net.raphimc.viabedrock.protocol.packet;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
 import net.raphimc.viabedrock.protocol.storage.PlayerInventoryScreenTracker;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+
+import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
+
 import net.raphimc.viabedrock.protocol.storage.NativeContainerUiState;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.api.model.container.Container;
@@ -379,8 +383,18 @@ public final class MultiStatePackets {
                     && wrapper.user().get(ChannelStorage.class).hasChannel(NativeContainerStatus.CHANNEL)) {
                 try {
                     final var action = wrapper.read(NativeContainerAction.TYPE);
-                    final boolean accepted = wrapper.user().get(NativeContainerUiState.class)
-                            .handleAction(action);
+                    final var state = wrapper.user().get(NativeContainerUiState.class);
+                    final var requests = wrapper.user().get(InventoryRequestTracker.class);
+                    final var session = wrapper.user().get(GameSessionStorage.class);
+                    final boolean ready = session != null && requests != null
+                            && (session.isInventoryServerAuthoritative()
+                                || requests.canStartRecipePlacement() && !requests.isPredictingClick());
+                    if (!ready && action.mode() == NativeContainerAction.Mode.ACTIVATE) {
+                        state.handleAction(new NativeContainerAction(action.menuId(), action.sequence(), action.revision(),
+                                NativeContainerAction.Mode.DEACTIVATE, -1));
+                    }
+                    final boolean accepted = (ready || action.mode() == NativeContainerAction.Mode.DEACTIVATE)
+                            && state.handleAction(action);
                     if (action.mode() == NativeContainerAction.Mode.ACTIVATE) {
                         final var status = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
                         status.write(Types.STRING, NativeContainerStatus.CHANNEL);

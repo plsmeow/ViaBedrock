@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
+import net.raphimc.viabedrock.protocol.packet.InventoryPackets;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -51,6 +52,60 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.*;
 
 class InventoryRequestTrackerTest {
+
+    @Test
+    void recipePlacementWaitsForLegacyOffhandConfirmationAndCursorPlacement() {
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(
+                UserConnection.class.getClassLoader(), new Class<?>[]{UserConnection.class},
+                (proxy, method, args) -> method.getName().equals("get") ? storage.get(args[0]) : null);
+        final InventoryTracker inventory = new InventoryTracker(user);
+        final InventoryRequestTracker requests = new InventoryRequestTracker(user);
+        storage.put(InventoryTracker.class, inventory);
+        storage.put(InventoryRequestTracker.class, requests);
+        requests.setPredictingClick(true);
+        final BedrockItem shield = new BedrockItem(358);
+        shield.setNetId(17);
+        assertTrue(requests.canStartRecipePlacement());
+        requests.awaitLegacyOffhand(shield);
+        assertFalse(requests.canStartRecipePlacement());
+        inventory.getOffhandContainer().setItem(0, shield.copy());
+        assertTrue(requests.handleLegacyOffhandUpdate(inventory.getOffhandContainer()));
+        assertTrue(requests.canStartRecipePlacement());
+        requests.awaitLegacyOffhandTake(shield);
+        assertFalse(requests.canStartRecipePlacement());
+        inventory.getOffhandContainer().setItem(0, BedrockItem.empty());
+        assertTrue(requests.handleLegacyOffhandUpdate(inventory.getOffhandContainer()));
+        assertTrue(requests.hasLegacyOffhandCursor());
+        assertFalse(requests.canStartRecipePlacement());
+    }
+
+    @Test
+    void serverClearedCursorStopsRoutingInventoryClicksThroughTheLegacyOffhandCursor() {
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(
+                UserConnection.class.getClassLoader(), new Class<?>[]{UserConnection.class},
+                (proxy, method, args) -> method.getName().equals("get") ? storage.get(args[0]) : null);
+        final InventoryTracker inventory = new InventoryTracker(user);
+        final InventoryRequestTracker requests = new InventoryRequestTracker(user);
+        storage.put(InventoryTracker.class, inventory);
+        storage.put(InventoryRequestTracker.class, requests);
+        requests.setPredictingClick(true);
+        final BedrockItem shield = new BedrockItem(358);
+        inventory.getOffhandContainer().setItem(0, shield.copy());
+        requests.awaitLegacyOffhandTake(shield);
+        inventory.getOffhandContainer().setItem(0, BedrockItem.empty());
+        assertTrue(requests.handleLegacyOffhandUpdate(inventory.getOffhandContainer()));
+        assertTrue(requests.hasLegacyOffhandCursor());
+
+        // A legacy server returns the carried stack when the inventory closes and empties the cursor.
+        inventory.getHudContainer().setItem(0, BedrockItem.empty());
+        requests.handleAuthoritativeSlot(inventory.getHudContainer(), 0);
+
+        assertFalse(requests.hasLegacyOffhandCursor());
+        assertFalse(InventoryPackets.handleLegacyOffhandClick(user, inventory.getInventoryContainer(),
+                (short) 9, (byte) 0, ContainerInput.PICKUP));
+    }
 
     @Test
     void successfulOffhandResponseOverridesContentReceivedDuringPredictionBeforeQueuedPlacement() {
@@ -430,6 +485,54 @@ class InventoryRequestTrackerTest {
         }
         assertFalse(pending.add(click, 32));
         assertTrue(pending.isEmpty());
+    }
+
+    @Test
+    void legacyOffhandAcceptsReassignedNetIdForSameStack() {
+        final BedrockItem shield = new BedrockItem(358);
+        shield.setAmount(1);
+        shield.setNetId(12);
+        final InventoryRequestTracker.PendingLegacyOffhand pending =
+                new InventoryRequestTracker.PendingLegacyOffhand(shield, false, 0);
+
+        final BedrockItem accepted = shield.copy();
+        assertTrue(pending.matches(accepted));
+
+        accepted.setNetId(13);
+        assertTrue(pending.matches(accepted));
+        accepted.setNetId(12);
+        accepted.setAmount(2);
+        assertFalse(pending.matches(accepted));
+        accepted.setAmount(1);
+        accepted.setIdentifier(359);
+        assertFalse(pending.matches(accepted));
+    }
+
+    @Test
+    void legacyOffhandTakeWaitsForAuthoritativeEmptySlot() {
+        final BedrockItem shield = new BedrockItem(358);
+        shield.setAmount(1);
+        final InventoryRequestTracker.PendingLegacyOffhand pending =
+                new InventoryRequestTracker.PendingLegacyOffhand(shield, true, 0);
+
+        assertFalse(pending.matches(shield));
+        assertTrue(pending.matches(BedrockItem.empty()));
+    }
+
+    @Test
+    void legacyCursorPlacementWaitsForMatchingInventoryStack() {
+        final BedrockItem shield = new BedrockItem(358);
+        shield.setAmount(1);
+        final InventoryRequestTracker.PendingLegacyCursorPlacement pending =
+                new InventoryRequestTracker.PendingLegacyCursorPlacement(shield, 9, 0);
+
+        assertEquals(9, pending.inventorySlot());
+        assertFalse(pending.matches(BedrockItem.empty()));
+        final BedrockItem observed = shield.copy();
+        observed.setNetId(5);
+        assertTrue(pending.matches(observed));
+        observed.setAmount(2);
+        assertFalse(pending.matches(observed));
     }
 
 }

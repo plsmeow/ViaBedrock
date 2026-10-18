@@ -205,6 +205,72 @@ class InventoryPacketsTest {
     }
 
     @Test
+    void legacyOffhandTransferMovesTheAuthoritativePlayerUiCursor() {
+        final BedrockItem shield = new BedrockItem(358);
+        shield.setAmount(1);
+        shield.setNetId(17);
+
+        final BedrockInventoryTransaction transaction =
+                InventoryPackets.legacyOffhandTransaction(shield);
+        assertEquals(2, transaction.actions().size());
+        final InventoryActionData take = transaction.actions().get(0);
+        final InventoryActionData place = transaction.actions().get(1);
+        assertEquals(InventorySourceType.Container_Inventory, take.source().type());
+        assertEquals(ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(), take.source().containerId());
+        assertEquals(0, take.slot());
+        assertEquals(shield, take.fromItem());
+        assertTrue(take.toItem().isEmpty());
+        assertEquals(InventorySourceType.Container_Inventory, place.source().type());
+        assertEquals(ContainerID.CONTAINER_ID_OFFHAND.getValue(), place.source().containerId());
+        assertEquals(0, place.slot());
+        assertTrue(place.fromItem().isEmpty());
+        assertEquals(shield, place.toItem());
+    }
+
+    @Test
+    void legacyOffhandTakeMovesTheAuthoritativeOffhandStackToPlayerUiCursor() {
+        final BedrockItem shield = new BedrockItem(358);
+        shield.setAmount(1);
+        shield.setNetId(17);
+
+        final BedrockInventoryTransaction transaction =
+                InventoryPackets.legacyOffhandTakeTransaction(shield);
+        assertEquals(2, transaction.actions().size());
+        final InventoryActionData take = transaction.actions().get(0);
+        final InventoryActionData place = transaction.actions().get(1);
+        assertEquals(InventorySourceType.Container_Inventory, take.source().type());
+        assertEquals(ContainerID.CONTAINER_ID_OFFHAND.getValue(), take.source().containerId());
+        assertEquals(0, take.slot());
+        assertEquals(shield, take.fromItem());
+        assertTrue(take.toItem().isEmpty());
+        assertEquals(InventorySourceType.Container_Inventory, place.source().type());
+        assertEquals(ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(), place.source().containerId());
+        assertEquals(0, place.slot());
+        assertTrue(place.fromItem().isEmpty());
+        assertEquals(shield, place.toItem());
+    }
+
+    @Test
+    void legacyCursorPlacementMovesTheServerCursorIntoTheClickedInventorySlot() {
+        final BedrockItem shield = new BedrockItem(358);
+        shield.setAmount(1);
+
+        final BedrockInventoryTransaction transaction =
+                InventoryPackets.legacyCursorInventoryTransaction(shield, 9);
+        assertEquals(2, transaction.actions().size());
+        final InventoryActionData take = transaction.actions().get(0);
+        final InventoryActionData place = transaction.actions().get(1);
+        assertEquals(ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(), take.source().containerId());
+        assertEquals(0, take.slot());
+        assertEquals(shield, take.fromItem());
+        assertTrue(take.toItem().isEmpty());
+        assertEquals(ContainerID.CONTAINER_ID_INVENTORY.getValue(), place.source().containerId());
+        assertEquals(9, place.slot());
+        assertTrue(place.fromItem().isEmpty());
+        assertEquals(shield, place.toItem());
+    }
+
+    @Test
     void entityBackedGenericContainerKeepsTheWireTypeAndUsesEntitySlots() {
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(
                 UserConnection.class.getClassLoader(), new Class<?>[]{UserConnection.class},

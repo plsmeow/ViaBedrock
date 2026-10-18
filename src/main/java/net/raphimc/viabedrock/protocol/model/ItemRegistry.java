@@ -334,6 +334,12 @@ public final class ItemRegistry {
                 definition.identifier(), item, creative, context, this::isEmpty);
     }
 
+    /** Food component updates retain omitted components and resolve through the current registry identity. */
+    public Map<String, ItemFoodProperties> foodProperties() {
+        return this.definitions.definitions().stream().collect(Collectors.toUnmodifiableMap(
+                NativeItemDefinitions.Definition::identifier, definition -> definition.receiver().food()));
+    }
+
     public Set<String> componentItems() {
         return this.definitions.definitions().stream().filter(definition -> definition.receiver().component())
                 .map(NativeItemDefinitions.Definition::identifier).collect(Collectors.toUnmodifiableSet());

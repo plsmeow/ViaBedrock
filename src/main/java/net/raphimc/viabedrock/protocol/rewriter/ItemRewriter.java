@@ -85,6 +85,7 @@ import net.raphimc.viabedrock.protocol.model.recipe.RecipeOutputKey;
 import net.raphimc.viabedrock.protocol.model.ItemCookingProperties;
 import net.raphimc.viabedrock.protocol.model.ItemCooldown;
 import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
+import net.raphimc.viabedrock.protocol.model.ItemFoodProperties;
 import net.raphimc.viabedrock.protocol.model.ItemArmorData;
 import net.raphimc.viabedrock.protocol.model.ItemUseModifiers;
 import net.raphimc.viabedrock.protocol.rewriter.item.AdventureModeBlocks;
@@ -120,6 +121,7 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
 
     private final ItemRegistry registry;
     private int javaItemDepth;
+    private final Map<String, ItemFoodProperties> foodProperties;
 
     private final Map<String, ItemAnimationData> animationData = new HashMap<>();
     private final Map<String, ItemArmorData> armorData = new HashMap<>();
@@ -159,6 +161,14 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         return this.armorData.getOrDefault(identifier, ItemArmorData.vanilla(identifier));
     }
 
+    public ItemFoodProperties foodProperties(final BedrockItem item) {
+        if (item == null || item.isEmpty()) {
+            return ItemFoodProperties.NONE;
+        }
+        final String identifier = this.registry.identifier(item);
+        return identifier == null ? ItemFoodProperties.NONE : this.foodProperties.getOrDefault(identifier, ItemFoodProperties.NONE);
+    }
+
     public ItemUseModifiers useModifiers(final BedrockItem item) {
         final String identifier = this.registry.identifier(item);
         if ("minecraft:shield".equals(identifier)) {
@@ -179,6 +189,7 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         final BlockStateRewriter blockStateRewriter = this.user().get(BlockStateRewriter.class);
         this.registry = new ItemRegistry(itemEntries, blockStateRewriter::registeredBlockIdentifier,
                 user.get(GameSessionStorage.class).getBedrockBaseGameVersion());
+        this.foodProperties = this.registry.foodProperties();
         this.items = this.registry.ids();
         this.componentItems = this.registry.componentItems();
         for (ItemEntry itemEntry : this.registry.registrations()) {
@@ -427,10 +438,17 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
 
         javaItem.dataContainer().set(StructuredDataKey.MAX_STACK_SIZE, Math.max(1, Math.min(99, this.maxStackSize(bedrockItem))));
 
+        final ItemAnimationData animation = this.animationData.getOrDefault(identifier, ItemAnimationData.EMPTY);
         javaItem.dataContainer().set(StructuredDataKey.USE_EFFECTS, this.useModifiers(bedrockItem).javaComponent());
+        final ItemFoodProperties food = this.foodProperties(bedrockItem);
+        if (food.food()) {
+            javaItem.dataContainer().set(StructuredDataKey.FOOD1_21_2, food.javaComponent());
+            if (this.componentItems.contains(identifier)) {
+                javaItem.dataContainer().set(StructuredDataKey.CONSUMABLE26_3, food.javaConsumable(animation.useDurationTicks()));
+            }
+        }
 
         CustomAttachableResourceRewriter.applyItemModel(this.user().get(ResourcePackStorage.class), identifier, javaItem);
-        final ItemAnimationData animation = this.animationData.getOrDefault(identifier, ItemAnimationData.EMPTY);
         javaItem.dataContainer().set(StructuredDataKey.CUSTOM_DATA,
                 ItemDataRewriter.withBedrockItemData(javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA),
                         identifier, new ItemAnimationData(animation.useDurationTicks(), this.registry.tags(bedrockItem),

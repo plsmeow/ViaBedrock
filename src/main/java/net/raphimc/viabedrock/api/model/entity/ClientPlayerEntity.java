@@ -90,6 +90,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean prevOnGround;
     private final Set<PlayerAuthInputData> authInputData = EnumSet.noneOf(PlayerAuthInputData.class);
     private final List<AuthInputBlockAction> authInputBlockActions = new ArrayList<>();
+    private final FoodUseFeed foodUseFeed = new FoodUseFeed();
     private Set<InputFlag> inputFlags = EnumSet.noneOf(InputFlag.class);
     private Set<InputFlag> prevInputFlags = EnumSet.noneOf(InputFlag.class);
     private boolean horizontalCollision;
@@ -694,6 +695,10 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void setBlockBreakingInfo(final BlockBreakingInfo blockBreakingInfo) {
         this.blockBreakingInfo = blockBreakingInfo;
+    }
+
+    public FoodUseFeed foodUseFeed() {
+        return this.foodUseFeed;
     }
 
     public void setRequestedDismount(final boolean requestedDismount) {

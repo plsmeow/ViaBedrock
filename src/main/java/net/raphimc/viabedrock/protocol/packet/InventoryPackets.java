@@ -1513,6 +1513,10 @@ public final class InventoryPackets {
                 ServerboundBedrockPackets.MOB_EQUIPMENT,
                 wrapper -> {
                     final short slot = wrapper.read(Types.SHORT); // slot
+                    final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
+                    if (entityTracker != null && entityTracker.getClientPlayer() != null) {
+                        entityTracker.getClientPlayer().foodUseFeed().stop();
+                    }
                     wrapper.user()
                             .get(InventoryTracker.class)
                             .getInventoryContainer()

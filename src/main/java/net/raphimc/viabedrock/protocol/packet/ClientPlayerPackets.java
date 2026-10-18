@@ -808,6 +808,12 @@ public final class ClientPlayerPackets {
             if (clientPlayer.isInitiallySpawned()) {
                 animateBorderBlocks(wrapper.user(), clientPlayer);
             }
+            final Integer feed = clientPlayer.foodUseFeed().tick();
+            if (feed != null) {
+                final PacketWrapper actorEvent = PacketWrapper.create(ServerboundBedrockPackets.ENTITY_EVENT, wrapper.user());
+                writeFeedEvent(actorEvent, clientPlayer.runtimeId(), feed);
+                actorEvent.sendToServer(BedrockProtocol.class);
+            }
 
             if (completedPrediction ? prediction.groundJump() : prevOnGround && clientPlayer.inputFlags().contains(InputFlag.JUMP)) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.StartJumping);
@@ -1102,6 +1108,14 @@ public final class ClientPlayerPackets {
     }
 
     private ClientPlayerPackets() {
+    }
+
+    /** Writes a FEED ActorEvent body the way the native client does, with no fire-at position. */
+    static void writeFeedEvent(final PacketWrapper wrapper, final long runtimeId, final int data) {
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, runtimeId); // runtime entity id
+        wrapper.write(Types.UNSIGNED_BYTE, (short) ActorEvent.FEED.getValue()); // event
+        wrapper.write(BedrockTypes.VAR_INT, data); // data
+        wrapper.write(BedrockTypes.OPTIONAL_POSITION_3F, null); // fire at position
     }
 
     record CompletedPredictions(PlayerPrediction player, VehiclePrediction vehicle, PlayerPrediction clockFrame) {

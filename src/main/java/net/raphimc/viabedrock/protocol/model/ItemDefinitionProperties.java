@@ -36,6 +36,7 @@ final class ItemDefinitionProperties {
     private ItemStorageProperties storage = ItemStorageProperties.NONE;
     private ItemAirUseProperties airUse = ItemAirUseProperties.NONE;
     private ItemCookingProperties cooking;
+    private ItemFoodProperties food = ItemFoodProperties.NONE;
     private ItemBlockPlacer blockPlacer;
     private Integer wearableSlot;
     private Boolean offhandComponent;
@@ -72,6 +73,7 @@ final class ItemDefinitionProperties {
     void read(final CompoundTag components, final Function<String, String> resolveBlock) {
         this.updates.add(components.copy());
         this.airUse = this.airUse.withComponentData(components, this.component());
+        this.food = this.food.withComponentData(components, this.component());
         this.stacking = this.stacking.withComponentData(components);
         this.storage = this.storage.withComponentData(components);
         this.cooking = this.component() ? this.cooking.withComponentItemData(components, this.identifier, resolveBlock)
@@ -170,6 +172,10 @@ final class ItemDefinitionProperties {
 
     ItemBlockPlacer blockPlacer() {
         return this.blockPlacer;
+    }
+
+    ItemFoodProperties food() {
+        return this.food;
     }
 
     ItemCookingProperties cooking() {

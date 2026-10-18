@@ -6,6 +6,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.SoundPlaybackMessage;
 import net.raphimc.viabedrock.protocol.model.SoundUpdate;
 import org.junit.jupiter.api.Test;
 
@@ -34,6 +35,10 @@ class SoundUpdateTest {
                 buffer.writeInt(42);
                 assertEquals(new SoundUpdate(Long.MIN_VALUE, EVENTS[tag]), SoundUpdate.TYPE.read(buffer));
                 assertEquals(42, buffer.readInt());
+                assertEquals(0, buffer.readableBytes());
+                final var message = new SoundPlaybackMessage.Update(Long.MIN_VALUE, EVENTS[tag]);
+                SoundPlaybackMessage.TYPE.write(buffer, message);
+                assertEquals(message, SoundPlaybackMessage.TYPE.read(buffer));
                 assertEquals(0, buffer.readableBytes());
             } finally {
                 buffer.release();

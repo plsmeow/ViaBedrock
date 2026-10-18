@@ -37,6 +37,21 @@ public final class SubpackContent extends Content {
         this.selectedPrefix = selectedSubpack.isEmpty() ? null : SUBPACKS_PATH + selectedSubpack + '/';
     }
 
+    /** Complete accepted source, including unselected subpacks and changes made through this view. */
+    public Content source() {
+        if (this.changes.isEmpty()) {
+            return this.source;
+        }
+        final InMemoryContent result = new InMemoryContent();
+        result.putAll(this.source);
+        this.changes.forEach((path, bytes) -> result.put((this.selectedPrefix == null ? "" : this.selectedPrefix) + path, bytes));
+        return result;
+    }
+
+    public String selectedSubpack() {
+        return this.selectedPrefix == null ? "" : this.selectedPrefix.substring(SUBPACKS_PATH.length(), this.selectedPrefix.length() - 1);
+    }
+
     @Override
     public List<String> getFilesShallow(final String path, final String extension) {
         return this.getFilesDeep(path, extension).stream()

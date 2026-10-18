@@ -21,6 +21,7 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.content.SubpackContent;
 import net.raphimc.viabedrock.api.util.FileSystemUtil;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
@@ -55,9 +56,9 @@ import java.util.logging.Level;
 public class ConvertedResourcePackCache {
 
     private static final int ZIP_FORMAT_VERSION = 2;
-    private static final String CONVERSION_VERSION = "resolved-model-textures-and-appearance-6";
+    private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-and-offsets-8";
     // Advance when the set or format of emitted resources changes independently of converter profiles.
-    private static final int RESOURCE_FORMAT_VERSION = 7;
+    private static final int RESOURCE_FORMAT_VERSION = 12;
 
     private final Path directory;
     private final ViaBedrockConfig.PackCacheMode mode;
@@ -288,12 +289,14 @@ public class ConvertedResourcePackCache {
             writeString(output, CONVERSION_VERSION);
             for (ResourcePack pack : packs) {
                 writeString(output, pack.key().toString());
-                final List<String> paths = new ArrayList<>(pack.content().getFilesDeep("", ""));
+                final Content source = pack.content() instanceof SubpackContent selected ? selected.source() : pack.content();
+                writeString(output, pack.content() instanceof SubpackContent selected ? selected.selectedSubpack() : "");
+                final List<String> paths = new ArrayList<>(source.getFilesDeep("", ""));
                 paths.sort(String::compareTo);
                 output.writeInt(paths.size());
                 for (String path : paths) {
                     writeString(output, path);
-                    final byte[] bytes = pack.content().get(path);
+                    final byte[] bytes = source.get(path);
                     output.writeInt(bytes.length);
                     output.write(bytes);
                 }

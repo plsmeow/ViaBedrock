@@ -30,6 +30,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.SoundPlaybackMessage;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.resourcepack.definition.SoundDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
@@ -56,6 +57,7 @@ import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.BreakingTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -72,13 +74,19 @@ public final class WorldEffectPackets {
 
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_SOUND_DATA, null, wrapper -> {
-            wrapper.read(SoundUpdate.TYPE);
-            // Java's sound packet has no per-instance playback controls.
-            wrapper.cancel();
+            final SoundUpdate update = wrapper.read(SoundUpdate.TYPE);
+            if (!nativeSound(wrapper, new SoundPlaybackMessage.Update(update.handle(), update.event()))) {
+                // Java's sound packet has no per-instance playback controls.
+                wrapper.cancel();
+            }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.PLAY_SOUND, ClientboundPackets26_3.SOUND, wrapper -> {
             final PlaySound sound = wrapper.read(PlaySound.TYPE);
             final BedrockMappingData.JavaSound javaSound = BedrockProtocol.MAPPINGS.getBedrockToJavaSounds().get(sound.name());
+            if (nativeSound(wrapper, new SoundPlaybackMessage.Play(sound,
+                    javaSound == null ? "" : javaSound.identifier(), javaSound == null ? 0 : javaSound.category().ordinal()))) {
+                return;
+            }
             if (javaSound == null) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock sound: " + sound.name());
                 wrapper.cancel();
@@ -90,7 +98,10 @@ public final class WorldEffectPackets {
         protocol.registerClientbound(ClientboundBedrockPackets.STOP_SOUND, ClientboundPackets26_3.STOP_SOUND, wrapper -> {
             final String name = wrapper.read(BedrockTypes.STRING); // sound name
             final boolean stopAll = wrapper.read(Types.BOOLEAN); // stop all
-            wrapper.read(Types.BOOLEAN); // stop music
+            final boolean stopMusic = wrapper.read(Types.BOOLEAN);
+            if (nativeSound(wrapper, new SoundPlaybackMessage.Stop(name, stopAll, stopMusic))) {
+                return;
+            }
 
             if (stopAll) {
                 wrapper.write(Types.BYTE, (byte) 0); // flags
@@ -690,6 +701,16 @@ public final class WorldEffectPackets {
             configuredSound = soundEvents.get(null); // generic sound
         }
         return configuredSound;
+    }
+
+    private static boolean nativeSound(final PacketWrapper wrapper, final SoundPlaybackMessage message) {
+        if (!wrapper.user().get(ChannelStorage.class).hasChannel(SoundPlaybackMessage.CHANNEL)) {
+            return false;
+        }
+        wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
+        wrapper.write(Types.STRING, SoundPlaybackMessage.CHANNEL);
+        wrapper.write(SoundPlaybackMessage.TYPE, message);
+        return true;
     }
 
     static void writePlaySound(final PacketWrapper wrapper, final PlaySound sound, final int soundId, final int category, final long seed) {

@@ -237,6 +237,18 @@ public class BlockStateRewriter implements StorableObject {
         return this.blockStateIdMappings.get(bedrockBlockStateId);
     }
 
+    /** Forward fluid-bearing states, preserving their mapped properties; -1 for nonfluid or unknown IDs. */
+    public int fluidJavaId(final int bedrockBlockStateId) {
+        final BlockState state = this.blockState(bedrockBlockStateId);
+        if (state == null) {
+            return -1;
+        }
+        return switch (state.namespacedIdentifier()) {
+            case "minecraft:water", "minecraft:flowing_water", "minecraft:lava", "minecraft:flowing_lava", "minecraft:bubble_column" -> this.javaId(bedrockBlockStateId);
+            default -> -1;
+        };
+    }
+
     public int waterlog(final int javaBlockStateId) {
         if (BedrockProtocol.MAPPINGS.getJavaPreWaterloggedBlockStates().contains(javaBlockStateId)) {
             return javaBlockStateId;

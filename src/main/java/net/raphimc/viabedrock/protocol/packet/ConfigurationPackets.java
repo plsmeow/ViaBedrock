@@ -31,6 +31,8 @@ public final class ConfigurationPackets {
             @Override
             protected void register() {
                 handler(MultiStatePackets.CLIENT_SETTINGS_HANDLER);
+                // The client's first configuration packet shows its pipeline is ready for a channel registration reply.
+                handler(wrapper -> ResourcePackPackets.announceNativePayload(wrapper.user()));
                 handler(PacketWrapper::cancel);
             }
         });

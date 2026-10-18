@@ -609,6 +609,8 @@ public final class JoinPackets {
         user.get(EntityTracker.class).sendNativeCustomEntitySnapshot();
         user.get(PlayerInputStorage.class).markJoined();
         user.get(PlayerInputStorage.class).sendSnapshot();
+        user.get(HudVisibilityStorage.class).markJoined();
+        user.get(HudVisibilityStorage.class).sendSnapshot();
 
         WorldPackets.sendNativeCommandCapability(user);
         SkinChangeStorage.refreshCapability(user);

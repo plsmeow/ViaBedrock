@@ -111,6 +111,7 @@ public class BedrockProtocol
         MapPackets.register(this);
         EntityPackets.register(this);
         HudPackets.register(this);
+        HudVisibilityPackets.register(this);
         InventoryPackets.register(this);
         NpcDialoguePackets.register(this);
         WorldEffectPackets.register(this);
@@ -166,6 +167,7 @@ public class BedrockProtocol
         user.put(new ChannelStorage());
         user.put(new NativeSkinStorage(user));
         user.put(new PlayerInputStorage(user));
+        user.put(new HudVisibilityStorage(user));
         user.put(new PlayerListStorage());
         user.put(new PlayerWaypointTracker(user));
         user.put(new ScoreboardTracker());

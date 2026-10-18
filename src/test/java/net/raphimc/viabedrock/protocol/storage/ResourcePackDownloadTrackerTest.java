@@ -101,6 +101,20 @@ class ResourcePackDownloadTrackerTest {
         assertArrayEquals(new byte[]{1, 2, 3}, download.processDataChunk(0, archive).content().get("payload"));
     }
 
+    @Test
+    void packsOfOneConnectionShareTheDownloadLimitBeforeAllocating() {
+        final var tracker = new ResourcePackDownloadTracker(100);
+        tracker.add("first", 60, 10, new byte[32], false, PackType.Resources);
+        assertThrows(IllegalStateException.class, () -> tracker.add("second", 41, 10, new byte[32], false, PackType.Resources));
+        assertNull(tracker.get("second"));
+        // A repeated data info replaces the earlier allocation instead of adding to it.
+        tracker.add("first", 60, 10, new byte[32], false, PackType.Resources);
+        tracker.reserve(40);
+        assertThrows(IllegalStateException.class, () -> tracker.reserve(1));
+        assertThrows(IllegalStateException.class, () -> tracker.add("negative", -1, 10, new byte[32], false, PackType.Resources));
+        assertThrows(IllegalStateException.class, () -> tracker.add("empty", 0, 0, new byte[32], false, PackType.Resources));
+    }
+
     private static byte[] archive() throws Exception {
         final InMemoryContent content = new InMemoryContent();
         content.putString("manifest.json", "{\"format_version\":3,\"header\":{\"uuid\":\"" + UUID.randomUUID()

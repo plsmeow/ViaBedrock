@@ -132,8 +132,16 @@ public class ResourcePackLoadStateTracker extends StoredObject {
                 asyncTasks.add(() -> {
                     try {
                         final BedrockPackDownloader downloader = new BedrockPackDownloader(info.httpUrl());
-                        downloader.getContentLength(); // Check if the pack is available before downloading
-                        this.addRemoteResourcePack(new ResourcePack(new ZipContent(downloader.download())));
+                        final int length = downloader.getContentLength(); // Check if the pack is available before downloading
+                        final ResourcePackDownloadTracker downloads = this.user().get(ResourcePackDownloadTracker.class);
+                        downloads.reserve(length);
+                        try {
+                            this.addRemoteResourcePack(new ResourcePack(new ZipContent(downloader.download(length))));
+                        } catch (final Throwable e) {
+                            // The protocol fallback reserves the pack again.
+                            downloads.release(length);
+                            throw e;
+                        }
                     } catch (final Throwable e) {
                         if (!(e.getCause() instanceof InterruptedException)) {
                             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to download resource pack: " + info.key(), e);

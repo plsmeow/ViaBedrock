@@ -22,6 +22,7 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.content.SubpackContent;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 
@@ -58,6 +59,20 @@ public class ResourcePack {
                 final List<String> files = content.getFilesDeep("", "");
                 if (files.size() == 1 && files.get(0).endsWith(".zip")) {
                     content = new ZipContent(content.get(files.get(0)));
+                }
+            }
+            if (!content.contains("manifest.json") && !content.contains("pack_manifest.json")) {
+                final List<String> manifests = content.getFilesDeep("", "").stream()
+                    .filter(path -> path.endsWith("/manifest.json") || path.endsWith("/pack_manifest.json"))
+                    .toList();
+                if (manifests.size() == 1) {
+                    final String manifest = manifests.get(0);
+                    final String prefix = manifest.substring(0, manifest.lastIndexOf('/') + 1);
+                    final Content root = new InMemoryContent();
+                    for (String file : content.getFilesDeep(prefix, "")) {
+                        root.put(file.substring(prefix.length()), content.get(file));
+                    }
+                    content = root;
                 }
             }
             if (!content.contains("manifest.json") && !content.contains("pack_manifest.json")) {

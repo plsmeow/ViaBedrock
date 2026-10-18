@@ -72,6 +72,11 @@ public final class EntityPackets {
     private static final float PAINTING_POS_OFFSET = -0.46875F;
     private static final SwingAnimation DEFAULT_SWING_ANIMATION = new SwingAnimation(EnumTypes.SWING_ANIMATION1_21_11.idFromName("whack"), 6);
 
+    static Position3f mergePosition(final Position3f current, final boolean hasX, final float x,
+                                    final boolean hasY, final float y, final boolean hasZ, final float z) {
+        return new Position3f(hasX ? x : current.x(), hasY ? y : current.y(), hasZ ? z : current.z());
+    }
+
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.ADD_ENTITY, ClientboundPackets26_3.ADD_ENTITY, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
@@ -203,6 +208,8 @@ public final class EntityPackets {
                 return;
             }
 
+            entity.retainSpatialUpdate(position, new Position3f(pitch, yaw, headYaw), flags, 0);
+
             if (entity == entityTracker.getClientPlayer()) {
                 if (!teleported && !forceMoveLocalEntity) {
                     wrapper.cancel();
@@ -264,8 +271,8 @@ public final class EntityPackets {
             final boolean onGround = wrapper.read(Types.BOOLEAN);
             final boolean teleported = wrapper.read(Types.BOOLEAN); // If the position shouldn't be interpolated
             final boolean forceMoveLocalEntity = wrapper.read(Types.BOOLEAN);
-            wrapper.read(Types.BOOLEAN); // force completion
-            wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // ticks
+            final boolean forceCompletion = wrapper.read(Types.BOOLEAN);
+            final long interpolationTicks = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
 
             final Entity entity = entityTracker.getEntityByRid(entityRuntimeId);
             if (entity == null) {
@@ -273,14 +280,23 @@ public final class EntityPackets {
                 return;
             }
 
+            final Position3f position = mergePosition(entity.lastReceivedPosition(), hasX, x, hasY, y, hasZ, z);
+            final Position3f previousRotation = entity.lastReceivedRotation();
+            final Position3f rotation = new Position3f(
+                    hasPitch ? MathUtil.byte2Float(pitch) : previousRotation.x(),
+                    hasYaw ? MathUtil.byte2Float(yaw) : previousRotation.y(),
+                    hasHeadYaw ? MathUtil.byte2Float(headYaw) : previousRotation.z());
+            // The native delta handler builds an absolute payload with its reserved flag bits set.
+            final short flags = (short) (0xF0 | (onGround ? 1 : 0) | (teleported ? 2 : 0)
+                    | (forceMoveLocalEntity ? 4 : 0) | (forceCompletion ? 8 : 0));
+            entity.retainSpatialUpdate(position, rotation, flags, interpolationTicks);
+
             if (entity == entityTracker.getClientPlayer()) {
                 if (!teleported && !forceMoveLocalEntity) {
                     wrapper.cancel();
                     return;
                 }
-
-                entity.setPosition(new Position3f(x, y, z));
-
+                entity.setPosition(position);
                 if (teleported) {
                     wrapper.setPacketType(ClientboundPackets26_3.PLAYER_POSITION);
                     entityTracker.getClientPlayer().writePlayerPositionPacketToClient(wrapper, Relative.union(Relative.ROTATION, Relative.VELOCITY), true);
@@ -299,23 +315,9 @@ public final class EntityPackets {
                 return;
             }
 
-            if (hasX) {
-                entity.setPosition(new Position3f(x, entity.position().y(), entity.position().z()));
-            }
-            if (hasY) {
-                entity.setPosition(new Position3f(entity.position().x(), y, entity.position().z()));
-            }
-            if (hasZ) {
-                entity.setPosition(new Position3f(entity.position().x(), entity.position().y(), z));
-            }
-            if (hasPitch) {
-                entity.setRotation(new Position3f(MathUtil.byte2Float(pitch), entity.rotation().y(), entity.rotation().z()));
-            }
-            if (hasYaw) {
-                entity.setRotation(new Position3f(entity.rotation().x(), MathUtil.byte2Float(yaw), entity.rotation().z()));
-            }
+            entity.setPosition(position);
+            entity.setRotation(rotation);
             if (hasHeadYaw) {
-                entity.setRotation(new Position3f(entity.rotation().x(), entity.rotation().y(), MathUtil.byte2Float(headYaw)));
                 PacketFactory.sendJavaRotateHead(wrapper.user(), entity);
             }
             entity.setOnGround(onGround);
@@ -332,21 +334,13 @@ public final class EntityPackets {
             wrapper.write(Types.BOOLEAN, entity.isOnGround()); // on ground
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_ENTITY_MOTION, ClientboundPackets26_3.SET_ENTITY_MOTION, wrapper -> {
-            final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
-
             final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
             final Position3f motion = wrapper.read(BedrockTypes.POSITION_3F); // motion
             wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
-
-            final Entity entity = entityTracker.getEntityByRid(entityRuntimeId);
-            if (entity == null) {
-                wrapper.cancel();
-                return;
-            }
-
-            wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
-            wrapper.write(Types.LOW_PRECISION_VECTOR, new Vector3d(motion.x(), motion.y(), motion.z())); // velocity
+            writeEntityMotion(wrapper, entityRuntimeId, motion);
         });
+        // The Bedrock client only looks up the actor and marks this packet as handled. It ignores the motion and ground state.
+        protocol.cancelClientbound(ClientboundBedrockPackets.MOTION_PREDICTION_HINTS);
         protocol.registerClientbound(ClientboundBedrockPackets.REMOVE_ENTITY, ClientboundPackets26_3.REMOVE_ENTITIES, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
             final long entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
@@ -706,6 +700,16 @@ public final class EntityPackets {
             wrapper.write(Types.VAR_INT, collectorEntity.javaId()); // collector entity id
             wrapper.write(Types.VAR_INT, 0); // amount
         });
+    }
+
+    private static void writeEntityMotion(final PacketWrapper wrapper, final long runtimeId, final Position3f motion) {
+        final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(runtimeId);
+        if (entity == null) {
+            wrapper.cancel();
+            return;
+        }
+        wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
+        wrapper.write(Types.LOW_PRECISION_VECTOR, new Vector3d(motion.x(), motion.y(), motion.z())); // velocity
     }
 
     private EntityPackets() {

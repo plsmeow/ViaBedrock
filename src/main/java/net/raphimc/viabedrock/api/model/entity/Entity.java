@@ -26,6 +26,7 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.util.EnumUtil;
+import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -56,6 +57,10 @@ public class Entity {
      * x, y, z
      */
     protected Position3f position;
+    private Position3f lastReceivedPosition;
+    private Position3f lastReceivedRotation;
+    private short lastReceivedMovementFlags = 0xFF;
+    private long lastReceivedInterpolationTicks;
     /**
      * pitch, yaw, headYaw
      */
@@ -183,7 +188,35 @@ public class Entity {
         return this.position;
     }
 
+    /** Packet state is independent of later prediction and live actor updates. */
+    public Position3f lastReceivedPosition() {
+        return this.lastReceivedPosition;
+    }
+
+    public Position3f lastReceivedRotation() {
+        return this.lastReceivedRotation == null ? Position3f.ZERO : this.lastReceivedRotation;
+    }
+
+    public short lastReceivedMovementFlags() {
+        return this.lastReceivedMovementFlags;
+    }
+
+    /** The native packet carries an unsigned 64-bit duration; preserve its complete bit pattern. */
+    public long lastReceivedInterpolationTicks() {
+        return this.lastReceivedInterpolationTicks;
+    }
+
+    public void retainSpatialUpdate(final Position3f position, final Position3f rotation, final short flags, final long interpolationTicks) {
+        this.lastReceivedPosition = position;
+        this.lastReceivedRotation = rotation;
+        this.lastReceivedMovementFlags = flags;
+        this.lastReceivedInterpolationTicks = interpolationTicks;
+    }
+
     public void setPosition(final Position3f position) {
+        if (this.lastReceivedPosition == null) {
+            this.lastReceivedPosition = position;
+        }
         this.position = position;
     }
 
@@ -192,7 +225,19 @@ public class Entity {
     }
 
     public void setRotation(final Position3f rotation) {
+        if (this.lastReceivedRotation == null) {
+            this.lastReceivedRotation = new Position3f(receivedAngle(rotation.x()), receivedAngle(rotation.y()), receivedAngle(rotation.z()));
+        }
         this.rotation = rotation;
+    }
+
+    private static float receivedAngle(final float angle) {
+        float wrapped = (angle + 180F) % 360F;
+        if (wrapped < 0F) {
+            wrapped += 360F;
+        }
+        // The native spawn cache packs normalized angles with division before multiplication.
+        return MathUtil.byte2Float((byte) ((wrapped - 180F) / 360F * 256F));
     }
 
     public boolean isOnGround() {

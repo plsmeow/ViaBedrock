@@ -42,6 +42,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.PlayerInfoUpdateAction;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.SkinData;
@@ -76,7 +77,7 @@ public final class OtherPlayerPackets {
             final EntityData[] entityData = wrapper.read(BedrockTypes.ENTITY_DATA_ARRAY); // entity data
             wrapper.read(BedrockTypes.ENTITY_PROPERTIES); // entity properties
             final PlayerAbilities abilities = wrapper.read(BedrockTypes.PLAYER_ABILITIES); // abilities
-            wrapper.read(BedrockTypes.ENTITY_LINK_ARRAY); // entity links
+            final EntityLink[] links = wrapper.read(BedrockTypes.ENTITY_LINK_ARRAY); // entity links
             wrapper.read(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS); // passenger of blocks
             final String deviceId = wrapper.read(BedrockTypes.STRING); // device id
             final int buildPlatform = wrapper.read(BedrockTypes.INT_LE); // build platform
@@ -122,6 +123,10 @@ public final class OtherPlayerPackets {
 
             entity.sendInitialEntityData();
             entity.updateEntityData(entityData);
+            for (EntityLink link : links) {
+                entityTracker.applyEntityLink(link);
+            }
+            InteractionPackets.sendPassengerUpdates(wrapper, entityTracker);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.MOVE_PLAYER, ClientboundPackets26_3.ENTITY_POSITION_SYNC, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);

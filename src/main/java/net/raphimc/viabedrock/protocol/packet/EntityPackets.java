@@ -94,7 +94,7 @@ public final class EntityPackets {
             }
             final EntityData[] entityData = wrapper.read(BedrockTypes.ENTITY_DATA_ARRAY); // entity data
             wrapper.read(BedrockTypes.ENTITY_PROPERTIES); // entity properties
-            wrapper.read(BedrockTypes.ENTITY_LINK_ARRAY); // entity links
+            final EntityLink[] links = wrapper.read(BedrockTypes.ENTITY_LINK_ARRAY); // entity links
             wrapper.read(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS); // passenger of blocks
 
             final Entity entity;
@@ -142,6 +142,10 @@ public final class EntityPackets {
                 livingEntity.updateAttributes(attributes);
             }
             entity.updateEntityData(entityData);
+            for (EntityLink link : links) {
+                entityTracker.applyEntityLink(link);
+            }
+            InteractionPackets.sendPassengerUpdates(wrapper, entityTracker);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.ADD_ITEM_ENTITY, ClientboundPackets26_3.ADD_ENTITY, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
@@ -352,9 +356,15 @@ public final class EntityPackets {
                 wrapper.cancel();
                 return;
             }
+            final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
+            final boolean dismountingPlayer = clientPlayer != null && clientPlayer.mountEntityRuntimeId() == entity.runtimeId();
             entityTracker.removeEntity(entity);
 
             wrapper.write(Types.VAR_INT_ARRAY_PRIMITIVE, new int[]{entity.javaId()}); // entity ids
+            if (dismountingPlayer) {
+                clientPlayer.scheduleDismountPositionCorrection();
+            }
+            InteractionPackets.sendPassengerUpdates(wrapper, entityTracker);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.ADD_PAINTING, ClientboundPackets26_3.ADD_ENTITY, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);

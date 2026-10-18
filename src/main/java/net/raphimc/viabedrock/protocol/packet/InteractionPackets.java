@@ -46,7 +46,6 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.PlayerActionAction;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
-import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
@@ -312,57 +311,32 @@ public final class InteractionPackets {
                 }
             }
         });
-        protocol.registerClientbound(ClientboundBedrockPackets.SET_ENTITY_LINK, ClientboundPackets26_3.SET_PASSENGERS, wrapper -> {
+        protocol.registerClientbound(ClientboundBedrockPackets.SET_ENTITY_LINK, null, wrapper -> {
+            wrapper.cancel();
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
-
-            final EntityLink linkType = wrapper.read(BedrockTypes.ENTITY_LINK);
-            final Entity vehicle = entityTracker.getEntityByUid(linkType.fromEntityUniqueId());
-            if (vehicle == null) {
-                wrapper.cancel();
-                return;
-            }
-
-            final Entity passenger = entityTracker.getEntityByUid(linkType.toEntityUniqueId());
-
-            // TODO: Handle Passenger type if needed
-            switch (linkType.type()) {
-                case Riding, Passenger -> { // TODO: This needs to be ordered properly based on the link types (rider first, then passengers)
-                    if (passenger == null) {
-                        wrapper.cancel();
-                        return;
-                    }
-                    vehicle.addPassenger(passenger.uniqueId());
-
-                    wrapper.write(Types.VAR_INT, entityTracker.getEntityByUid(linkType.fromEntityUniqueId()).javaId()); // vehicle
-                    wrapper.write(Types.VAR_INT, vehicle.passengers().size()); // number of passengers
-                    for (long passengerUid : vehicle.passengers()) {
-                        wrapper.write(Types.VAR_INT, entityTracker.getEntityByUid(passengerUid).javaId()); // passenger id
-                    }
-
-                    if (passenger.uniqueId() == entityTracker.getClientPlayer().uniqueId()) { // TODO: This could be applied to all passengers not just players
-                        // The player is now riding an entity, update the state
-                        entityTracker.getClientPlayer().setMountEntityRuntimeId(entityTracker.getEntityByUid(linkType.fromEntityUniqueId()).runtimeId());
-                    }
-                }
-                case None -> { // Remove
-                    // Passenger may already be despawned, but its uid can still be in the vehicle's passenger list
-                    vehicle.removePassenger(linkType.toEntityUniqueId());
-
-                    wrapper.write(Types.VAR_INT, vehicle.javaId()); // vehicle
-                    wrapper.write(Types.VAR_INT, vehicle.passengers().size()); // number of passengers
-                    for (long passengerUid : vehicle.passengers()) {
-                        wrapper.write(Types.VAR_INT, entityTracker.getEntityByUid(passengerUid).javaId()); // passenger id
-                    }
-
-                    if (linkType.toEntityUniqueId() == entityTracker.getClientPlayer().uniqueId()) { // TODO: This could be applied to all passengers not just players
-                        // The player is no longer riding an entity, update the state
-                        entityTracker.getClientPlayer().setMountEntityRuntimeId(-1);
-                        entityTracker.getClientPlayer().setRequestedDismount(false);
-                    }
-                }
-            }
+            entityTracker.applyEntityLink(wrapper.read(BedrockTypes.ENTITY_LINK));
+            sendPassengerUpdates(wrapper, entityTracker);
         });
 
+    }
+
+    static void sendPassengerUpdates(final PacketWrapper source, final EntityTracker entityTracker) {
+        for (Entity vehicle : entityTracker.drainPassengerUpdates()) {
+            final PacketWrapper passengersPacket = PacketWrapper.create(ClientboundPackets26_3.SET_PASSENGERS,
+                    source.user());
+            writeJavaPassengers(passengersPacket, entityTracker, vehicle);
+            passengersPacket.send(BedrockProtocol.class);
+        }
+    }
+
+    private static void writeJavaPassengers(final PacketWrapper wrapper,
+                                            final EntityTracker entityTracker, final Entity vehicle) {
+        final List<Entity> passengers = entityTracker.getTrackedPassengers(vehicle);
+        wrapper.write(Types.VAR_INT, vehicle.javaId()); // vehicle
+        wrapper.write(Types.VAR_INT, passengers.size()); // number of passengers
+        for (Entity passenger : passengers) {
+            wrapper.write(Types.VAR_INT, passenger.javaId()); // passenger id
+        }
     }
 
 }

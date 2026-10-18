@@ -43,11 +43,18 @@ import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.entity.*;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorLinkType;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
+import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
@@ -60,6 +67,8 @@ public class EntityTracker extends StoredObject {
     private final Long2ObjectMap<Entity> entities = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<Long> runtimeIdToUniqueId = new Long2ObjectOpenHashMap<>();
     private final Int2ObjectMap<Long> javaIdToUniqueId = new Int2ObjectOpenHashMap<>();
+    private final Map<LinkKey, EntityLink> pendingEntityLinks = new LinkedHashMap<>();
+    private final Set<Long> passengerUpdates = new LinkedHashSet<>();
     private final Object2IntMap<BlockPosition> itemFrames = new Object2IntOpenHashMap<>();
     private final Int2ObjectMap<ItemFrame> itemFramesByJavaId = new Int2ObjectOpenHashMap<>();
 
@@ -89,7 +98,7 @@ public class EntityTracker extends StoredObject {
             this.clientPlayerEntity = playerEntity;
         }
 
-        final Entity prevEntity = this.entities.put(entity.uniqueId(), entity);
+        final Entity prevEntity = this.entities.get(entity.uniqueId());
         if (prevEntity != null) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Duplicate entity unique ID: " + entity.uniqueId());
             this.removeEntity(prevEntity);
@@ -97,6 +106,7 @@ public class EntityTracker extends StoredObject {
             removeEntities.write(Types.VAR_INT_ARRAY_PRIMITIVE, new int[]{prevEntity.javaId()}); // entity ids
             removeEntities.send(BedrockProtocol.class);
         }
+        this.entities.put(entity.uniqueId(), entity);
         if (this.javaIdToUniqueId.put(entity.javaId(), (Long) entity.uniqueId()) != null) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Duplicate Java entity ID: " + entity.javaId());
         }
@@ -107,6 +117,8 @@ public class EntityTracker extends StoredObject {
         if (updateTeam && entity instanceof PlayerEntity player) {
             player.createTeam();
         }
+
+        this.resolvePendingEntityLinks();
 
         return entity;
     }
@@ -119,7 +131,117 @@ public class EntityTracker extends StoredObject {
         this.entities.remove(entity.uniqueId());
         this.runtimeIdToUniqueId.remove(entity.runtimeId());
         this.javaIdToUniqueId.remove(entity.javaId());
+        this.pendingEntityLinks.keySet().removeIf(key -> key.vehicleId() == entity.uniqueId()
+                || key.passengerId() == entity.uniqueId());
+        this.passengerUpdates.remove(entity.uniqueId());
+        for (Entity trackedEntity : this.entities.values()) {
+            if (trackedEntity != this.clientPlayerEntity && trackedEntity.mountEntityRuntimeId() == entity.runtimeId()) {
+                trackedEntity.setMountEntityRuntimeId(-1);
+            }
+            if (trackedEntity.passengers().contains(entity.uniqueId())) {
+                trackedEntity.removePassenger(entity.uniqueId());
+                this.passengerUpdates.add(trackedEntity.uniqueId());
+            }
+        }
+        if (this.clientPlayerEntity != null && this.clientPlayerEntity.mountEntityRuntimeId() == entity.runtimeId()) {
+            this.clientPlayerEntity.dismountVehicle(entity);
+        }
         entity.remove();
+    }
+
+    public void applyEntityLink(final EntityLink link) {
+        if (link.type() == null) {
+            return;
+        }
+        if (link.type() != ActorLinkType.None && link.fromEntityUniqueId() == link.toEntityUniqueId()) {
+            return;
+        }
+        final LinkKey key = new LinkKey(link.fromEntityUniqueId(), link.toEntityUniqueId());
+        this.pendingEntityLinks.remove(key);
+        if (link.type() == ActorLinkType.None) {
+            final Entity vehicle = this.getEntityByUid(link.fromEntityUniqueId());
+            if (vehicle != null && vehicle.passengers().contains(link.toEntityUniqueId())) {
+                vehicle.removePassenger(link.toEntityUniqueId());
+                this.passengerUpdates.add(vehicle.uniqueId());
+            }
+            final Entity passenger = this.getEntityByUid(link.toEntityUniqueId());
+            if (vehicle != null && passenger != null && passenger != this.clientPlayerEntity
+                    && passenger.mountEntityRuntimeId() == vehicle.runtimeId()) {
+                passenger.setMountEntityRuntimeId(-1);
+            }
+            if (vehicle != null && this.clientPlayerEntity != null
+                    && link.toEntityUniqueId() == this.clientPlayerEntity.uniqueId()
+                    && this.clientPlayerEntity.mountEntityRuntimeId() == vehicle.runtimeId()) {
+                this.clientPlayerEntity.dismountVehicle(vehicle);
+                this.clientPlayerEntity.scheduleDismountPositionCorrection();
+            }
+            return;
+        }
+
+        final Entity vehicle = this.getEntityByUid(link.fromEntityUniqueId());
+        final Entity passenger = this.getEntityByUid(link.toEntityUniqueId());
+        if (vehicle == null || passenger == null) {
+            this.pendingEntityLinks.put(key, link);
+            return;
+        }
+        this.applyResolvedEntityLink(vehicle, passenger);
+    }
+
+    public List<Entity> drainPassengerUpdates() {
+        final List<Entity> vehicles = new ArrayList<>();
+        for (long uniqueId : this.passengerUpdates) {
+            final Entity vehicle = this.getEntityByUid(uniqueId);
+            if (vehicle != null) {
+                vehicles.add(vehicle);
+            }
+        }
+        this.passengerUpdates.clear();
+        return vehicles;
+    }
+
+    private void resolvePendingEntityLinks() {
+        final Iterator<EntityLink> links = this.pendingEntityLinks.values().iterator();
+        while (links.hasNext()) {
+            final EntityLink link = links.next();
+            final Entity vehicle = this.getEntityByUid(link.fromEntityUniqueId());
+            final Entity passenger = this.getEntityByUid(link.toEntityUniqueId());
+            if (vehicle != null && passenger != null) {
+                links.remove();
+                this.applyResolvedEntityLink(vehicle, passenger);
+            }
+        }
+    }
+
+    private void applyResolvedEntityLink(final Entity vehicle, final Entity passenger) {
+        if (vehicle.passengers().contains(passenger.uniqueId())) {
+            return;
+        }
+        final Entity previousVehicle = this.getEntityByRid(passenger.mountEntityRuntimeId());
+        if (previousVehicle != null && previousVehicle != vehicle) {
+            previousVehicle.removePassenger(passenger.uniqueId());
+            this.passengerUpdates.add(previousVehicle.uniqueId());
+        }
+        final Entity firstPassenger = vehicle.passengers().isEmpty() ? null : this.getEntityByUid(vehicle.passengers().getFirst());
+        if (passenger instanceof PlayerEntity && firstPassenger != null && !(firstPassenger instanceof PlayerEntity)) {
+            vehicle.addPrimaryPassenger(passenger.uniqueId());
+        } else {
+            vehicle.addPassenger(passenger.uniqueId());
+        }
+        this.passengerUpdates.add(vehicle.uniqueId());
+        passenger.setMountEntityRuntimeId(vehicle.runtimeId());
+    }
+
+    public List<Entity> getTrackedPassengers(final Entity vehicle) {
+        final List<Entity> passengers = new ArrayList<>();
+        for (long passengerUid : List.copyOf(vehicle.passengers())) {
+            final Entity passenger = this.getEntityByUid(passengerUid);
+            if (passenger == null) {
+                vehicle.removePassenger(passengerUid);
+            } else {
+                passengers.add(passenger);
+            }
+        }
+        return passengers;
     }
 
     public void spawnItemFrame(final BlockPosition position, final BlockState blockState) {
@@ -249,6 +371,9 @@ public class EntityTracker extends StoredObject {
 
     public int getNextJavaEntityId() {
         return this.idCounter.getAndIncrement();
+    }
+
+    private record LinkKey(long vehicleId, long passengerId) {
     }
 
     public record ItemFrame(BlockPosition position, int facing) {

@@ -360,6 +360,23 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.sneaking = sneaking;
     }
 
+    public void dismountVehicle(final Entity vehicle) {
+        if (this.mountRuntimeId != vehicle.runtimeId()) {
+            return;
+        }
+
+        final Position3f vehiclePosition = vehicle.position();
+        this.setPosition(vehiclePosition.add(0F, this.eyeOffset(), 0F));
+        this.setMountEntityRuntimeId(-1);
+        this.requestedDismount = false;
+    }
+
+    public void scheduleDismountPositionCorrection() {
+        final PacketWrapper playerPosition = PacketWrapper.create(ClientboundPackets26_3.PLAYER_POSITION, this.user);
+        this.writePlayerPositionPacketToClient(playerPosition, Relative.union(Relative.ROTATION, Relative.VELOCITY), true);
+        playerPosition.scheduleSend(BedrockProtocol.class);
+    }
+
     public boolean isSprinting() {
         return this.sprinting;
     }

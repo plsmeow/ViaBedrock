@@ -228,6 +228,38 @@ class ConvertedResourcePackCacheTest {
     }
 
     @Test
+    void changedConversionFormatRebuildsDiskOutputWithoutReusingThePreviousArchive() {
+        final AtomicInteger conversions = new AtomicInteger();
+        final ConvertedResourcePackCache previous = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.DISK, storage -> {
+            conversions.incrementAndGet();
+            final InMemoryContent content = new InMemoryContent();
+            content.put("assets/example/output", new byte[]{1});
+            return content;
+        }, "previous-converter");
+        final ConvertedResourcePackCache.Pack oldOutput;
+        try {
+            oldOutput = previous.prepare(new ResourcePackStorage(List.of())).join();
+        } finally {
+            previous.stop();
+        }
+        final ConvertedResourcePackCache current = new ConvertedResourcePackCache(this.directory, ViaBedrockConfig.PackCacheMode.DISK, storage -> {
+            conversions.incrementAndGet();
+            final InMemoryContent content = new InMemoryContent();
+            content.put("assets/example/output", new byte[]{2});
+            return content;
+        });
+        try {
+            final var rebuilt = current.prepare(new ResourcePackStorage(List.of())).join();
+            assertNotEquals(oldOutput.sha1(), rebuilt.sha1());
+            assertEquals(2, conversions.get());
+            assertEquals(rebuilt.sha1(), current.prepare(new ResourcePackStorage(List.of())).join().sha1());
+            assertEquals(2, conversions.get());
+        } finally {
+            current.stop();
+        }
+    }
+
+    @Test
     void effectivePackOrderChangesCacheIdentity() {
         final ResourcePack first = pack(UUID.randomUUID(), new byte[]{1});
         final ResourcePack second = pack(UUID.randomUUID(), new byte[]{2});

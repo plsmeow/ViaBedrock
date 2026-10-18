@@ -23,19 +23,47 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.fastutil.longs.Long2ObjectMap;
 import com.viaversion.viaversion.libs.fastutil.longs.Long2ObjectOpenHashMap;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.IdentityDefinition_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ObjectiveSortOrder;
+
+import java.util.Map;
 
 public class ScoreboardObjective {
 
     private final String name;
     private final ObjectiveSortOrder sortOrder;
+    private Map<Character, Integer> formattingColors = Map.of();
+    private boolean numbersShown;
     private final Long2ObjectMap<ScoreboardEntry> entries = new Long2ObjectOpenHashMap<>();
 
     public ScoreboardObjective(final String name, final ObjectiveSortOrder sortOrder) {
         this.name = name;
         this.sortOrder = sortOrder;
+    }
+
+    /** Shown ascending scores need their real value, because Java sorts by the negated score this objective sends. */
+    public void setNumbersShown(final UserConnection user, final boolean shown) {
+        if (this.numbersShown == shown) {
+            return;
+        }
+        this.numbersShown = shown;
+        if (this.sortOrder == ObjectiveSortOrder.Ascending) {
+            for (final ScoreboardEntry entry : this.entries.values()) {
+                this.updateEntry0(user, entry);
+            }
+        }
+    }
+
+    public void setFormattingColors(final UserConnection user, final Map<Character, Integer> colors) {
+        if (this.formattingColors.equals(colors)) {
+            return;
+        }
+        this.formattingColors = Map.copyOf(colors);
+        for (final ScoreboardEntry entry : this.entries.values()) {
+            this.updateEntry0(user, entry);
+        }
     }
 
     public ScoreboardEntry getEntry(final long scoreboardId) {
@@ -84,12 +112,21 @@ public class ScoreboardObjective {
 
     private void updateEntry0(final UserConnection user, final ScoreboardEntry entry) {
         final PacketWrapper setScore = PacketWrapper.create(ClientboundPackets26_3.SET_SCORE, user);
+        this.writeJavaScore(setScore, entry);
+        setScore.send(BedrockProtocol.class);
+    }
+
+    void writeJavaScore(final PacketWrapper setScore, final ScoreboardEntry entry) {
         setScore.write(Types.STRING, entry.javaName()); // player name
         setScore.write(Types.STRING, this.name); // objective name
         setScore.write(Types.VAR_INT, this.sortOrder == ObjectiveSortOrder.Ascending ? -entry.score() : entry.score()); // score
-        setScore.write(Types.OPTIONAL_TAG, null); // display name
-        setScore.write(Types.BOOLEAN, false); // has number format
-        setScore.send(BedrockProtocol.class);
+        setScore.write(Types.OPTIONAL_TAG, TextUtil.stringToNbt(entry.javaName(), this.formattingColors)); // display name
+        final boolean fixed = this.numbersShown && this.sortOrder == ObjectiveSortOrder.Ascending;
+        setScore.write(Types.BOOLEAN, fixed); // has number format
+        if (fixed) {
+            setScore.write(Types.VAR_INT, 2); // fixed number format
+            setScore.write(Types.TAG, TextUtil.stringToNbt("§c" + entry.score())); // the native sidebar's red score
+        }
     }
 
     private void removeEntry0(final UserConnection user, final ScoreboardEntry entry) {

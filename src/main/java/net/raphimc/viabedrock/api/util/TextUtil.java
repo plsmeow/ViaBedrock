@@ -21,6 +21,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.nbt.tag.Tag;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.mcstructs.text.Style;
@@ -32,9 +33,11 @@ import net.lenni0451.mcstructs_bedrock.text.BedrockTextFormatting;
 import net.lenni0451.mcstructs_bedrock.text.components.TranslationBedrockComponent;
 import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerializer;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -100,12 +103,29 @@ public final class TextUtil {
         return textComponentToNbt(stringToTextComponent(text));
     }
 
+    public static Tag stringToNbt(final String text, final Map<Character, Integer> colors) {
+        return textComponentToNbt(stringToTextComponent(text, colors));
+    }
+
+    public static Tag stringToNbt(final String text, final UserConnection user) {
+        final ResourcePackStorage packs = user.get(ResourcePackStorage.class);
+        return stringToNbt(text, packs == null ? Map.of() : packs.getTextFormatting().colors());
+    }
+
     public static Tag textComponentToNbt(final TextComponent textComponent) {
         return ProtocolConstants.JAVA_TEXT_COMPONENT_SERIALIZER.serializeNbtTree(textComponent);
     }
 
     public static TextComponent stringToTextComponent(final String text) {
-        final TextComponent textComponent = LegacyStringDeserializer.parse(appendFormattingCodesAfterColorCode(text), TextFormatting.COLOR_CHAR, ResetTrackingStyle::new, BEDROCK_FORMATTING_RESOLVER);
+        return stringToTextComponent(text, Map.of());
+    }
+
+    public static TextComponent stringToTextComponent(final String text, final Map<Character, Integer> colors) {
+        final Function<Character, TextFormatting> resolver = c -> {
+            final Integer color = colors.get(Character.toLowerCase(c));
+            return color == null ? BEDROCK_FORMATTING_RESOLVER.apply(c) : new TextFormatting(color);
+        };
+        final TextComponent textComponent = LegacyStringDeserializer.parse(appendFormattingCodesAfterColorCode(text, resolver), TextFormatting.COLOR_CHAR, ResetTrackingStyle::new, resolver);
         final AtomicBoolean wasReset = new AtomicBoolean(false);
         TextUtils.iterateAll(textComponent, c -> {
             final Style style = c.getStyle();
@@ -145,7 +165,7 @@ public final class TextUtil {
     /**
      * Preprocesses bedrock text to fix the java client resetting the formatting after a color code
      */
-    private static String appendFormattingCodesAfterColorCode(final String s) {
+    private static String appendFormattingCodesAfterColorCode(final String s, final Function<Character, TextFormatting> resolver) {
         final char[] chars = s.toCharArray();
         final Set<BedrockTextFormatting> styles = EnumSet.noneOf(BedrockTextFormatting.class);
         final StringBuilder out = new StringBuilder();
@@ -159,13 +179,15 @@ public final class TextUtil {
                     final char code = chars[i++];
                     out.append(code);
                     final BedrockTextFormatting formatting = BedrockTextFormatting.getByCode(code);
-                    if (formatting == null) {
+                    final TextFormatting resolved = resolver.apply(code);
+                    final boolean customColor = resolved != null && resolved.isColor();
+                    if (formatting == null && !customColor) {
                         continue;
                     }
 
                     if (BedrockTextFormatting.RESET.equals(formatting)) {
                         styles.clear();
-                    } else if (formatting.isColor()) {
+                    } else if (customColor || formatting.isColor()) {
                         for (BedrockTextFormatting style : styles) {
                             out.append(style.asString());
                         }

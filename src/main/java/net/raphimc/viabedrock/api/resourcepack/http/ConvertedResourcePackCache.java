@@ -58,11 +58,12 @@ import java.util.logging.Level;
 public class ConvertedResourcePackCache {
 
     private static final int ZIP_FORMAT_VERSION = 2;
-    private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-and-offsets-8";
+    private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-and-offsets-11";
     // Advance when the set or format of emitted resources changes independently of converter profiles.
     private static final int RESOURCE_FORMAT_VERSION = 12;
 
     private final Path directory;
+    private final String conversionVersion;
     private final ViaBedrockConfig.PackCacheMode mode;
     private final Function<ResourcePackStorage, Content> converter;
     private static final int MAX_COMPLETED_PACKS = 4;
@@ -96,11 +97,21 @@ public class ConvertedResourcePackCache {
     }
 
     ConvertedResourcePackCache(final Path directory, final ViaBedrockConfig.PackCacheMode mode, final Function<ResourcePackStorage, Content> converter) {
-        this(directory, mode, converter, MAX_COMPLETED_PACKS, MAX_COMPLETED_BYTES);
+        this(directory, mode, converter, CONVERSION_VERSION, MAX_COMPLETED_PACKS, MAX_COMPLETED_BYTES);
+    }
+
+    ConvertedResourcePackCache(final Path directory, final ViaBedrockConfig.PackCacheMode mode, final Function<ResourcePackStorage, Content> converter, final String conversionVersion) {
+        this(directory, mode, converter, conversionVersion, MAX_COMPLETED_PACKS, MAX_COMPLETED_BYTES);
     }
 
     ConvertedResourcePackCache(final Path directory, final ViaBedrockConfig.PackCacheMode mode, final Function<ResourcePackStorage, Content> converter,
                                final int maxCompletedPacks, final long maxCompletedBytes) {
+        this(directory, mode, converter, CONVERSION_VERSION, maxCompletedPacks, maxCompletedBytes);
+    }
+
+    private ConvertedResourcePackCache(final Path directory, final ViaBedrockConfig.PackCacheMode mode, final Function<ResourcePackStorage, Content> converter,
+                                       final String conversionVersion, final int maxCompletedPacks, final long maxCompletedBytes) {
+        this.conversionVersion = conversionVersion;
         this.directory = directory;
         this.mode = mode;
         this.converter = converter;
@@ -112,7 +123,7 @@ public class ConvertedResourcePackCache {
         if (this.mode == ViaBedrockConfig.PackCacheMode.DISABLED) {
             return this.executor.submit(() -> this.convert(storage));
         }
-        return this.executor.submit(() -> fingerprint(storage)).thenCompose(key ->
+        return this.executor.submit(() -> fingerprint(storage, this.conversionVersion)).thenCompose(key ->
                 this.prepare(key, storage).thenApply(pack -> {
                     storage.getConverterData().putAll(pack.converterData());
                     return pack;
@@ -285,12 +296,16 @@ public class ConvertedResourcePackCache {
 
     /** Content and converter identity shared by resource-only preparation caches. */
     public static String fingerprint(final Collection<ResourcePack> packs) {
+        return fingerprint(packs, CONVERSION_VERSION);
+    }
+
+    private static String fingerprint(final Collection<ResourcePack> packs, final String conversionVersion) {
         final MessageDigest digest = digest("SHA-256");
         try (var output = new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(), digest))) {
             writeString(output, ViaBedrock.IMPL_VERSION);
             output.writeInt(ZIP_FORMAT_VERSION);
             output.writeInt(RESOURCE_FORMAT_VERSION);
-            writeString(output, CONVERSION_VERSION);
+            writeString(output, conversionVersion);
             for (ResourcePack pack : packs) {
                 writeString(output, pack.key().toString());
                 final Content source = pack.content() instanceof SubpackContent selected ? selected.source() : pack.content();
@@ -312,7 +327,11 @@ public class ConvertedResourcePackCache {
     }
 
     static String fingerprint(final ResourcePackStorage storage) {
-        final StringBuilder identity = new StringBuilder(fingerprint(storage.getPackStackTopToBottom()))
+        return fingerprint(storage, CONVERSION_VERSION);
+    }
+
+    private static String fingerprint(final ResourcePackStorage storage, final String conversionVersion) {
+        final StringBuilder identity = new StringBuilder(fingerprint(storage.getPackStackTopToBottom(), conversionVersion))
                 .append("\nbase-with-block-supplements:1");
         if (!storage.getCustomBlockVisuals().isEmpty()) {
             identity.append("\nshared-custom-block-textures:1");

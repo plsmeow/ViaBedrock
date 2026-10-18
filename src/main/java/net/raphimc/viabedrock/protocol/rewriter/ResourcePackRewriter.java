@@ -26,6 +26,7 @@ import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockResource
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomEntityResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomItemTextureResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.GlyphSheetResourceRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.ScoreboardUiResourceRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.ArrayList;
@@ -40,6 +41,7 @@ public final class ResourcePackRewriter {
 
     static {
         REWRITERS.add(new GlyphSheetResourceRewriter());
+        REWRITERS.add(new ScoreboardUiResourceRewriter());
         REWRITERS.add(new CustomItemTextureResourceRewriter());
         REWRITERS.add(new CustomAttachableResourceRewriter());
         REWRITERS.add(new CustomEntityResourceRewriter());

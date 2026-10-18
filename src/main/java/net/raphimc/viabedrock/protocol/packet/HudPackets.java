@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.GameProfile;
@@ -50,11 +51,24 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.logging.Level;
 
 public final class HudPackets {
+
+    static void writeObjectivePresentation(final PacketWrapper wrapper, final String objectiveName,
+                                           final ObjectiveAction action, final Tag displayName, final boolean hideNumbers) {
+        wrapper.write(Types.STRING, objectiveName); // objective name
+        wrapper.write(Types.BYTE, (byte) action.ordinal()); // mode
+        wrapper.write(Types.TAG, displayName); // display name
+        wrapper.write(Types.VAR_INT, ObjectiveCriteriaRenderType.INTEGER.ordinal()); // display mode
+        wrapper.write(Types.BOOLEAN, hideNumbers); // has number format
+        if (hideNumbers) {
+            wrapper.write(Types.VAR_INT, 0); // blank number format (unit payload)
+        }
+    }
 
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.PLAYER_LIST, null, wrapper -> {
@@ -250,17 +264,25 @@ public final class HudPackets {
                 return;
             }
 
-            if (!scoreboardTracker.hasObjective(objectiveName)) {
+            final boolean newObjective = !scoreboardTracker.hasObjective(objectiveName);
+            if (newObjective) {
                 scoreboardTracker.addObjective(objectiveName, new ScoreboardObjective(objectiveName, sortOrder));
-
-                final PacketWrapper scoreboardObjective = PacketWrapper.create(ClientboundPackets26_3.SET_OBJECTIVE, wrapper.user());
-                scoreboardObjective.write(Types.STRING, objectiveName); // objective name
-                scoreboardObjective.write(Types.BYTE, (byte) ObjectiveAction.ADD.ordinal()); // mode
-                scoreboardObjective.write(Types.TAG, TextUtil.stringToNbt(wrapper.user().get(ResourcePackStorage.class).getTexts().translate(displayName))); // display name
-                scoreboardObjective.write(Types.VAR_INT, ObjectiveCriteriaRenderType.INTEGER.ordinal()); // display mode
-                scoreboardObjective.write(Types.BOOLEAN, false); // has number format
-                scoreboardObjective.send(BedrockProtocol.class);
             }
+
+            final ResourcePackStorage resourcePacks = wrapper.user().get(ResourcePackStorage.class);
+            scoreboardTracker.getObjective(objectiveName).setFormattingColors(wrapper.user(),
+                    displaySlot.equals("sidebar") ? resourcePacks.getTextFormatting().colors() : Map.of());
+            final String translatedTitle = resourcePacks.getTexts().translate(displayName);
+            final Tag title = displaySlot.equals("sidebar")
+                    ? resourcePacks.getScoreboardUi().titleComponent(displayName, translatedTitle)
+                    : TextUtil.stringToNbt(translatedTitle);
+            final PacketWrapper scoreboardObjective = PacketWrapper.create(ClientboundPackets26_3.SET_OBJECTIVE, wrapper.user());
+            final boolean hideNumbers = displaySlot.equals("sidebar") && !resourcePacks.getScoreboardUi().showsNumbers();
+            scoreboardTracker.getObjective(objectiveName).setNumbersShown(wrapper.user(), !hideNumbers);
+            writeObjectivePresentation(scoreboardObjective, objectiveName,
+                    newObjective ? ObjectiveAction.ADD : ObjectiveAction.CHANGE,
+                    title, hideNumbers);
+            scoreboardObjective.send(BedrockProtocol.class);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_SCORE, null, wrapper -> {
             wrapper.cancel();

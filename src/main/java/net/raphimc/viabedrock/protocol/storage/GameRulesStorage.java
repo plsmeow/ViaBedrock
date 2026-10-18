@@ -39,6 +39,7 @@ public class GameRulesStorage extends StoredObject {
     // Maybe important: recipesUnlock, showRecipeMessages, showBorderEffect
 
     private final Map<String, Object> gameRules = new HashMap<>(BedrockProtocol.MAPPINGS.getBedrockGameRules());
+    private final Map<String, GameRule> receivedGameRules = new HashMap<>();
 
     public GameRulesStorage(final UserConnection user, final GameRule[] gameRules) {
         super(user);
@@ -50,6 +51,7 @@ public class GameRulesStorage extends StoredObject {
         final State state = this.user().getProtocolInfo().getServerState();
         for (GameRule gameRule : gameRules) {
             if (gameRule.value() != null) {
+                this.receivedGameRules.put(gameRule.name().toLowerCase(Locale.ROOT), gameRule);
                 final Object previousValue = this.gameRules.put(gameRule.name().toLowerCase(Locale.ROOT), gameRule.value());
                 if (previousValue == null) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received unknown game rule: " + gameRule.name());
@@ -76,6 +78,14 @@ public class GameRulesStorage extends StoredObject {
 
     public <T> T getGameRule(final String name) {
         return (T) this.gameRules.get(name.toLowerCase(Locale.ROOT));
+    }
+
+    public Map<String, String> getJavaGameRuleValues() {
+        return GameRuleMappings.toJavaValues(this.receivedGameRules.values());
+    }
+
+    public String toBedrockGameRuleCommand(final String javaName, final String value) {
+        return GameRuleMappings.command(this.receivedGameRules, javaName, value);
     }
 
 }

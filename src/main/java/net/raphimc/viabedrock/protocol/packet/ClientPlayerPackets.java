@@ -346,7 +346,11 @@ public final class ClientPlayerPackets {
                     wrapper.write(Types.BYTE, (byte) PlayerRespawnState.ClientReadyToSpawn.getValue()); // state
                     wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, clientPlayer.runtimeId()); // entity runtime id
                 }
-                case REQUEST_STATS, REQUEST_GAMERULE_VALUES -> wrapper.cancel();
+                case REQUEST_STATS -> wrapper.cancel();
+                case REQUEST_GAMERULE_VALUES -> {
+                    wrapper.cancel();
+                    PlayPackets.sendJavaGameRuleValues(wrapper.user());
+                }
                 default -> throw new IllegalStateException("Unhandled ClientCommandAction: " + action);
             }
         });

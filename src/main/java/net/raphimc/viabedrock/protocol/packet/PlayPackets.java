@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
@@ -25,9 +26,15 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandOriginType;
+import net.raphimc.viabedrock.protocol.model.CommandOriginData;
 import net.raphimc.viabedrock.protocol.storage.BlobCache;
 import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+
+import java.util.Map;
+import java.util.UUID;
 
 public final class PlayPackets {
 
@@ -78,6 +85,27 @@ public final class PlayPackets {
             wrapper.user().get(GameRulesStorage.class).updateGameRules(wrapper.read(BedrockTypes.GAME_RULE_ARRAY)); // game rules
         });
 
+        protocol.registerServerbound(ServerboundPackets26_3.SET_GAME_RULE, null, wrapper -> {
+            wrapper.cancel();
+            final GameRulesStorage gameRules = wrapper.user().get(GameRulesStorage.class);
+            final int count = wrapper.read(Types.VAR_INT);
+            for (int i = 0; i < count; i++) {
+                final String javaName = wrapper.read(Types.STRING);
+                final String value = wrapper.read(Types.STRING);
+                final String command = gameRules.toBedrockGameRuleCommand(javaName, value);
+                if (command == null) {
+                    continue;
+                }
+
+                final PacketWrapper request = PacketWrapper.create(ServerboundBedrockPackets.COMMAND_REQUEST, wrapper.user());
+                request.write(BedrockTypes.STRING, command);
+                request.write(BedrockTypes.COMMAND_ORIGIN_DATA, new CommandOriginData(CommandOriginType.Player, UUID.randomUUID(), ""));
+                request.write(Types.BOOLEAN, false);
+                request.write(BedrockTypes.STRING, ProtocolConstants.BEDROCK_COMMAND_VERSION);
+                request.sendToServer(BedrockProtocol.class);
+            }
+        });
+
         protocol.registerServerbound(ServerboundPackets26_3.CLIENT_INFORMATION, ServerboundBedrockPackets.REQUEST_CHUNK_RADIUS, MultiStatePackets.CLIENT_SETTINGS_HANDLER);
         protocol.registerServerbound(ServerboundPackets26_3.CUSTOM_PAYLOAD, null, MultiStatePackets.CUSTOM_PAYLOAD_HANDLER);
         protocol.registerServerbound(ServerboundPackets26_3.PING_REQUEST, null, wrapper -> {
@@ -86,6 +114,21 @@ public final class PlayPackets {
             pongResponse.write(Types.LONG, wrapper.read(Types.LONG)); // time
             pongResponse.send(BedrockProtocol.class);
         });
+    }
+
+    static void sendJavaGameRuleValues(final UserConnection user) {
+        final Map<String, String> values = user.get(GameRulesStorage.class).getJavaGameRuleValues();
+        final PacketWrapper response = PacketWrapper.create(ClientboundPackets26_3.GAME_RULE_VALUES, user);
+        writeJavaGameRuleValues(response, values);
+        response.send(BedrockProtocol.class);
+    }
+
+    static void writeJavaGameRuleValues(final PacketWrapper response, final Map<String, String> values) {
+        response.write(Types.VAR_INT, values.size());
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            response.write(Types.STRING, entry.getKey());
+            response.write(Types.STRING, entry.getValue());
+        }
     }
 
     private PlayPackets() {

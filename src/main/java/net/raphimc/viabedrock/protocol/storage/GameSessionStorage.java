@@ -48,6 +48,7 @@ public class GameSessionStorage extends StoredObject {
     private long levelTime;
     private boolean hardcoreMode;
     private ChatRestrictionLevel chatRestrictionLevel;
+    private boolean emoteChatMuted;
     private boolean commandsEnabled;
     private boolean inventoryServerAuthoritative;
     private boolean blockBreakingServerAuthoritative;
@@ -59,6 +60,14 @@ public class GameSessionStorage extends StoredObject {
         super(user);
 
         this.bedrockDimensionDefinitions.put("minecraft:the_nether", new DimensionDefinition(0, 128, 0, false));
+    }
+
+    public boolean isEmoteChatMuted() {
+        return this.emoteChatMuted;
+    }
+
+    public void setEmoteChatMuted(final boolean emoteChatMuted) {
+        this.emoteChatMuted = emoteChatMuted;
     }
 
     public CompoundTag getJavaRegistries() {

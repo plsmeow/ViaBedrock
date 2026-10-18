@@ -48,6 +48,7 @@ import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
+import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
@@ -218,6 +219,32 @@ public final class OtherPlayerPackets {
             wrapper.read(BedrockTypes.STRING); // old skin name
 
             Via.getManager().getProviders().get(SkinProvider.class).setSkin(wrapper.user(), uuid, skin);
+        });
+        protocol.registerClientbound(ClientboundBedrockPackets.EMOTE, null, wrapper -> {
+            wrapper.cancel();
+            final var emote = wrapper.read(BedrockTypes.EMOTE);
+            final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(emote.runtimeId());
+            if (!(entity instanceof PlayerEntity) || Long.compareUnsigned(emote.lengthTicks(), 12000) > 0) {
+                return;
+            }
+            Via.getManager().getProviders().get(EmoteProvider.class).play(wrapper.user(), entity.javaUuid(), emote.emoteId(), emote.lengthTicks(), emote.flags());
+        });
+        protocol.registerClientbound(ClientboundBedrockPackets.EMOTE_LIST, null, wrapper -> {
+            wrapper.cancel();
+            final long runtimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+            final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+            if (count < 0 || count > 256) {
+                return;
+            }
+            final UUID[] emotes = new UUID[count];
+            for (int i = 0; i < count; i++) {
+                emotes[i] = wrapper.read(BedrockTypes.UUID);
+            }
+            final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(runtimeId);
+            if (!(entity instanceof PlayerEntity)) {
+                return;
+            }
+            Via.getManager().getProviders().get(EmoteProvider.class).setAvailable(wrapper.user(), entity.javaUuid(), emotes);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_ABILITIES, ClientboundPackets26_3.PLAYER_ABILITIES, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);

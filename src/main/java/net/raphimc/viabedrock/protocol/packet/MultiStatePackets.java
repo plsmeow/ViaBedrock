@@ -35,6 +35,8 @@ import net.raphimc.viabedrock.api.model.NativeSkinChange;
 import net.raphimc.viabedrock.api.model.NativeSkinFragment;
 import net.raphimc.viabedrock.api.model.NativeCustomEntityMessage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.EmoteAction;
+import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -154,6 +156,16 @@ public final class MultiStatePackets {
             }
             return;
         }
+        if (channel.equals(EmoteAction.CHANNEL)) {
+            if (EmoteProvider.actionsEnabled(wrapper.user())) {
+                try {
+                    EmoteProvider.handleAction(wrapper.user(), wrapper.read(EmoteAction.TYPE));
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Invalid controls cannot choose another actor or alter the current playback state.
+                }
+            }
+            return;
+        }
         if (channel.equals(CommandBlockEdit.CHANNEL)) {
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
                 try {
@@ -171,6 +183,9 @@ public final class MultiStatePackets {
             if (channels.contains(NativeSkinFragment.CHANNEL) || channels.contains(NativeSkinChange.Result.CHANNEL)) {
                 SkinChangeStorage.refreshCapability(wrapper.user());
             }
+            if (channels.contains(EmoteProvider.CHANNEL) || channels.contains(EmoteAction.Policy.CHANNEL)) {
+                EmoteProvider.refreshActionCapability(wrapper.user());
+            }
             if (NativeActorMessage.hasStateChannel(channels::contains)
                     && wrapper.user().has(EntityTracker.class)) {
                 wrapper.user().get(EntityTracker.class).sendNativeActorSnapshots();
@@ -182,6 +197,9 @@ public final class MultiStatePackets {
             wrapper.user().get(ChannelStorage.class).addChannels(channels);
             if (channels.contains(NativeResourcePayloadPack.CHANNEL)) {
                 ResourcePackPackets.publishNativePayload(wrapper.user());
+            }
+            if (channels.contains(EmoteProvider.CHANNEL) || channels.contains(EmoteAction.Policy.CHANNEL)) {
+                EmoteProvider.refreshActionCapability(wrapper.user());
             }
             WorldPackets.sendNativeCommandCapability(wrapper.user());
             if (channels.contains(LocatorBarSnapshot.CHANNEL) && wrapper.user().has(PlayerWaypointTracker.class)) {

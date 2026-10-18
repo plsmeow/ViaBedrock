@@ -9,19 +9,13 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.google.common.collect.HashBiMap;
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import com.viaversion.viaversion.libs.fastutil.longs.LongLinkedOpenHashSet;
-import java.util.ArrayDeque;
-import java.util.Arrays;
-import java.util.BitSet;
-import java.util.List;
-import java.util.Queue;
-import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
+import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
 import net.raphimc.viabedrock.api.chunk.light.ChunkLight;
 import net.raphimc.viabedrock.api.chunk.light.LightEngine;
@@ -36,6 +30,17 @@ import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -44,6 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -423,6 +429,38 @@ class ChunkTrackerTest {
         palette.addId(blockId);
         section.addPalette(PaletteType.BLOCKS, palette);
         return section;
+    }
+
+    @Test
+    void predictionCorrectionsRetainShulkerBoxTileFacing() throws Exception {
+        final var mappings = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaBlockStates");
+        mappings.setAccessible(true);
+        final Object previous = mappings.get(BedrockProtocol.MAPPINGS);
+        final var down = BlockState.fromString("minecraft:red_shulker_box[facing=down]");
+        final var west = down.withProperty("facing", "west");
+        try {
+            mappings.set(BedrockProtocol.MAPPINGS, HashBiMap.create(java.util.Map.of(down, 10, west, 11)));
+            final var chunks = mock(ChunkTracker.class);
+            final var position = new BlockPosition(2, 64, 3);
+            final var section = new BedrockChunkSectionImpl();
+            final var palette = new BedrockDataPalette();
+            palette.addId(7);
+            section.addPalette(PaletteType.BLOCKS, palette);
+            when(chunks.getChunkSection(position)).thenReturn(section);
+            when(chunks.getJavaBlockState(section, 2, 0, 3)).thenReturn(10);
+            doCallRealMethod().when(chunks).getJavaBlockState(position);
+            assertEquals(10, chunks.getJavaBlockState(position));
+            when(chunks.getBlockEntity(position)).thenReturn(new BedrockBlockEntity(position, null));
+            assertEquals(10, chunks.getJavaBlockState(position));
+            final var tag = new CompoundTag();
+            tag.putByte("facing", (byte) 4);
+            when(chunks.getBlockEntity(position)).thenReturn(new BedrockBlockEntity(position, tag));
+            assertEquals(11, chunks.getJavaBlockState(position));
+            tag.putByte("facing", (byte) 0);
+            assertEquals(10, chunks.getJavaBlockState(position));
+        } finally {
+            mappings.set(BedrockProtocol.MAPPINGS, previous);
+        }
     }
 
     private static final class ManualExecutor implements Executor {

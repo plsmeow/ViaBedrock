@@ -141,7 +141,7 @@ public abstract class Content {
     }
 
     public LazyImage getShortnameImage(final String path) {
-        final String fullPath = this.getFullPath(path, "png", "jpg");
+        final String fullPath = this.getFullPath(path, "png", "jpg", "tga");
         return fullPath == null ? null : this.getImage(fullPath);
     }
 
@@ -153,11 +153,12 @@ public abstract class Content {
 
         final boolean isPng = bytes.length > 8 && bytes[0] == (byte) 0x89 && bytes[1] == (byte) 0x50 && bytes[2] == (byte) 0x4E && bytes[3] == (byte) 0x47 && bytes[4] == (byte) 0x0D && bytes[5] == (byte) 0x0A && bytes[6] == (byte) 0x1A && bytes[7] == (byte) 0x0A;
         final boolean isJpg = bytes.length > 2 && bytes[0] == (byte) 0xFF && bytes[1] == (byte) 0xD8 && bytes[2] == (byte) 0xFF;
-        if (!isPng && !isJpg) {
+        final boolean isTga = path.endsWith(".tga");
+        if (!isPng && !isJpg && !isTga) {
             return null;
         }
 
-        return new LazyImage(bytes, isPng ? "png" : "jpg");
+        return new LazyImage(bytes, isPng ? "png" : isJpg ? "jpg" : "tga");
     }
 
     public boolean putPngImage(final String path, final LazyImage image) {
@@ -214,6 +215,10 @@ public abstract class Content {
         /** Returns null when no reader supports the format or the image data cannot be decoded. */
         public BufferedImage getImage() {
             if (this.image == null && !this.undecodable) {
+                if (this.format.equals("tga")) {
+                    this.image = TgaImage.read(this.bytes);
+                    return this.image;
+                }
                 try {
                     this.image = decode(this.bytes);
                 } catch (final IOException e) {

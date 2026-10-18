@@ -24,6 +24,7 @@ import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
+import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
@@ -107,6 +108,28 @@ public final class ClientPlayerPackets {
         if (serverAuthoritative) {
             clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.ContinueDestroyBlock, position, direction.ordinal()));
         }
+    }
+
+    static void writeSpearJabTransaction(final PacketWrapper wrapper, final Type<BedrockItem> itemType,
+                                        final int hotbarSlot, final BedrockItem held,
+                                        final Position3f position, final Position3f rotation) {
+        final Position3f direction = MathUtil.calculateCameraOrientation(rotation.y(), rotation.x());
+        wrapper.write(BedrockTypes.VAR_INT, 0); // legacy request id
+        wrapper.write(Types.BOOLEAN, false); // has legacy data
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, ComplexInventoryTransaction_Type.ItemUseTransaction.getValue());
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, 0); // actions count
+        wrapper.write(BedrockTypes.VAR_INT, ItemUseActionType.Use_As_Attack.getValue());
+        wrapper.write(Types.BYTE, (byte) ItemUseTriggerType.Unknown.getValue());
+        wrapper.write(BedrockTypes.BLOCK_POSITION, new BlockPosition(0, 0, 0));
+        wrapper.write(Types.BYTE, (byte) 0); // face
+        wrapper.write(BedrockTypes.VAR_INT, hotbarSlot);
+        wrapper.write(Types.BYTE, (byte) HandSlot.Mainhand.getValue());
+        wrapper.write(itemType, held);
+        wrapper.write(BedrockTypes.POSITION_3F, position);
+        wrapper.write(BedrockTypes.POSITION_3F, position.add(direction));
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, 0); // block runtime id
+        wrapper.write(Types.BYTE, (byte) ItemUsePredictedResult.Failure.getValue());
+        wrapper.write(Types.BYTE, (byte) ItemUseClientCooldownState.Off.getValue());
     }
 
     static Entity predictedVehicle(final EntityTracker entityTracker, final ClientPlayerEntity clientPlayer) {
@@ -502,7 +525,17 @@ public final class ClientPlayerPackets {
                     chunkTracker.handleBlockChange(position, 0, chunkTracker.bedrockAirId());
                     PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, ProtocolConstants.JAVA_AIR_ID);
                 }
-                case SWAP_ITEM_WITH_OFFHAND, STAB -> {
+                case SWAP_ITEM_WITH_OFFHAND -> {
+                }
+                case STAB -> {
+                    final InventoryContainer inventory = wrapper.user().get(InventoryTracker.class).getInventoryContainer();
+                    final PacketWrapper jab = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
+                    writeSpearJabTransaction(jab, wrapper.user().get(ItemRewriter.class).newItemType(),
+                            Byte.toUnsignedInt(inventory.getSelectedHotbarSlot()),
+                            inventory.getSelectedHotbarItem(), clientPlayer.position(), clientPlayer.rotation());
+                    jab.sendToServer(BedrockProtocol.class);
+                    clientPlayer.sendSwingPacketToServer();
+                    clientPlayer.cancelNextSwingPacket();
                 }
                 default -> throw new IllegalStateException("Unhandled PlayerActionAction: " + action);
             }

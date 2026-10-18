@@ -135,6 +135,10 @@ public class EntityTracker extends StoredObject {
         }
 
         this.entities.remove(entity.uniqueId());
+        final NpcDialogueStorage npcDialogue = this.user().get(NpcDialogueStorage.class);
+        if (npcDialogue != null && npcDialogue.close(entity.uniqueId())) {
+            PacketWrapper.create(ClientboundPackets26_3.CLEAR_DIALOG, this.user()).send(BedrockProtocol.class);
+        }
         this.runtimeIdToUniqueId.remove(entity.runtimeId());
         this.javaIdToUniqueId.remove(entity.javaId());
         this.pendingEntityLinks.keySet().removeIf(key -> key.vehicleId() == entity.uniqueId()

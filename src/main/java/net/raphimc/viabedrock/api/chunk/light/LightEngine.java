@@ -18,13 +18,14 @@
 package net.raphimc.viabedrock.api.chunk.light;
 
 import java.util.Arrays;
+import java.util.BitSet;
 
 /**
  * Computes Minecraft style sky and block light for a chunk using the block data of the chunk and
  * its eight neighbors. The propagation algorithm is a breadth first flood fill, based on the light
  * engine of Minestom (https://github.com/Minestom/Minestom, Apache License 2.0).
  * <p>
- * Light behaves like on the Java Edition client: light entering a block loses a level of
+ * Light entering a block loses a level of
  * {@code max(1, opacity)} of that block. Sky light of level 15 travels downwards without losing
  * level as long as it does not enter a light filtering block. Blocks with an opacity of 15 or
  * above fully block light.
@@ -51,6 +52,7 @@ public final class LightEngine {
      *                      {@code chunkIndex = (chunkZOffset + 1) * 3 + (chunkXOffset + 1)} and
      *                      {@code blockIndex = y * 256 | z * 16 | x}. Chunks and sections that have
      *                      not been loaded are {@code null} and are treated as fully opaque.
+     *                      Uniform sections may contain only their one block state.
      * @param sectionCount  The amount of chunk sections of a chunk column
      * @param skyLight      Whether the dimension has sky light
      * @param emissionTable Light emission (0-15) per java block state id
@@ -58,6 +60,143 @@ public final class LightEngine {
      * @return The light data of all loaded chunks of the region; {@code null} for unloaded chunks
      */
     public static ChunkLight[] computeRegionLight(final int[][][] regionStates, final int sectionCount, final boolean skyLight, final byte[] emissionTable, final byte[] opacityTable) {
+        return computeRegionLight(regionStates, null, sectionCount, skyLight, emissionTable, opacityTable);
+    }
+
+    /** Computes only the center chunk's output without packing the eight neighboring chunks. */
+    public static ChunkLight computeCenterLight(final int[][][] regionStates, final int sectionCount, final boolean skyLight, final byte[] emissionTable, final byte[] opacityTable) {
+        return computeCenterLight(regionStates, null, sectionCount, skyLight, emissionTable, opacityTable);
+    }
+
+    /** Computes light with position-specific water in Bedrock's secondary block layer. */
+    public static ChunkLight[] computeRegionLight(final int[][][] regionStates, final BitSet[][] secondaryWater,
+                                                  final int sectionCount, final boolean skyLight,
+                                                  final byte[] emissionTable, final byte[] opacityTable) {
+        return computeRegionLight(regionStates, secondaryWater, sectionCount, skyLight, emissionTable, opacityTable, false);
+    }
+
+    /** Computes only the center output with the same secondary-layer filtering. */
+    public static ChunkLight computeCenterLight(final int[][][] regionStates, final BitSet[][] secondaryWater,
+                                                final int sectionCount, final boolean skyLight,
+                                                final byte[] emissionTable, final byte[] opacityTable) {
+        return computeRegionLight(regionStates, secondaryWater, sectionCount, skyLight, emissionTable, opacityTable, true)[4];
+    }
+
+    /**
+     * Adds the light contributed by a newly brighter block in the center chunk. The cached light
+     * must represent the region before this one emission increase; opacity must be unchanged.
+     * Other edits, including removing a light source, require a full recomputation. Secondary
+     * water raises zero opacity to one, which is already the minimum loss for block light.
+     */
+    public static ChunkLight[] brightenBlockLight(final int[][][] regionStates, final int sectionCount,
+                                                   final int sourceX, final int sourceY, final int sourceZ,
+                                                   final int emission, final byte[] opacityTable,
+                                                   final ChunkLight[] previousLights) {
+        if (regionStates.length != 9 || previousLights.length != 9) {
+            throw new IllegalArgumentException("Region and light cache must contain exactly 9 chunks");
+        }
+        final int height = sectionCount << 4;
+        if (height > MAX_HEIGHT || sourceX < 0 || sourceX >= 16 || sourceY < 0 || sourceY >= height
+            || sourceZ < 0 || sourceZ >= 16 || emission < 1 || emission > 15) {
+            throw new IllegalArgumentException("Invalid light source");
+        }
+
+        // Every step loses at least one level, so only a 29-block-high window can be affected.
+        final int minY = Math.max(0, sourceY - emission + 1);
+        final int maxY = Math.min(height - 1, sourceY + emission - 1);
+        final byte[] addedLight = new byte[(maxY - minY + 1) * REGION_SIZE_SQUARED];
+        final int x = sourceX + 16;
+        final int z = sourceZ + 16;
+        addedLight[((sourceY - minY) * REGION_SIZE + z) * REGION_SIZE + x] = (byte) emission;
+        final IntQueue queue = new IntQueue();
+        queue.enqueue(pack(x, sourceY, z));
+        while (!queue.isEmpty()) {
+            final int packed = queue.dequeueInt();
+            final int currentX = packed & 0x3F;
+            final int currentZ = (packed >>> 6) & 0x3F;
+            final int currentY = packed >>> 12;
+            final int level = addedLight[((currentY - minY) * REGION_SIZE + currentZ) * REGION_SIZE + currentX] & 0xFF;
+            if (level <= 1) {
+                continue;
+            }
+            for (final int[] direction : DIRECTIONS) {
+                final int nextX = currentX + direction[0];
+                final int nextY = currentY + direction[1];
+                final int nextZ = currentZ + direction[2];
+                if (nextX < 0 || nextX >= REGION_SIZE || nextY < minY || nextY > maxY
+                    || nextZ < 0 || nextZ >= REGION_SIZE) {
+                    continue;
+                }
+                final int opacity = blockOpacity(regionStates, nextX, nextY, nextZ, opacityTable);
+                if (opacity >= 15) {
+                    continue;
+                }
+                final int nextLevel = level - Math.max(1, opacity);
+                final int nextIndex = ((nextY - minY) * REGION_SIZE + nextZ) * REGION_SIZE + nextX;
+                if (nextLevel > (addedLight[nextIndex] & 0xFF)) {
+                    addedLight[nextIndex] = (byte) nextLevel;
+                    if (nextLevel > 1) {
+                        queue.enqueue(pack(nextX, nextY, nextZ));
+                    }
+                }
+            }
+        }
+
+        final ChunkLight[] result = previousLights.clone();
+        final boolean[][] copiedSections = new boolean[9][];
+        for (int y = minY; y <= maxY; y++) {
+            for (int regionZ = 0; regionZ < REGION_SIZE; regionZ++) {
+                for (int regionX = 0; regionX < REGION_SIZE; regionX++) {
+                    final int level = addedLight[((y - minY) * REGION_SIZE + regionZ) * REGION_SIZE + regionX] & 0xFF;
+                    if (level == 0) {
+                        continue;
+                    }
+                    final int chunkIndex = (regionZ >> 4) * 3 + (regionX >> 4);
+                    final ChunkLight previous = previousLights[chunkIndex];
+                    if (previous == null) {
+                        continue;
+                    }
+                    final int lightSection = (y >> 4) + 1;
+                    final int localX = regionX & 15;
+                    final int localZ = regionZ & 15;
+                    final int byteIndex = ((y & 15) << 7) | (localZ << 3) | (localX >> 1);
+                    final int shift = (localX & 1) << 2;
+                    byte[] section = result[chunkIndex].blockLight(lightSection);
+                    if (section != null && ((section[byteIndex] >>> shift) & 15) >= level) {
+                        continue;
+                    }
+                    if (result[chunkIndex] == previous) {
+                        final ChunkLight copy = new ChunkLight(sectionCount, false);
+                        for (int i = 0; i < previous.skyLightLength(); i++) {
+                            copy.setSkyLight(i, previous.skyLight(i));
+                            copy.setBlockLight(i, previous.blockLight(i));
+                        }
+                        result[chunkIndex] = copy;
+                        copiedSections[chunkIndex] = new boolean[sectionCount + 2];
+                    }
+                    if (!copiedSections[chunkIndex][lightSection]) {
+                        section = section == null ? new byte[LIGHT_LENGTH] : section.clone();
+                        result[chunkIndex].setBlockLight(lightSection, section);
+                        copiedSections[chunkIndex][lightSection] = true;
+                    }
+                    section[byteIndex] = (byte) ((section[byteIndex] & ~(15 << shift)) | (level << shift));
+                }
+            }
+        }
+        return result;
+    }
+
+    private static int blockOpacity(final int[][][] regionStates, final int x, final int y, final int z, final byte[] opacityTable) {
+        final int[][] chunk = regionStates[(z >> 4) * 3 + (x >> 4)];
+        if (chunk == null || chunk[y >> 4] == null) {
+            return 15;
+        }
+        final int[] section = chunk[y >> 4];
+        final int state = section[section.length == 1 ? 0 : ((y & 15) << 8) | ((z & 15) << 4) | (x & 15)];
+        return opacityTable[state] & 0xFF;
+    }
+
+    private static ChunkLight[] computeRegionLight(final int[][][] regionStates, final BitSet[][] secondaryWater, final int sectionCount, final boolean skyLight, final byte[] emissionTable, final byte[] opacityTable, final boolean centerOnly) {
         if (regionStates.length != 9) {
             throw new IllegalArgumentException("Region must contain exactly 9 chunks");
         }
@@ -68,12 +207,14 @@ public final class LightEngine {
         final int height = sectionCount << 4;
         // Block index scheme: (y * REGION_SIZE + z) * REGION_SIZE + x
         final byte[] opacity = new byte[REGION_SIZE * REGION_SIZE * height];
-        final byte[] emission = new byte[opacity.length];
+        final byte[] blockLightData = new byte[opacity.length];
         Arrays.fill(opacity, (byte) 15); // Unloaded chunks are treated as fully opaque
-        fillRegion(regionStates, opacity, emission, emissionTable, opacityTable, height);
+        fillRegion(regionStates, opacity, blockLightData, emissionTable, opacityTable, height);
+        if (secondaryWater != null) {
+            applySecondaryWater(opacity, secondaryWater);
+        }
 
         final byte[] skyLightData = skyLight ? new byte[opacity.length] : null;
-        final byte[] blockLightData = new byte[opacity.length];
 
         final IntQueue queue = new IntQueue();
         if (skyLightData != null) {
@@ -83,12 +224,12 @@ public final class LightEngine {
             propagate(skyLightData, opacity, queue, height, true);
             queue.clear();
         }
-        seedBlockLight(blockLightData, emission, queue, height);
+        enqueueBlockLightSources(blockLightData, queue);
         propagate(blockLightData, opacity, queue, height, false);
 
         final ChunkLight[] results = new ChunkLight[9];
         for (int chunkIndex = 0; chunkIndex < 9; chunkIndex++) {
-            if (regionStates[chunkIndex] == null) {
+            if (regionStates[chunkIndex] == null || centerOnly && chunkIndex != 4) {
                 continue;
             }
 
@@ -103,6 +244,30 @@ public final class LightEngine {
             }
         }
         return results;
+    }
+
+    private static void applySecondaryWater(final byte[] opacity, final BitSet[][] secondaryWater) {
+        for (int chunkIndex = 0; chunkIndex < 9; chunkIndex++) {
+            final BitSet[] sections = secondaryWater[chunkIndex];
+            if (sections == null) {
+                continue;
+            }
+            final int baseX = (chunkIndex % 3) << 4;
+            final int baseZ = (chunkIndex / 3) << 4;
+            for (int sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
+                final BitSet water = sections[sectionIndex];
+                if (water == null) {
+                    continue;
+                }
+                for (int block = water.nextSetBit(0); block >= 0; block = water.nextSetBit(block + 1)) {
+                    final int y = (sectionIndex << 4) + (block >> 8);
+                    final int z = baseZ + ((block >> 4) & 15);
+                    final int x = baseX + (block & 15);
+                    final int index = (y * REGION_SIZE + z) * REGION_SIZE + x;
+                    opacity[index] = (byte) Math.max(opacity[index] & 0xFF, 1);
+                }
+            }
+        }
     }
 
     /**
@@ -230,14 +395,13 @@ public final class LightEngine {
         }
     }
 
-    private static void seedBlockLight(final byte[] blockLight, final byte[] emission, final IntQueue queue, final int height) {
-        for (int index = 0; index < emission.length; index++) {
-            final int level = emission[index] & 0xFF;
+    private static void enqueueBlockLightSources(final byte[] blockLight, final IntQueue queue) {
+        for (int index = 0; index < blockLight.length; index++) {
+            final int level = blockLight[index] & 0xFF;
             if (level == 0) {
                 continue;
             }
 
-            blockLight[index] = (byte) level;
             if (level > 1) {
                 final int y = index / REGION_SIZE_SQUARED;
                 final int remainder = index % REGION_SIZE_SQUARED;
@@ -323,37 +487,33 @@ public final class LightEngine {
      * returned for fully lit sections.
      */
     private static byte[] extractSection(final byte[] light, final int baseX, final int baseZ, final int sectionIndex, final int height) {
-        final byte[] data = new byte[LIGHT_LENGTH];
-        boolean allZero = true;
-        boolean allFifteen = true;
-
-        for (int y = 0; y < 16; y++) {
+        final int firstLevel = light[(sectionIndex << 4) * REGION_SIZE_SQUARED + baseZ * REGION_SIZE + baseX] & 0xFF;
+        boolean uniform = firstLevel == 0 || firstLevel == 15;
+        for (int y = 0; y < 16 && uniform; y++) {
             final int layerBase = ((sectionIndex << 4) + y) * REGION_SIZE_SQUARED;
-            for (int z = 0; z < 16; z++) {
-                int index = layerBase + (baseZ + z) * REGION_SIZE + baseX;
-                for (int x = 0; x < 16; x++, index++) {
-                    final int level = light[index] & 0xFF;
-                    final int byteIndex = (y << 7) | (z << 3) | (x >> 1);
-                    if ((x & 1) == 0) {
-                        data[byteIndex] |= (byte) level;
-                    } else {
-                        data[byteIndex] |= (byte) (level << 4);
-                    }
-                    if (level != 0) {
-                        allZero = false;
-                    }
-                    if (level != 15) {
-                        allFifteen = false;
+            for (int z = 0; z < 16 && uniform; z++) {
+                final int rowBase = layerBase + (baseZ + z) * REGION_SIZE + baseX;
+                for (int x = 0; x < 16; x++) {
+                    if ((light[rowBase + x] & 0xFF) != firstLevel) {
+                        uniform = false;
+                        break;
                     }
                 }
             }
         }
-
-        if (allZero) {
-            return null;
+        if (uniform) {
+            return firstLevel == 0 ? null : ChunkLight.FULL;
         }
-        if (allFifteen) {
-            return ChunkLight.FULL;
+
+        final byte[] data = new byte[LIGHT_LENGTH];
+        for (int y = 0; y < 16; y++) {
+            final int layerBase = ((sectionIndex << 4) + y) * REGION_SIZE_SQUARED;
+            for (int z = 0; z < 16; z++) {
+                int index = layerBase + (baseZ + z) * REGION_SIZE + baseX;
+                for (int x = 0; x < 16; x += 2, index += 2) {
+                    data[(y << 7) | (z << 3) | (x >> 1)] = (byte) (light[index] | light[index + 1] << 4);
+                }
+            }
         }
         return data;
     }

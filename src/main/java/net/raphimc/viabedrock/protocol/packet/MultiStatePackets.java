@@ -39,6 +39,8 @@ import net.raphimc.viabedrock.api.model.EmoteAction;
 import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
+import net.raphimc.viabedrock.api.model.PlayerInput;
+import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.resourcepack.NativeResourcePayloadPack;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -58,6 +60,7 @@ import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
 import net.raphimc.viabedrock.protocol.storage.PacketSyncStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.nio.charset.StandardCharsets;
@@ -186,9 +189,23 @@ public final class MultiStatePackets {
             if (channels.contains(EmoteProvider.CHANNEL) || channels.contains(EmoteAction.Policy.CHANNEL)) {
                 EmoteProvider.refreshActionCapability(wrapper.user());
             }
+            if (channels.contains(PlayerInputPermissions.CHANNEL) && wrapper.user().has(PlayerInputStorage.class)) {
+                wrapper.user().get(PlayerInputStorage.class).withdrawRawInput();
+            }
             if (NativeActorMessage.hasStateChannel(channels::contains)
                     && wrapper.user().has(EntityTracker.class)) {
                 wrapper.user().get(EntityTracker.class).sendNativeActorSnapshots();
+            }
+            return;
+        }
+        if (channel.equals(PlayerInput.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerInputPermissions.CHANNEL)) {
+                final PlayerInput input = wrapper.read(PlayerInput.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    throw new IllegalArgumentException("Unexpected raw input fields");
+                }
+                wrapper.user().get(PlayerInputStorage.class).recordRawInput(input);
             }
             return;
         }
@@ -221,6 +238,7 @@ public final class MultiStatePackets {
                     && wrapper.user().has(ChunkTracker.class)) {
                 wrapper.user().get(ChunkTracker.class).sendNativeBlockSnapshot();
             }
+            wrapper.user().get(PlayerInputStorage.class).sendSnapshot();
 
             if (channels.contains(ViaBedrockUtilityInterface.CONFIRM_CHANNEL)) {
                 ViaBedrockUtilityInterface.confirmPresence(wrapper.user());

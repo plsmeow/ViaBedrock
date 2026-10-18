@@ -104,6 +104,7 @@ public class BedrockProtocol
         JoinPackets.register(this);
         ChatPackets.register(this);
         ClientPlayerPackets.register(this);
+        InputPermissionPackets.register(this);
         OtherPlayerPackets.register(this);
         WorldPackets.register(this);
         VoxelShapePackets.register(this);
@@ -164,6 +165,7 @@ public class BedrockProtocol
         user.put(new PacketSyncStorage(user));
         user.put(new ChannelStorage());
         user.put(new NativeSkinStorage(user));
+        user.put(new PlayerInputStorage(user));
         user.put(new PlayerListStorage());
         user.put(new PlayerWaypointTracker(user));
         user.put(new ScoreboardTracker());

@@ -70,6 +70,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.BlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.blockentity.SignBlockEntityRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.blockentity.PistonBlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.array.ByteArrayType;
@@ -519,6 +520,7 @@ public final class WorldPackets {
                         PacketFactory.sendJavaBlockUpdate(wrapper.user(), bedrockBlockEntity.position(), blockEntityWithBlockState.blockState());
                     }
 
+                    PistonBlockEntityRewriter.sendAnimationUpdates(wrapper.user(), bedrockBlockEntity);
                     if (javaBlockEntity != null && javaBlockEntity.tag() != null) {
                         wrapper.write(Types.VAR_INT, javaBlockEntity.typeId()); // type
                         wrapper.write(Types.COMPOUND_TAG, javaBlockEntity.tag()); // block entity tag

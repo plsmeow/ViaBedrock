@@ -49,8 +49,8 @@ public final class BlockEntityRewriter {
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.CALIBRATED_SCULK_SENSOR, NOOP_REWRITER);
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.COPPER_GOLEM_STATUE, new CopperGolemStatueBlockEntityRewriter());
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.NOTE_BLOCK, NULL_REWRITER);
-        BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.PISTON, NOOP_REWRITER);
-        BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.MOVING_BLOCK, NULL_REWRITER);
+        BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.PISTON, new PistonBlockEntityRewriter());
+        BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.MOVING_BLOCK, new MovingBlockBlockEntityRewriter());
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.SCULK_SENSOR, NOOP_REWRITER);
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.SCULK_SHRIEKER, NOOP_REWRITER);
 
@@ -119,7 +119,8 @@ public final class BlockEntityRewriter {
             }
 
             if (javaBlockEntity.tag() != null) {
-                final int typeId = BedrockProtocol.MAPPINGS.getJavaBlockEntities().getOrDefault(tag, -1);
+                final String javaTag = CustomBlockTags.MOVING_BLOCK.equals(tag) ? CustomBlockTags.PISTON : tag;
+                final int typeId = BedrockProtocol.MAPPINGS.getJavaBlockEntities().getOrDefault(javaTag, -1);
                 if (typeId == -1) {
                     throw new IllegalStateException("Unknown java block entity type: " + tag);
                 }

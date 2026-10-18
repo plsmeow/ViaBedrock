@@ -36,7 +36,10 @@ import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.resourcepack.definition.SoundDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.api.util.MathUtil;
+import net.raphimc.viabedrock.protocol.model.SpawnParticleEffect;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
+import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -123,34 +126,61 @@ public final class WorldEffectPackets {
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SPAWN_PARTICLE_EFFECT, ClientboundPackets26_3.LEVEL_PARTICLES, wrapper -> {
-            final Dimension dimension = Dimension.getByValue(wrapper.read(Types.BYTE)); // dimension
+            final SpawnParticleEffect effect = wrapper.read(SpawnParticleEffect.TYPE);
+            final Dimension dimension = Dimension.getByValue(effect.dimension());
             if (dimension != wrapper.user().get(ChunkTracker.class).getDimension()) {
                 wrapper.cancel();
                 return;
             }
-            wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
-            final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
-            final String effectIdentifier = wrapper.read(BedrockTypes.STRING); // effect name
-            if (wrapper.read(Types.BOOLEAN)) { // has molang variables
-                wrapper.read(BedrockTypes.STRING); // molang variables json
+            final Entity actor = effect.actorUniqueId() == SpawnParticleEffect.WORLD ? null
+                    : wrapper.user().get(EntityTracker.class).getEntityByUid(effect.actorUniqueId());
+            final Position3f position = effect.resolvePosition(actor == null ? null : actor.position().subtract(0F, actor.eyeOffset(), 0F));
+            if (position == null) {
+                wrapper.cancel();
+                return;
             }
+            final String effectIdentifier = effect.identifier();
 
             final BedrockMappingData.JavaParticle javaParticle = BedrockProtocol.MAPPINGS.getBedrockToJavaParticles().get(effectIdentifier);
-            if (javaParticle == null) {
+            final boolean nativePlayback = NativeParticlePlaybackMessage.supports(wrapper.user());
+            if (javaParticle == null && !nativePlayback) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock particle: " + effectIdentifier);
                 wrapper.cancel();
                 return;
             }
-            PacketFactory.writeJavaLevelParticles(wrapper, position, switch (effectIdentifier) {
-                case "minecraft:eyeblossom_close", "minecraft:eyeblossom_open" -> {
-                    final Particle particle = javaParticle.particle().copy();
-                    particle.set(0, Types.DOUBLE, (double) position.x() + ThreadLocalRandom.current().nextFloat() - 0.5F); // target x
-                    particle.set(1, Types.DOUBLE, (double) position.y() + ThreadLocalRandom.current().nextFloat() + 1.5F); // target y
-                    particle.set(2, Types.DOUBLE, (double) position.z() + ThreadLocalRandom.current().nextFloat() - 0.5F); // target z
-                    yield javaParticle.withParticle(particle);
+            if (javaParticle != null) {
+                PacketFactory.writeJavaLevelParticles(wrapper, position, switch (effectIdentifier) {
+                    case "minecraft:eyeblossom_close", "minecraft:eyeblossom_open" -> {
+                        final Particle particle = javaParticle.particle().copy();
+                        particle.set(0, Types.DOUBLE, (double) position.x() + ThreadLocalRandom.current().nextFloat() - 0.5F); // target x
+                        particle.set(1, Types.DOUBLE, (double) position.y() + ThreadLocalRandom.current().nextFloat() + 1.5F); // target y
+                        particle.set(2, Types.DOUBLE, (double) position.z() + ThreadLocalRandom.current().nextFloat() - 0.5F); // target z
+                        yield javaParticle.withParticle(particle);
+                    }
+                    default -> javaParticle;
+                });
+            }
+            if (nativePlayback) {
+                final byte[] fallback;
+                final var buffer = Unpooled.buffer();
+                try {
+                    if (javaParticle == null) {
+                        fallback = new byte[0];
+                    } else {
+                        wrapper.writeToBuffer(buffer);
+                        Types.VAR_INT.readPrimitive(buffer); // The consumer decodes the packet body with Java's codec.
+                        fallback = new byte[buffer.readableBytes()];
+                        buffer.readBytes(fallback);
+                    }
+                } finally {
+                    buffer.release();
                 }
-                default -> javaParticle;
-            });
+                final var binding = actor == null ? null : new NativeParticlePlaybackMessage.Actor(actor.javaId(), actor.javaUuid());
+                wrapper.clearPacket();
+                wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
+                wrapper.write(Types.STRING, NativeParticlePlaybackMessage.CHANNEL);
+                wrapper.write(NativeParticlePlaybackMessage.TYPE, new NativeParticlePlaybackMessage(effect, position, binding, fallback));
+            }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, ClientboundPackets26_3.SOUND, wrapper -> {
 

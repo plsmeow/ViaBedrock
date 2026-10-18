@@ -27,6 +27,12 @@ checkstyleMain {
     exclude("**/generated/**")
 }
 
+configurations.testImplementation.extendsFrom configurations.compileOnly
+
+testing.suites.test {
+    useJUnitJupiter("6.1.3")
+}
+
 sourceSets {
     tool
 

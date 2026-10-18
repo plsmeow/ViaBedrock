@@ -1105,7 +1105,7 @@ public class ChunkTracker extends StoredObject {
             () -> LightEngine.computeCenterLight(snapshot.states(), snapshot.secondaryWater(), this.worldHeight >> 4, this.skyLight,
                 this.blockLightEmission, this.blockOpacity), (result, error) -> {
                 this.pendingLightComputations.remove(chunkKey);
-                if (!this.user().getChannel().isActive()) {
+                if (!this.user().getChannel().isActive() || this.user().get(ChunkTracker.class) != this) {
                     return;
                 }
                 if (error != null) {

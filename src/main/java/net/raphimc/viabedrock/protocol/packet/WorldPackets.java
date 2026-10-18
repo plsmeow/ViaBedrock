@@ -90,6 +90,7 @@ public final class WorldPackets {
         }
 
         wrapper.write(Types.VAR_INT, remappedBlock.keyInt()); // block state
+        chunkTracker.sendNearbyConnectedUpdates(List.of(position));
 
         if (remappedBlock.value() != null) {
             wrapper.send(BedrockProtocol.class);
@@ -423,12 +424,14 @@ public final class WorldPackets {
 
             final Map<BlockPosition, List<BlockChangeRecord>> blockChanges = new HashMap<>();
             final Map<BlockPosition, BlockEntity> blockEntities = new HashMap<>();
+            final List<BlockPosition> changedPositions = new ArrayList<>();
             for (int layer = 0; layer < blockUpdatesArray.length; layer++) {
                 for (BlockChangeEntry entry : blockUpdatesArray[layer]) {
                     final IntObjectPair<BlockEntity> remappedBlock = chunkTracker.handleBlockChange(entry.position(), layer, entry.blockState());
                     if (remappedBlock == null) {
                         continue;
                     }
+                    changedPositions.add(entry.position());
                     if (remappedBlock.value() != null) {
                         blockEntities.put(entry.position(), remappedBlock.value());
                     }
@@ -436,6 +439,19 @@ public final class WorldPackets {
                     final BlockPosition chunkPosition = new BlockPosition(entry.position().x() >> 4, entry.position().y() >> 4, entry.position().z() >> 4);
                     final BlockPosition relative = new BlockPosition(entry.position().x() & 0xF, entry.position().y() & 0xF, entry.position().z() & 0xF);
                     blockChanges.computeIfAbsent(chunkPosition, k -> new ArrayList<>()).add(new BlockChangeRecord1_16_2(relative.x(), relative.y(), relative.z(), remappedBlock.keyInt()));
+                }
+            }
+
+            // A single packet may replace several neighboring blocks. Resolve their shapes after all changes are stored.
+            for (Map.Entry<BlockPosition, List<BlockChangeRecord>> entry : blockChanges.entrySet()) {
+                final BlockPosition section = entry.getKey();
+                final List<BlockChangeRecord> changes = entry.getValue();
+                for (BlockChangeRecord change : changes) {
+                    final BlockPosition position = new BlockPosition((section.x() << 4) + change.getSectionX(),
+                            (section.y() << 4) + change.getSectionY(), (section.z() << 4) + change.getSectionZ());
+                    if (chunkTracker.isConnectedBlock(position)) {
+                        change.setBlockId(chunkTracker.getJavaBlockState(position));
+                    }
                 }
             }
 
@@ -452,6 +468,7 @@ public final class WorldPackets {
             for (Map.Entry<BlockPosition, BlockEntity> entry : blockEntities.entrySet()) {
                 PacketFactory.sendJavaBlockEntityData(wrapper.user(), entry.getKey(), entry.getValue());
             }
+            chunkTracker.sendNearbyConnectedUpdates(changedPositions);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.BLOCK_ENTITY_DATA, ClientboundPackets26_3.BLOCK_ENTITY_DATA, new PacketHandlers() {
             @Override

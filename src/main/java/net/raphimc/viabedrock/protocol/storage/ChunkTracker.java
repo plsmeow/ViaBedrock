@@ -50,6 +50,7 @@ import net.raphimc.viabedrock.api.chunk.light.LightEngine;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
+import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
@@ -68,7 +69,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.logging.Level;
 
-// TODO: Feature: Block connections
 // TODO: Feature: Incremental light updates instead of whole section recomputations
 public class ChunkTracker extends StoredObject {
 
@@ -183,6 +183,7 @@ public class ChunkTracker extends StoredObject {
         final PacketWrapper unloadChunk = PacketWrapper.create(ClientboundPackets26_3.FORGET_LEVEL_CHUNK, this.user());
         unloadChunk.write(Types.CHUNK_POSITION, chunkPos); // chunk position
         unloadChunk.send(BedrockProtocol.class);
+        this.refreshNeighboringConnectedBorders(chunkPos.chunkX(), chunkPos.chunkZ());
     }
 
     public BedrockChunk getChunk(final int chunkX, final int chunkZ) {
@@ -226,8 +227,24 @@ public class ChunkTracker extends StoredObject {
     }
 
     public int getJavaBlockState(final BlockPosition blockPosition) {
+        final int javaId = this.getUnconnectedJavaBlockState(blockPosition);
+        final BlockState state = BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(javaId);
+        if (ConnectedBlockShapes.isConnected(state)) {
+            final BlockState connected = ConnectedBlockShapes.shape(blockPosition, state,
+                    this::getUnconnectedJavaBlockStateModel, this::isRedstoneConductor);
+            return BedrockProtocol.MAPPINGS.getJavaBlockStates().getOrDefault(connected, javaId);
+        }
+        return javaId;
+    }
+
+    public boolean isConnectedBlock(final BlockPosition position) {
+        final BlockState state = this.getUnconnectedJavaBlockStateModel(position);
+        return ConnectedBlockShapes.isConnected(state);
+    }
+
+    private int getUnconnectedJavaBlockState(final BlockPosition blockPosition) {
         final BedrockChunkSection chunkSection = this.getChunkSection(blockPosition);
-        if (chunkSection == null) {
+        if (chunkSection == null || chunkSection.palettesCount(PaletteType.BLOCKS) == 0) {
             return ProtocolConstants.JAVA_AIR_ID;
         }
 
@@ -236,6 +253,18 @@ public class ChunkTracker extends StoredObject {
         final int sectionZ = blockPosition.z() & 15;
 
         return this.getJavaBlockState(chunkSection, sectionX, sectionY, sectionZ);
+    }
+
+    private BlockState getUnconnectedJavaBlockStateModel(final BlockPosition position) {
+        return BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(this.getUnconnectedJavaBlockState(position));
+    }
+
+    private boolean isRedstoneConductor(final BlockState state) {
+        if (state == null) {
+            return false;
+        }
+        final Integer javaId = BedrockProtocol.MAPPINGS.getJavaBlockStates().get(state);
+        return javaId != null && BedrockProtocol.MAPPINGS.getJavaBlockOpacity()[javaId] == 15;
     }
 
     public int getJavaBlockState(final BedrockChunkSection section, final int sectionX, final int sectionY, final int sectionZ) {
@@ -413,7 +442,7 @@ public class ChunkTracker extends StoredObject {
         palette.setIdAt(sectionX, sectionY, sectionZ, blockState);
         final String tag = blockStateRewriter.tag(blockState);
 
-        int remappedBlockState = this.getJavaBlockState(section, sectionX, sectionY, sectionZ);
+        int remappedBlockState = this.getJavaBlockState(blockPosition);
         if (!Objects.equals(prevTag, tag)) {
             this.getChunk(blockPosition.x() >> 4, blockPosition.z() >> 4).removeBlockEntityAt(blockPosition);
             entityTracker.removeItemFrame(blockPosition);
@@ -487,6 +516,65 @@ public class ChunkTracker extends StoredObject {
         // Initial lighting uses this chunk alone. Refresh its borders with any loaded neighbors.
         this.lightDirtyChunks.add(chunkKey);
         this.invalidateNearbyLight(chunkX, chunkZ);
+        this.refreshNeighboringConnectedBorders(chunkX, chunkZ);
+    }
+
+    public void sendNearbyConnectedUpdates(final Collection<BlockPosition> changedPositions) {
+        final Set<BlockPosition> candidates = new HashSet<>();
+        for (BlockPosition changed : changedPositions) {
+            for (int y = -1; y <= 1; y++) {
+                for (int z = -1; z <= 1; z++) {
+                    for (int x = -1; x <= 1; x++) {
+                        if (Math.abs(x) + Math.abs(z) > 1) {
+                            continue;
+                        }
+                        candidates.add(new BlockPosition(changed.x() + x, changed.y() + y, changed.z() + z));
+                    }
+                }
+            }
+        }
+        candidates.removeAll(changedPositions);
+        candidates.forEach(this::sendConnectedUpdate);
+    }
+
+    private void refreshNeighboringConnectedBorders(final int chunkX, final int chunkZ) {
+        this.refreshConnectedBorder(chunkX - 1, chunkZ, 15, 16, 0, 16);
+        this.refreshConnectedBorder(chunkX + 1, chunkZ, 0, 1, 0, 16);
+        this.refreshConnectedBorder(chunkX, chunkZ - 1, 0, 16, 15, 16);
+        this.refreshConnectedBorder(chunkX, chunkZ + 1, 0, 16, 0, 1);
+    }
+
+    private void refreshConnectedBorder(final int chunkX, final int chunkZ, final int minX, final int maxX,
+                                        final int minZ, final int maxZ) {
+        final long key = ChunkPosition.chunkKey(chunkX, chunkZ);
+        final BedrockChunk chunk = this.chunks.get(key);
+        if (chunk == null || !this.chunkLight.containsKey(key)) {
+            return;
+        }
+        final BlockStateRewriter rewriter = this.user().get(BlockStateRewriter.class);
+        for (int sectionIndex = 0; sectionIndex < chunk.getSections().length; sectionIndex++) {
+            final List<DataPalette> palettes = chunk.getSections()[sectionIndex].palettes(PaletteType.BLOCKS);
+            if (palettes.isEmpty()) {
+                continue;
+            }
+            final int sectionY = this.minY + (sectionIndex << 4);
+            // Waterlogging changes properties, preserving the connected block's identifier.
+            ConnectedBlockShapes.forEachCandidate(palettes.get(0), id -> ConnectedBlockShapes.isConnected(
+                    BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(rewriter.javaId(id))),
+                    minX, maxX, minZ, maxZ, local -> this.sendConnectedUpdate(new BlockPosition(
+                            (chunkX << 4) + (local & 15), sectionY + (local >> 8), (chunkZ << 4) + ((local >> 4) & 15))));
+        }
+    }
+
+    private void sendConnectedUpdate(final BlockPosition position) {
+        if (!this.chunkLight.containsKey(ChunkPosition.chunkKey(position.x() >> 4, position.z() >> 4))
+                || !this.isConnectedBlock(position)) {
+            return;
+        }
+        final PacketWrapper update = PacketWrapper.create(ClientboundPackets26_3.BLOCK_UPDATE, this.user());
+        update.write(Types.BLOCK_POSITION1_14, position);
+        update.write(Types.VAR_INT, this.getJavaBlockState(position));
+        update.send(BedrockProtocol.class);
     }
 
     private static LightPacketData buildFullLightPacketData(final ChunkLight light) {
@@ -956,6 +1044,17 @@ public class ChunkTracker extends StoredObject {
                         }
                     }
                 }
+
+                final int sectionY = this.minY + (idx << 4);
+                ConnectedBlockShapes.forEachCandidate(remappedBlockPalette, id -> ConnectedBlockShapes.isConnected(
+                        BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(id)), 0, 16, 0, 16, local -> {
+                            final int x = local & 15;
+                            final int y = local >> 8;
+                            final int z = (local >> 4) & 15;
+                            final BlockPosition position = new BlockPosition((chunk.getX() << 4) + x,
+                                    sectionY + y, (chunk.getZ() << 4) + z);
+                            remappedBlockPalette.setIdAt(x, y, z, this.getJavaBlockState(position));
+                        });
 
                 int nonAirBlockCount = 0;
                 int fluidCount = 0;

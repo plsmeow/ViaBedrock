@@ -1118,7 +1118,6 @@ public abstract class Container {
         return action == null ? List.of() : List.of(action);
     }
 
-    // TODO: Move this to per-class override?
     protected List<QuickMoveRange> quickMoveRanges(final short javaSlot, final SlotRef source) {
         final InventoryTracker inventoryTracker = this.user.get(InventoryTracker.class);
         final InventoryContainer inventory = inventoryTracker.getInventoryContainer();
@@ -1683,10 +1682,12 @@ public abstract class Container {
         }
     }
 
-    record SlotRef(Container container, int bedrockSlot) { }
+    protected record SlotRef(Container container, int bedrockSlot) { }
 
     protected record QuickMoveRange(
-            Container container, int startJavaSlot, int endJavaSlot, boolean backwards) { }
+            Container container, int startJavaSlot, int endJavaSlot, boolean backwards) {
+        public QuickMoveRange { }
+    }
 
     private record QuickMoveDestination(Container container, FullContainerName name, List<Integer> slots) { }
 

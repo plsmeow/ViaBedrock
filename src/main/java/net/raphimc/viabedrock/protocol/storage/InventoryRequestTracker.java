@@ -28,6 +28,8 @@ import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
+import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -48,6 +50,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContaine
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
 import net.raphimc.viabedrock.protocol.packet.InventoryPackets;
+import net.raphimc.viabedrock.protocol.packet.TradePackets;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayDeque;
@@ -468,6 +471,14 @@ public class InventoryRequestTracker extends StoredObject {
         }
     }
 
+    public boolean queueContainerClose(final InputContainer container) {
+        return this.queueInteraction(new QueuedContainerClose(container));
+    }
+
+    public boolean queueMerchantResult(final MerchantContainer container, final int networkId, final int revision) {
+        return this.queueInteraction(new QueuedMerchantResult(container, networkId, revision));
+    }
+
     public boolean queueButtonClick(final Container container, final int button) {
         return this.queueInteraction(new QueuedButtonClick(container, button));
     }
@@ -704,6 +715,16 @@ public class InventoryRequestTracker extends StoredObject {
             }
         }
 
+        if (tracker.getCurrentContainer() instanceof InputContainer temporary) {
+            if (temporary.handleResponse(response.requestId(), response.result() == ItemStackNetResult.Success)) {
+                TradePackets.sendOffers(this.user(), (MerchantContainer) temporary);
+            }
+            if (temporary.isClosing()) {
+                changed.remove(temporary);
+            } else {
+                changed.add(temporary);
+            }
+        }
         if (this.batchChanges != null) {
             this.batchChanges.addAll(changed);
             return;
@@ -1160,6 +1181,22 @@ public class InventoryRequestTracker extends StoredObject {
         @Override
         public boolean apply() {
             return this.clicks.removeFirst().apply();
+        }
+    }
+
+    private record QueuedContainerClose(InputContainer container) implements QueuedInteraction {
+
+        @Override
+        public boolean apply() {
+            return this.container.handleClose();
+        }
+    }
+
+    private record QueuedMerchantResult(MerchantContainer container, int networkId, int revision) implements QueuedInteraction {
+
+        @Override
+        public boolean apply() {
+            return this.container.continueQuickMove(this.networkId, this.revision);
         }
     }
 

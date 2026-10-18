@@ -36,6 +36,8 @@ import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.ContainerOpenContext;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
+import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
+import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.api.model.container.player.ArmorContainer;
 import net.raphimc.viabedrock.api.model.container.player.HudContainer;
@@ -358,6 +360,18 @@ public class InventoryTracker extends StoredObject {
         if (playerRecipes != null) {
             playerRecipes.tick();
         }
+        if (this.currentContainer instanceof InputContainer temporary && temporary.isClosing()) {
+            return;
+        }
+        if (this.currentContainer instanceof MerchantContainer merchant) {
+            final EntityTracker entities = this.user().get(EntityTracker.class);
+            final var actor = entities.getEntityByUid(merchant.traderId());
+            if (actor == null || actor.position().distanceTo(entities.getClientPlayer().position()) > 6) {
+                this.forceCloseCurrentContainer();
+                return;
+            }
+            merchant.updateActorState(actor);
+        }
         if (this.currentContainer != null && this.currentContainer.position() != null) {
             if (this.currentContainer.type() == ContainerType.INVENTORY) {
                 return;
@@ -578,6 +592,11 @@ public class InventoryTracker extends StoredObject {
     }
 
     private void forceCloseCurrentContainer() {
+        if (this.currentContainer instanceof InputContainer temporary) {
+            PacketFactory.sendJavaContainerClose(this.user(), temporary.javaContainerId());
+            temporary.beginClose();
+            return;
+        }
         this.markPendingClose(this.currentContainer);
         final var screens = this.user().get(PlayerInventoryScreenTracker.class);
         if (!(this.pendingCloseContainer instanceof InventoryContainer) || screens == null || !screens.ownsClose()) {

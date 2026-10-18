@@ -532,6 +532,11 @@ public final class InventoryPackets {
                         return;
                     }
 
+                    if (screenType == ContainerType.TRADE) {
+                        // Offers and the merchant window arrive together in UPDATE_TRADE.
+                        wrapper.cancel();
+                        return;
+                    }
                     if (screenType == ContainerType.CONTAINER && containerPosition != null
                             && !ChestContainer.opensAt(wrapper.user(), containerPosition)) {
                         // Native returns before any screen check and sends no reply.

@@ -127,6 +127,7 @@ public class BedrockProtocol
         FogPackets.register(this);
         CameraPackets.register(this);
         InventoryPackets.register(this);
+        TradePackets.register(this);
         NpcDialoguePackets.register(this);
         DataDrivenUiPackets.register(this);
         WorldEffectPackets.register(this);

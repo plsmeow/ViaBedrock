@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.JsonUiResourceRewriter;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
@@ -42,6 +43,7 @@ public final class ResourcePackRewriter {
     static {
         REWRITERS.add(new GlyphSheetResourceRewriter());
         REWRITERS.add(new ScoreboardUiResourceRewriter());
+        REWRITERS.add(new JsonUiResourceRewriter());
         REWRITERS.add(new CustomItemTextureResourceRewriter());
         REWRITERS.add(new CustomAttachableResourceRewriter());
         REWRITERS.add(new CustomEntityResourceRewriter());
@@ -65,10 +67,11 @@ public final class ResourcePackRewriter {
             throw new RuntimeException("Resource pack rewriting tasks did not complete within the timeout");
         }
 
-        final Content javaContent = new InMemoryContent();
+        final Content merged = new InMemoryContent();
         for (CompletableFuture<Content> task : tasks) {
-            javaContent.putAll(task.getNow(null));
+            merged.putAll(task.getNow(null));
         }
+        final Content javaContent = merged;
         javaContent.putJson("pack.mcmeta", createPackManifest());
         return javaContent;
     }

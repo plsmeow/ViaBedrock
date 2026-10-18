@@ -251,3 +251,47 @@ class MockitoAgentArgumentProvider implements org.gradle.process.CommandLineArgu
         return ["-javaagent:${this.classpath.singleFile}"]
     }
 }
+
+// The build bundles version-matched UI declarations. No native installation is consulted at runtime.
+def builtinUi = providers.gradleProperty("bedrockBuiltinUi")
+if (builtinUi.present) {
+    tasks.named("processResources") {
+        from(builtinUi.get()) {
+            into "assets/viabedrock"
+            rename { "builtin_ui.zip" }
+        }
+    }
+}
+
+// Compile the image preparer separately so resource generation never depends on main resources.
+sourceSets {
+    uiImageGenerator
+}
+
+tasks.named("compileUiImageGeneratorJava") {
+    source("src/main/java/net/raphimc/viabedrock/api/resourcepack/content/TgaImage.java",
+            "src/main/java/net/raphimc/viabedrock/api/resourcepack/content/ImageDecodingLimit.java",
+            "src/main/java/net/raphimc/viabedrock/api/resourcepack/content/PreparedUiImages.java",
+            "src/main/java/net/raphimc/viabedrock/api/resourcepack/ui/UiTextureLimits.java")
+}
+
+sourceSets.test.compileClasspath += sourceSets.uiImageGenerator.output
+sourceSets.test.runtimeClasspath += sourceSets.uiImageGenerator.output
+
+def preparedUiSource = providers.gradleProperty("bedrockBuiltinImages")
+if (preparedUiSource.present) {
+    def catalog = layout.buildDirectory.file("generated/ui-images/builtin_ui_images.zip")
+    def preparation = tasks.register("prepareBuiltinUiImages", JavaExec) {
+        classpath = sourceSets.uiImageGenerator.runtimeClasspath
+        mainClass = "net.raphimc.viabedrock.api.resourcepack.content.UiImageGenerator"
+        maxHeapSize = "512m"
+        inputs.file(preparedUiSource)
+        outputs.file(catalog)
+        args(preparedUiSource.get(), catalog.get().asFile.absolutePath)
+    }
+    tasks.named("processResources") {
+        from(preparation) {
+            into "assets/viabedrock"
+        }
+    }
+}

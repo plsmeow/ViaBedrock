@@ -32,6 +32,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -55,6 +62,33 @@ class ConvertedResourcePackCacheTest {
 
     @TempDir
     Path directory;
+
+    @Test
+    void uiIdentityReadsOnlyMetadataFromMemoryAndDiskPacks() throws Exception {
+        final var output = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(output)) {
+            zip.putNextEntry(new ZipEntry("pack.mcmeta"));
+            zip.write(("{\"" + BedrockResourcePackPayloads.METADATA_SECTION + "\":{\"format\":1}}").getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("unrelated.bin"));
+            zip.write(new byte[1024]);
+        }
+        final byte[] bytes = output.toByteArray();
+        // An unsupported compression method in another member must not affect reading pack.mcmeta.
+        final var fields = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        for (int offset = 0; offset < bytes.length - 46; offset++) {
+            if (fields.getInt(offset) == 0x02014B50 && bytes[offset + 46] == 'u') {
+                fields.putShort(offset + 10, (short) 99);
+                break;
+            }
+        }
+        final Path path = this.directory.resolve("accepted.zip");
+        Files.write(path, bytes);
+        final var memoryIndex = ConvertedResourcePackCache.sourceIndex(ConvertedResourcePackCache.describe(bytes, Map.of()));
+        assertEquals(1, memoryIndex.get("format").getAsInt());
+        assertEquals(memoryIndex, ConvertedResourcePackCache.sourceIndex(ConvertedResourcePackCache.describe(path, Map.of())));
+        assertThrows(IOException.class, () -> new ZipContent(bytes));
+    }
 
     @Test
     void sourceContextChangesInvalidateCacheEvenOutsideSelectedSubpack() throws Exception {

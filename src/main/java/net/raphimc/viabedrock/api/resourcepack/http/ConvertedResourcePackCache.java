@@ -18,6 +18,11 @@
 package net.raphimc.viabedrock.api.resourcepack.http;
 
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
+import org.apache.commons.compress.archivers.zip.ZipFile;
+import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -51,6 +56,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.logging.Level;
@@ -58,9 +64,9 @@ import java.util.logging.Level;
 public class ConvertedResourcePackCache {
 
     private static final int ZIP_FORMAT_VERSION = 2;
-    private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-and-offsets-11";
+    private static final String CONVERSION_VERSION = "native-appearance-rendering-metadata-offsets-and-forms-17";
     // Advance when the set or format of emitted resources changes independently of converter profiles.
-    private static final int RESOURCE_FORMAT_VERSION = 12;
+    private static final int RESOURCE_FORMAT_VERSION = 15;
 
     private final Path directory;
     private final String conversionVersion;
@@ -294,6 +300,31 @@ public class ConvertedResourcePackCache {
         return new Pack(null, bytes, bytes.length, sha1, id, converterData);
     }
 
+    /** The accepted-source index in a converted pack's pack.mcmeta, or null for a pack without nested sources. */
+    public static JsonObject sourceIndex(final Pack pack) throws IOException {
+        // Inspect only the directory and pack.mcmeta; decoding a ZipContent would expand every nested payload.
+        try (var channel = pack.bytes() == null ? null : new SeekableInMemoryByteChannel(pack.bytes());
+             var zip = channel == null ? ZipFile.builder().setPath(pack.path()).get()
+                     : ZipFile.builder().setSeekableByteChannel(channel).get()) {
+            final var entry = zip.getEntry("pack.mcmeta");
+            if (entry == null) {
+                return null;
+            }
+            if (entry.getSize() < 0 || entry.getSize() > BedrockResourcePackPayloads.MAX_METADATA_BYTES) {
+                throw new IOException("Oversized converted pack metadata");
+            }
+            final byte[] metadata;
+            try (var input = zip.getInputStream(entry)) {
+                metadata = input.readNBytes(BedrockResourcePackPayloads.MAX_METADATA_BYTES + 1);
+            }
+            if (metadata.length > BedrockResourcePackPayloads.MAX_METADATA_BYTES || metadata.length != entry.getSize()) {
+                throw new IOException("Invalid converted pack metadata size");
+            }
+            final var root = JsonParser.parseString(new String(metadata, StandardCharsets.UTF_8)).getAsJsonObject();
+            return root.has(BedrockResourcePackPayloads.METADATA_SECTION) ? root.getAsJsonObject(BedrockResourcePackPayloads.METADATA_SECTION) : null;
+        }
+    }
+
     /** Content and converter identity shared by resource-only preparation caches. */
     public static String fingerprint(final Collection<ResourcePack> packs) {
         return fingerprint(packs, CONVERSION_VERSION);
@@ -337,6 +368,7 @@ public class ConvertedResourcePackCache {
             identity.append("\nshared-custom-block-textures:1");
         }
         identity.append("\nbase-game:").append(storage.getBaseGameVersion());
+        identity.append("\nui:").append(JsonUiProgram.builtinIdentity());
         storage.getCustomBlockVisuals().entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).forEach(entry -> {
             final var visual = entry.getValue();
             identity.append('\n').append(entry.getKey()).append(':').append(visual.bedrockState()).append(':').append(visual.modelJson())

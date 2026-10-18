@@ -36,6 +36,7 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.NativeUiHurtEvent;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.ActorMotionCommand;
 import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
@@ -504,6 +505,14 @@ public final class EntityPackets {
             if (entity == null) {
                 wrapper.cancel();
                 return;
+            }
+            final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
+            if (entity == entityTracker.getClientPlayer() && NativeUiHurtEvent.isHurt(rawEvent)
+                    && channels.hasChannel(NativeUiHurtEvent.CHANNEL) && NativeActorMessage.hasStateChannel(channels::hasChannel)) {
+                final PacketWrapper hurt = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                hurt.write(Types.STRING, NativeUiHurtEvent.CHANNEL);
+                hurt.write(NativeUiHurtEvent.TYPE, new NativeUiHurtEvent(entity.nativeActorSnapshot().lifetime(), rawEvent, data));
+                hurt.send(BedrockProtocol.class);
             }
             switch (event) {
                 case HURT -> {

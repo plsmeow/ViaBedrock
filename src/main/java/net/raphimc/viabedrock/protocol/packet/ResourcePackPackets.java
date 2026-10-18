@@ -30,6 +30,9 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.NativeResourcePayloadPack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.http.ConvertedResourcePackCache;
+import java.io.IOException;
+import net.raphimc.viabedrock.api.resourcepack.ui.NativeUiContext;
+import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -325,24 +328,28 @@ public final class ResourcePackPackets {
                     user.remove(ResourcePackLoadStateTracker.class);
                     user.put(storage);
                     if (shouldTranslate(user)) {
-                        ViaBedrock.getResourcePackServer().prepare(storage).whenCompleteAsync((pack, conversionError) -> {
-                            if (!user.getChannel().isActive() || user.get(ResourcePackStorage.class) != storage) {
-                                return;
-                            }
-                            if (conversionError != null) {
-                                BedrockProtocol.kickForIllegalState(user, "Failed to convert the server resource packs.", conversionError);
-                                return;
-                            }
-                            try {
-                                final UUID httpToken = UUID.randomUUID();
-                                ViaBedrock.getResourcePackServer().addConnection(httpToken, user, pack);
-                                sendJavaResourcePack(user, pack, httpToken, true);
-                                user.put(new NativeResourcePublication(storage));
-                                publishNativePayload(user);
-                            } catch (final Throwable publicationError) {
-                                BedrockProtocol.kickForIllegalState(user, "Failed to advertise the server resource packs.", publicationError);
-                            }
-                        }, user.getChannel().eventLoop());
+                        // A converted-pack cache hit skips UI conversion. Prime its shared program on bounded workers
+                        // before advertising the pack, so the first HUD packet cannot initialize it on the event loop.
+                        ViaBedrock.getResourcePackServer().prepare(storage)
+                                .thenCombine(ViaBedrock.getResourcePackServer().prepareResources(storage::getJsonUiProgram), (pack, ui) -> pack)
+                                .whenCompleteAsync((pack, conversionError) -> {
+                                    if (!user.getChannel().isActive() || user.get(ResourcePackStorage.class) != storage) {
+                                        return;
+                                    }
+                                    if (conversionError != null) {
+                                        BedrockProtocol.kickForIllegalState(user, "Failed to convert the server resource packs.", conversionError);
+                                        return;
+                                    }
+                                    try {
+                                        final UUID httpToken = UUID.randomUUID();
+                                        ViaBedrock.getResourcePackServer().addConnection(httpToken, user, pack);
+                                        sendJavaResourcePack(user, pack, httpToken, true);
+                                        user.put(new NativeResourcePublication(storage));
+                                        publishNativePayload(user);
+                                    } catch (final Throwable publicationError) {
+                                        BedrockProtocol.kickForIllegalState(user, "Failed to advertise the server resource packs.", publicationError);
+                                    }
+                                }, user.getChannel().eventLoop());
                     } else {
                         sendStackFinished(user);
                     }
@@ -421,6 +428,17 @@ public final class ResourcePackPackets {
         }
     }
 
+    /** The frontend UI program token for this pack, or null when it nests no accepted sources. */
+    private static String uiContext(final ConvertedResourcePackCache.Pack pack) {
+        try {
+            final var index = ConvertedResourcePackCache.sourceIndex(pack);
+            return index == null ? null : NativeUiContext.token(BedrockResourcePackPayloads.sourcesKey(index));
+        } catch (final IOException | RuntimeException unreadable) {
+            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Could not identify the converted pack's UI sources", unreadable);
+            return null;
+        }
+    }
+
     private static boolean shouldTranslate(final UserConnection user) {
         return ViaBedrock.getConfig().shouldTranslateResourcePacks() && user.getProtocolInfo().protocolVersion().newerThanOrEqualTo(ProtocolConstants.JAVA_VERSION);
     }
@@ -445,31 +463,41 @@ public final class ResourcePackPackets {
         if (publication == null || !user.get(ChannelStorage.class).hasChannel(NativeResourcePayloadPack.CHANNEL) || !publication.request()) {
             return;
         }
-        ViaBedrock.getResourcePackServer().prepareNativePayload(publication.storage()).whenCompleteAsync((pack, error) -> {
-            if (!user.getChannel().isActive() || user.get(NativeResourcePublication.class) != publication) {
-                return;
-            }
-            if (error != null) {
-                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to prepare the native resource payload", error);
-                return;
-            }
-            final UUID httpToken = UUID.randomUUID();
-            ViaBedrock.getResourcePackServer().addConnection(httpToken, user, pack);
-            // Java decodes play IDs as soon as it receives FINISH_CONFIGURATION, before it acknowledges the switch.
-            // Follow the state of the clientbound stream and write now, so no state change can come in between.
-            final PacketWrapper resourcePack = PacketWrapper.create(user.getProtocolInfo().getServerState() == State.PLAY
-                    ? ClientboundPackets26_3.RESOURCE_PACK_PUSH : ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH, user);
-            resourcePack.write(Types.UUID, pack.id()); // id
-            resourcePack.write(Types.STRING, ViaBedrock.getResourcePackServer().getUrl() + "?token=" + httpToken); // url
-            resourcePack.write(Types.STRING, pack.sha1()); // hash
-            resourcePack.write(Types.BOOLEAN, false); // required
-            // Java shows this second pack in its own prompt. Without a message it looks like an unexplained server request.
-            resourcePack.write(Types.OPTIONAL_TAG, TextUtil.stringToNbt(
-                    "\n§aThis pack holds the server's original Bedrock resources for native Bedrock rendering. "
-                        + "If you decline, Bedrock screens, models, and sounds fall back to the Java conversion.")
-            ); // prompt
-            resourcePack.send(BedrockProtocol.class);
-        }, user.getChannel().eventLoop());
+        final ResourcePackStorage storage = publication.storage();
+        ViaBedrock.getResourcePackServer().prepareNativePayload(storage)
+                // The payload pack indexes the native sources, so it identifies the frontend UI program off the event loop.
+                .thenCompose(pack -> ViaBedrock.getResourcePackServer().prepareResources(() -> {
+                    storage.setUiContextToken(uiContext(pack));
+                    return pack;
+                }))
+                .whenCompleteAsync((pack, error) -> pushNativePayload(user, publication, pack, error), user.getChannel().eventLoop());
+    }
+
+    private static void pushNativePayload(final UserConnection user, final NativeResourcePublication publication,
+                                          final ConvertedResourcePackCache.Pack pack, final Throwable error) {
+        if (!user.getChannel().isActive() || user.get(NativeResourcePublication.class) != publication) {
+            return;
+        }
+        if (error != null) {
+            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to prepare the native resource payload", error);
+            return;
+        }
+        final UUID httpToken = UUID.randomUUID();
+        ViaBedrock.getResourcePackServer().addConnection(httpToken, user, pack);
+        // Java decodes play IDs as soon as it receives FINISH_CONFIGURATION, before it acknowledges the switch.
+        // Follow the state of the clientbound stream and write now, so no state change can come in between.
+        final PacketWrapper resourcePack = PacketWrapper.create(user.getProtocolInfo().getServerState() == State.PLAY
+                ? ClientboundPackets26_3.RESOURCE_PACK_PUSH : ClientboundConfigurationPackets26_3.RESOURCE_PACK_PUSH, user);
+        resourcePack.write(Types.UUID, pack.id()); // id
+        resourcePack.write(Types.STRING, ViaBedrock.getResourcePackServer().getUrl() + "?token=" + httpToken); // url
+        resourcePack.write(Types.STRING, pack.sha1()); // hash
+        resourcePack.write(Types.BOOLEAN, false); // required
+        // Java shows this second pack in its own prompt. Without a message it looks like an unexplained server request.
+        resourcePack.write(Types.OPTIONAL_TAG, TextUtil.stringToNbt(
+                "\n§aThis pack holds the server's original Bedrock resources for native Bedrock rendering. "
+                    + "If you decline, Bedrock screens, models, and sounds fall back to the Java conversion.")
+        ); // prompt
+        resourcePack.send(BedrockProtocol.class);
     }
 
     private static void sendJavaResourcePack(final UserConnection user, final ConvertedResourcePackCache.Pack pack, final UUID httpToken,

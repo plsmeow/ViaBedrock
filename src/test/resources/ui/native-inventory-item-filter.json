@@ -1,0 +1,311 @@
+{
+  "version": "1.26.60.5",
+  "protocol": 2225,
+  "nativeExecutableSha256": "988f6a61403b4381aa41e6c66d64cce441b14e561a9b10f647c2758ef3f2672a",
+  "cases": 50,
+  "lookupCalls": 25,
+  "rows": [
+    {
+      "disabled": false,
+      "value": null,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": false,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": true,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": "0.25",
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": [],
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": {},
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": -4,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": 0,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": 2,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": 9223372036854775807,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": 18446744073709551615,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": -1e+100,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": -3.0,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": -0.25,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": -0.0,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": 1e-40,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": 0.1,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": 0.25,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": 0.5,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": 0.63,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": 1.0,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": 1.2,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": 2.0,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": 10000000000.0,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": false,
+      "value": 1e+100,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": true,
+      "value": null,
+      "multiplierBits": 1048576000,
+      "color": 4282335039
+    },
+    {
+      "disabled": true,
+      "value": false,
+      "multiplierBits": 0,
+      "color": 4278190080
+    },
+    {
+      "disabled": true,
+      "value": true,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": true,
+      "value": "0.25",
+      "multiplierBits": 1048576000,
+      "color": 4282335039
+    },
+    {
+      "disabled": true,
+      "value": [],
+      "multiplierBits": 1048576000,
+      "color": 4282335039
+    },
+    {
+      "disabled": true,
+      "value": {},
+      "multiplierBits": 1048576000,
+      "color": 4282335039
+    },
+    {
+      "disabled": true,
+      "value": -4,
+      "multiplierBits": 3229614080,
+      "color": 4278190080
+    },
+    {
+      "disabled": true,
+      "value": 0,
+      "multiplierBits": 0,
+      "color": 4278190080
+    },
+    {
+      "disabled": true,
+      "value": 2,
+      "multiplierBits": 1073741824,
+      "color": 4294967295
+    },
+    {
+      "disabled": true,
+      "value": 9223372036854775807,
+      "multiplierBits": 1593835520,
+      "color": 4278190080
+    },
+    {
+      "disabled": true,
+      "value": 18446744073709551615,
+      "multiplierBits": 1602224128,
+      "color": 4278190080
+    },
+    {
+      "disabled": true,
+      "value": -1e+100,
+      "multiplierBits": 4286578688,
+      "color": 4278190080
+    },
+    {
+      "disabled": true,
+      "value": -3.0,
+      "multiplierBits": 3225419776,
+      "color": 4278190080
+    },
+    {
+      "disabled": true,
+      "value": -0.25,
+      "multiplierBits": 3196059648,
+      "color": 4278190080
+    },
+    {
+      "disabled": true,
+      "value": -0.0,
+      "multiplierBits": 2147483648,
+      "color": 4278190080
+    },
+    {
+      "disabled": true,
+      "value": 1e-40,
+      "multiplierBits": 71362,
+      "color": 4278190080
+    },
+    {
+      "disabled": true,
+      "value": 0.1,
+      "multiplierBits": 1036831949,
+      "color": 4279834905
+    },
+    {
+      "disabled": true,
+      "value": 0.25,
+      "multiplierBits": 1048576000,
+      "color": 4282335039
+    },
+    {
+      "disabled": true,
+      "value": 0.5,
+      "multiplierBits": 1056964608,
+      "color": 4286545791
+    },
+    {
+      "disabled": true,
+      "value": 0.63,
+      "multiplierBits": 1059145646,
+      "color": 4288716960
+    },
+    {
+      "disabled": true,
+      "value": 1.0,
+      "multiplierBits": 1065353216,
+      "color": 4294967295
+    },
+    {
+      "disabled": true,
+      "value": 1.2,
+      "multiplierBits": 1067030938,
+      "color": 4294967295
+    },
+    {
+      "disabled": true,
+      "value": 2.0,
+      "multiplierBits": 1073741824,
+      "color": 4294967295
+    },
+    {
+      "disabled": true,
+      "value": 10000000000.0,
+      "multiplierBits": 1343554297,
+      "color": 4278190080
+    },
+    {
+      "disabled": true,
+      "value": 1e+100,
+      "multiplierBits": 2139095040,
+      "color": 4278190080
+    }
+  ],
+  "scope": "Original native filter selection and clamped byte-color conversion blocks. JSON property lookup and ABI backing supplied. Object-root cases retained here; private controls also cover absent and non-object renderer data. This fixture does not establish item geometry, material submission or pixels.",
+  "harnessSha256": "592ac8b974ff7548f8c798314ebbb184999b8a188060b83faf54520ee8441b06"
+}

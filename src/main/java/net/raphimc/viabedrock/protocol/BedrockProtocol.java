@@ -45,6 +45,7 @@ import net.raphimc.viabedrock.protocol.packet.*;
 import net.raphimc.viabedrock.protocol.provider.BlobCacheProvider;
 import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackProvider;
+import net.raphimc.viabedrock.protocol.provider.BuiltinResourcePackProvider;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
 import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
@@ -133,6 +134,7 @@ public class BedrockProtocol
         providers.require(NettyPipelineProvider.class);
         providers.register(ResourcePackProvider.class, ViaBedrock.getConfig().getPackCacheMode().createProvider());
         providers.register(BlobCacheProvider.class, ViaBedrock.getConfig().getBlobCacheMode().createProvider());
+        providers.register(BuiltinResourcePackProvider.class, new BuiltinResourcePackProvider());
         providers.register(SkinProvider.class, new SkinProvider());
         providers.register(EmoteProvider.class, new EmoteProvider());
 

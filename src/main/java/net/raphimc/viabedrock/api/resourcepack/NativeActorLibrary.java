@@ -15,6 +15,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.zip.CRC32;
 import java.util.zip.CheckedInputStream;
@@ -155,6 +156,13 @@ public final class NativeActorLibrary {
     }
 
     private NativeActorLibrary() {
+    }
+
+    public record Archive(BaseGameVersion version, List<Layer> layers) {
+        public Archive {
+            Objects.requireNonNull(version);
+            layers = List.copyOf(layers);
+        }
     }
 
     public record Layer(boolean server, Map<String, byte[]> resources, Map<String, byte[]> sourceResources, String selectedSubpack) {

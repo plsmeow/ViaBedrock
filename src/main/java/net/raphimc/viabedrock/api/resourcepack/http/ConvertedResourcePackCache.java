@@ -317,6 +317,7 @@ public class ConvertedResourcePackCache {
         if (!storage.getCustomBlockVisuals().isEmpty()) {
             identity.append("\nshared-custom-block-textures:1");
         }
+        identity.append("\nbase-game:").append(storage.getBaseGameVersion());
         storage.getCustomBlockVisuals().entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).forEach(entry -> {
             final var visual = entry.getValue();
             identity.append('\n').append(entry.getKey()).append(':').append(visual.bedrockState()).append(':').append(visual.modelJson())

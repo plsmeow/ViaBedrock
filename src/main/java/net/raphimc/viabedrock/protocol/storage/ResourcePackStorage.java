@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StorableObject;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
@@ -57,24 +58,50 @@ public class ResourcePackStorage implements StorableObject {
     private final BiomeDefinitions biomes;
     private final RenderControllerDefinitions renderControllers;
 
+    private final BaseGameVersion baseGameVersion;
+
     public ResourcePackStorage(final List<ResourcePack> resourcePacksTopToBottom) {
-        this(resourcePacksTopToBottom, (Set<ResourcePack>) null);
+        this(resourcePacksTopToBottom, List.of());
     }
 
-    private ResourcePackStorage(final List<ResourcePack> resourcePacksTopToBottom, final Set<ResourcePack> sourceServers) {
+    public ResourcePackStorage(final List<ResourcePack> resourcePacksTopToBottom, final List<ResourcePack> builtinImagesBottomToTop) {
+        this(resourcePacksTopToBottom, builtinImagesBottomToTop, BaseGameVersion.CURRENT);
+    }
+
+    public ResourcePackStorage(final List<ResourcePack> resourcePacksTopToBottom, final List<ResourcePack> builtinImagesBottomToTop,
+                               final BaseGameVersion baseGameVersion) {
+        this(resourcePacksTopToBottom, builtinImagesBottomToTop, baseGameVersion, null);
+    }
+
+    private ResourcePackStorage(final List<ResourcePack> resourcePacksTopToBottom, final List<ResourcePack> builtinImagesBottomToTop,
+                                final BaseGameVersion baseGameVersion, final Set<ResourcePack> sourceServers) {
+        this.baseGameVersion = Objects.requireNonNull(baseGameVersion);
+        final List<ResourcePack> selectedBuiltins = builtinImagesBottomToTop.stream().filter(baseGameVersion::includes).toList();
+        for (ResourcePack builtinImages : selectedBuiltins) {
+            for (String path : builtinImages.content().getFilesDeep("", "")) {
+                if (!path.equals("manifest.json") && !path.equals("textures/item_texture.json") && !path.equals("textures/terrain_texture.json") && !(path.startsWith("textures/")
+                        && (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")))
+                        && !(path.startsWith("materials/") && path.endsWith(".material"))
+                        && !(path.endsWith(".json") && List.of("attachables/", "models/", "animations/",
+                                "animation_controllers/", "render_controllers/").stream().anyMatch(path::startsWith))) {
+                    throw new IllegalArgumentException("Built-in resource pack contains an unsupported resource: " + path);
+                }
+            }
+            this.packStackBottomToTop.add(builtinImages);
+        }
         final List<ResourcePack> orderedPacks = sourceServers == null ? ResourcePackStack.orderTopToBottom(resourcePacksTopToBottom) : resourcePacksTopToBottom;
         this.serverPacks.addAll(sourceServers == null ? orderedPacks : sourceServers);
-        if (sourceServers == null && BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks() != null) { // null if ran from ResourcePackConverterTest
-            this.packStackBottomToTop.addAll(BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks());
-        }
+        final List<ResourcePack> vanilla = sourceServers == null && BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks() != null
+                ? BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks().stream().filter(baseGameVersion::includes).toList() : List.of();
+        this.packStackBottomToTop.addAll(vanilla);
         for (int i = orderedPacks.size() - 1; i >= 0; i--) {
             this.packStackBottomToTop.add(orderedPacks.get(i));
         }
         this.packStackTopToBottom.addAll(orderedPacks);
-        if (sourceServers == null && BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks() != null) { // null if ran from ResourcePackConverterTest
-            for (int i = BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks().size() - 1; i >= 0; i--) {
-                this.packStackTopToBottom.add(BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks().get(i));
-            }
+        this.packStackTopToBottom.addAll(vanilla.reversed());
+
+        for (int i = selectedBuiltins.size() - 1; i >= 0; i--) {
+            this.packStackTopToBottom.add(selectedBuiltins.get(i));
         }
 
         this.texts = new TextDefinitions(this);
@@ -93,7 +120,7 @@ public class ResourcePackStorage implements StorableObject {
     }
 
     /** Reconstructs actor dependencies only. Complete source context remains available on the archive layers. */
-    public static ResourcePackStorage nativeActors(final List<NativeActorLibrary.Layer> layers) throws IOException {
+    public static ResourcePackStorage nativeActors(final List<NativeActorLibrary.Layer> layers, final BaseGameVersion baseGameVersion) throws IOException {
         final List<ResourcePack> topToBottom = new ArrayList<>();
         final Set<ResourcePack> servers = new HashSet<>();
         try {
@@ -107,12 +134,16 @@ public class ResourcePackStorage implements StorableObject {
                     servers.add(pack);
                 }
             }
-            final ResourcePackStorage storage = new ResourcePackStorage(topToBottom, servers);
+            final ResourcePackStorage storage = new ResourcePackStorage(topToBottom, List.of(), baseGameVersion, servers);
             storage.setLoadedOnJavaClient();
             return storage;
         } catch (final RuntimeException invalid) {
             throw new IOException("Invalid native actor resource pack", invalid);
         }
+    }
+
+    public BaseGameVersion getBaseGameVersion() {
+        return this.baseGameVersion;
     }
 
     public boolean isServerPack(final ResourcePack pack) {

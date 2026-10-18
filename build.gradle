@@ -12,6 +12,17 @@ tasks.withType(Jar).configureEach {
     manifest.attributes("Implementation-Vendor": "StackAnvil")
 }
 
+// Optional licensed native images are shared with platforms without a frontend asset provider.
+def builtinImages = providers.gradleProperty("bedrockBuiltinImages")
+if (builtinImages.present) {
+    processResources {
+        from(builtinImages.get()) {
+            into "assets/viabedrock"
+            rename { "builtin_images.zip" }
+        }
+    }
+}
+
 checkstyleMain {
     exclude("**/generated/**")
 }

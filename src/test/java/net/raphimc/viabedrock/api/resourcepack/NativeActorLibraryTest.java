@@ -83,7 +83,7 @@ class NativeActorLibraryTest {
         final ResourcePack lower = new ResourcePack(builtin);
         final ResourcePack upper = new ResourcePack(overlay);
         final var layers = NativeActorLibrary.resources(List.of(lower, upper), pack -> pack == upper);
-        final var storage = ResourcePackStorage.nativeActors(layers);
+        final var storage = ResourcePackStorage.nativeActors(layers, BaseGameVersion.CURRENT);
         final var packs = List.copyOf(storage.getPackStackTopToBottom());
         assertEquals(List.of(upper.key(), lower.key()), packs.stream().map(ResourcePack::key).toList());
         assertTrue(storage.isServerPack(packs.get(0)));
@@ -95,7 +95,7 @@ class NativeActorLibraryTest {
         final byte first = packs.get(0).content().get("entity/player.json")[0];
         layers.get(layers.size() - 1).resources().get("entity/player.json")[0] = 0;
         assertEquals(first, packs.get(0).content().get("entity/player.json")[0]);
-        assertThrows(IOException.class, () -> ResourcePackStorage.nativeActors(List.of(new NativeActorLibrary.Layer(true, Map.of()))));
+        assertThrows(IOException.class, () -> ResourcePackStorage.nativeActors(List.of(new NativeActorLibrary.Layer(true, Map.of())), BaseGameVersion.CURRENT));
     }
 
     private static InMemoryContent content(final long id) {

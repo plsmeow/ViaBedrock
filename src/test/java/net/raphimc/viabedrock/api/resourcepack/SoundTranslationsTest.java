@@ -8,6 +8,8 @@ package net.raphimc.viabedrock.api.resourcepack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
+
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.UUID;

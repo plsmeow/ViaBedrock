@@ -21,6 +21,7 @@ import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
@@ -29,6 +30,7 @@ import net.raphimc.viabedrock.api.resourcepack.http.BedrockPackDownloader;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.packet.ResourcePackClientResponse;
+import net.raphimc.viabedrock.protocol.provider.BuiltinResourcePackProvider;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackProvider;
 
 import java.net.URL;
@@ -53,6 +55,7 @@ public class ResourcePackLoadStateTracker extends StoredObject {
         return thread;
     }, null, true);
     private final CompletableFuture<Void> loadFuture = new CompletableFuture<>();
+    private volatile boolean builtinRequested;
     private volatile StackState stackState = StackState.PENDING;
     private ResourcePackExecutor downloadPreparationExecutor;
     private ResourcePackExecutor preparationExecutor;
@@ -107,9 +110,10 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     }
 
     public CompletableFuture<Void> loadRequestedResourcePacks() {
+        this.builtinRequested = true;
         if (this.requests.isEmpty()) {
             this.loadFuture.complete(null);
-            return this.loadFuture;
+            return this.loadedFuture();
         }
         final List<Callable<Void>> asyncTasks = new ArrayList<>();
         final List<ResourcePack.Key> downloadList = Collections.synchronizedList(new ArrayList<>());
@@ -179,7 +183,7 @@ public class ResourcePackLoadStateTracker extends StoredObject {
             this.loadFuture.completeExceptionally(e);
             return null;
         });
-        return this.loadFuture;
+        return this.loadedFuture();
     }
 
     public void loadUnrequestedResourcePacks(final ResourcePack.Key[] keys) {
@@ -205,6 +209,17 @@ public class ResourcePackLoadStateTracker extends StoredObject {
 
     public CompletableFuture<Void> loadedFuture() {
         return this.loadFuture;
+    }
+
+    public List<ResourcePack> loadBuiltinResourcePacks(final BaseGameVersion version) {
+        if (!this.builtinRequested) {
+            return List.of();
+        }
+        try {
+            return Via.getManager().getProviders().get(BuiltinResourcePackProvider.class).load(this.user(), version);
+        } catch (final Exception error) {
+            throw new CompletionException("Failed to load built-in resources", error);
+        }
     }
 
     public void markStackReceived(final boolean hasSelectedPacks) {

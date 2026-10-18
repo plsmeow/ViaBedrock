@@ -24,7 +24,7 @@ public final class NativeResourcePayloadPack {
 
     public static Content create(final ResourcePackStorage storage) {
         try {
-            final Content content = BedrockResourcePackPayloads.export(ProtocolConstants.BEDROCK_VERSION_NAME,
+            final Content content = BedrockResourcePackPayloads.export(storage.getBaseGameVersion().toString(),
                     storage.getPackStackBottomToTop(), storage::isServerPack);
             final JsonObject metadata = content.getJson("pack.mcmeta");
             final JsonObject pack = new JsonObject();

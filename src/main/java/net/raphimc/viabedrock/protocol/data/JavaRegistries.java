@@ -94,7 +94,7 @@ public final class JavaRegistries {
         for (String bedrockBiomeName : BedrockProtocol.MAPPINGS.getBedrockBiomes().keySet()) {
             final CompoundTag bedrockBiome = biomeDefinitions.getCompoundTag(Key.namespaced(bedrockBiomeName));
             final BiomeDefinitions.BiomeDefinition bedrockBiomeDefinition = resourcePackStorage.getBiomes().get(bedrockBiomeName);
-            final FogDefinitions.FogDefinition bedrockFogDefinition = bedrockBiomeDefinition != null ? resourcePackStorage.getFogs().get(bedrockBiomeDefinition.fog()) : null;
+            final FogDefinitions.FogDefinition bedrockFogDefinition = resourcePackStorage.getFogs().resolve(resourcePackStorage.getBiomes().fogBindings().getOrDefault(Key.namespaced(bedrockBiomeName), List.of()));
             if (bedrockBiome == null) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing biome definition for " + bedrockBiomeName);
                 continue;

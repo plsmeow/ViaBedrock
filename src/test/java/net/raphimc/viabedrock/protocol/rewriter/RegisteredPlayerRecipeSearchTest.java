@@ -9,6 +9,7 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
+import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
@@ -82,7 +83,7 @@ class RegisteredPlayerRecipeSearchTest {
         }, () -> fail("Unexpected secondary description")));
         layer.setAbility(AbilitiesIndex.Instabuild, true);
         final var empty = tracker.playerRecipeSearch("\0ignored");
-        assertEquals(2, empty.availability(BedrockItem.empty(), BedrockItem.empty(), null, false, true,
+        assertEquals(2, empty.availability(BedrockItem.empty(), BedrockItem.empty(), (Container) null, false, true,
                 () -> fail("Unexpected empty-query name"), () -> fail("Unexpected empty-query description")));
     }
 

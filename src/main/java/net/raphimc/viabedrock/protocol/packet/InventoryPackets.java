@@ -32,6 +32,7 @@ import net.raphimc.viabedrock.api.model.ServerSettingsFormMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerData;
 import net.raphimc.viabedrock.api.model.NativeContainerItems;
+import net.raphimc.viabedrock.api.model.NativeItemStackData;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 
@@ -106,14 +107,19 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransa
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
 import net.raphimc.viabedrock.protocol.model.ItemCooldown;
+import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
 import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.recipe.EnchantData;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
@@ -130,6 +136,7 @@ import net.raphimc.viabedrock.protocol.types.recipe.CraftingDataReader;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.logging.Level;
 
@@ -450,22 +457,33 @@ public final class InventoryPackets {
             wrapper.cancel();
             final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
             final int groups = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+            final List<CreativeCatalog.Group> creativeGroups = new ArrayList<>(groups);
             for (int i = 0; i < groups; i++) {
-                wrapper.read(Types.UNSIGNED_BYTE); // category
-                wrapper.read(BedrockTypes.STRING); // name
-                readCreativeItem(wrapper, itemRewriter); // icon
+                final int category = wrapper.read(Types.UNSIGNED_BYTE);
+                final String name = wrapper.read(BedrockTypes.STRING);
+                final BedrockItem icon = readCreativeItem(wrapper, itemRewriter);
+                creativeGroups.add(new CreativeCatalog.Group(category, name, icon, itemRewriter.javaItem(icon)));
             }
 
-            itemRewriter.clearCreativeItems();
             final int entries = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+            final List<CreativeCatalog.Entry> creativeEntries = new ArrayList<>(entries);
             for (int i = 0; i < entries; i++) {
-                wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // creative net ID
+                final int netId = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
                 final BedrockItem item = readCreativeItem(wrapper, itemRewriter);
-                wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // group index
+                final int groupIndex = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
                 if (!item.isEmpty()) {
-                    itemRewriter.addCreativeItem(item);
+                    final Item javaItem = itemRewriter.javaItem(item);
+                    if (javaItem.isEmpty()) {
+                        continue;
+                    }
+                    final String bedrockName = itemRewriter.itemIdentifier(item);
+                    final String javaName = BedrockProtocol.MAPPINGS.getJavaItems().inverse().get(javaItem.identifier());
+                    final boolean canonical = Objects.equals(bedrockName, javaName);
+                    creativeEntries.add(new CreativeCatalog.Entry(netId, groupIndex, item, javaItem,
+                            !canonical, canonical));
                 }
             }
+            itemRewriter.setCreativeCatalog(creativeGroups, creativeEntries);
         });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.CONTAINER_OPEN,
@@ -1303,41 +1321,7 @@ public final class InventoryPackets {
         protocol.registerServerbound(
                 ServerboundPackets26_3.SET_CREATIVE_MODE_SLOT,
                 null,
-                wrapper -> {
-                    wrapper.cancel();
-                    final int javaSlot = wrapper.read(Types.SHORT);
-                    final Item javaItem = wrapper.read(VersionedTypes.V26_3.lengthPrefixedItem);
-
-                    final InventoryTracker inventoryTracker =
-                            wrapper.user().get(InventoryTracker.class);
-                    final InventoryContainer inventory = inventoryTracker.getInventoryContainer();
-                    if (javaSlot < 5 || javaSlot > 45
-                            || inventoryTracker.getPendingCloseContainer() != null) {
-                        PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventory);
-                        return;
-                    }
-                    final Container target = javaSlot < 9
-                            ? inventoryTracker.getArmorContainer()
-                            : javaSlot == 45 ? inventoryTracker.getOffhandContainer() : inventory;
-                    final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
-                    final BedrockItem creativeItem =
-                            javaItem.isEmpty() ? BedrockItem.empty() : itemRewriter.creativeItem(javaItem);
-                    final int slot = target.bedrockSlot(javaSlot);
-                    if (creativeItem == null) {
-                        PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventory);
-                        return;
-                    }
-                    final BedrockItem previousItem = target.getItem(slot);
-                    if (creativeItem.isEmpty() && previousItem.isEmpty()) {
-                        return;
-                    }
-                    final BedrockInventoryTransaction transaction = creativeSlotTransaction(
-                            target.containerId() & 0xFF, slot, previousItem, creativeItem);
-                    final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
-                    packet.write(wrapper.user().get(InventoryTransactionRewriter.class).getInventoryTransactionType(), transaction);
-                    packet.sendToServer(BedrockProtocol.class);
-                    target.setItem(slot, creativeItem.copy());
-                });
+                InventoryPackets::handleCreativeSlotPacket);
         protocol.registerServerbound(
                 ServerboundPackets26_3.CUSTOM_CLICK_ACTION,
                 ServerboundBedrockPackets.MODAL_FORM_RESPONSE,
@@ -1471,7 +1455,7 @@ public final class InventoryPackets {
                                     if (container == null) {
                                         if (containerId == ContainerID.CONTAINER_ID_INVENTORY.getValue()) {
                                             wrapper.user().get(InventoryRequestTracker.class)
-                                                    .clearQueuedInteractions();
+                                                    .clearQueuedScreenInteractions();
                                         }
                                         wrapper.cancel();
                                         return;
@@ -2087,31 +2071,129 @@ public final class InventoryPackets {
         return name == null ? "tile.enchanting_table.name" : "container." + name;
     }
 
-    static BedrockInventoryTransaction creativeSlotTransaction(
-            final int containerId, final int slot, final BedrockItem previousItem, final BedrockItem creativeItem) {
-        final InventorySource creativeSource = new InventorySource(
-                InventorySourceType.Creative_Inventory,
-                ContainerID.CONTAINER_ID_NONE.getValue(),
-                InventorySourceFlags.No_Flag);
-        final List<InventoryActionData> actions = new ArrayList<>(3);
-        if (!previousItem.isEmpty()) {
-            actions.add(new InventoryActionData(
-                    creativeSource, 0, BedrockItem.empty(), previousItem));
+    static void handleCreativeSlotPacket(final PacketWrapper wrapper) {
+        wrapper.cancel();
+        final int javaSlot = wrapper.read(Types.SHORT);
+        final Item javaItem = wrapper.read(VersionedTypes.V26_3.lengthPrefixedItem);
+
+        final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
+        final InventoryRequestTracker requests = wrapper.user().get(InventoryRequestTracker.class);
+        if (requests.hasPending() || requests.isWaitingForLegacyOffhand()
+                || requests.isWaitingForInventoryOpen()
+                || inventoryTracker.getPendingCloseContainer() != null) {
+            if (!requests.queueCreativeSlot(inventoryTracker.getInventoryContainer(), javaSlot, javaItem)) {
+                PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventoryTracker.getInventoryContainer());
+            }
+            return;
+        }
+        if (!handleCreativeSlot(wrapper.user(), javaSlot, javaItem)) {
+            PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventoryTracker.getInventoryContainer());
+        }
+    }
+
+    public static boolean handleCreativeSlot(final UserConnection user, final int javaSlot, final Item javaItem) {
+        final InventoryTracker tracker = user.get(InventoryTracker.class);
+        final InventoryContainer inventory = tracker.getInventoryContainer();
+        final boolean dropping = javaSlot == -1;
+        if ((!dropping && (javaSlot < 5 || javaSlot > 45)) || dropping && javaItem.isEmpty()
+                || tracker.getPendingCloseContainer() != null) {
+            return false;
+        }
+        final EntityTracker entities = user.get(EntityTracker.class);
+        final var player = entities != null ? entities.getClientPlayer() : null;
+        final GameType mode = player != null ? player.gameType() : GameType.Undefined;
+        if (!GameTypeRewriter.isCreativeMode(mode, mode == GameType.Default
+                ? user.get(GameSessionStorage.class).getLevelGameType() : GameType.Undefined)) {
+            return false;
+        }
+        final Container target = dropping ? inventory : javaSlot < 9 ? tracker.getArmorContainer()
+                : javaSlot == 45 ? tracker.getOffhandContainer() : inventory;
+        final int slot = dropping ? -1 : target.bedrockSlot(javaSlot);
+        final CreativeCatalog.Entry entry = javaItem.isEmpty() ? null
+                : user.get(ItemRewriter.class).creativeCatalog().creativeEntry(javaItem);
+        if (!javaItem.isEmpty() && (entry == null || javaItem.amount() < 1 || javaItem.amount() > Math.min(255,
+                user.get(ItemRewriter.class).maxStackSize(entry.bedrockItem())))) {
+            return false;
+        }
+        final BedrockItem creativeItem = javaItem.isEmpty() ? BedrockItem.empty() : entry.bedrockItem().copy();
+        if (!creativeItem.isEmpty()) {
+            creativeItem.setAmount(javaItem.amount());
+        }
+        if (dropping ? creativeItem.itemLockMode() != 0
+                : !target.canPlaceItem(slot, creativeItem, creativeItem.amount())) {
+            return false;
+        }
+        final Container current = tracker.getCurrentContainer();
+        if (current != null && !(current instanceof InventoryContainer)) {
+            return false;
+        }
+        final BedrockItem previous = dropping ? BedrockItem.empty() : target.getItem(slot);
+        if (!dropping && (previous.isEmpty() && creativeItem.isEmpty()
+                || previous.amount() == creativeItem.amount()
+                    && NativeItemStackData.fromItem(previous).equals(NativeItemStackData.fromItem(creativeItem)))) {
+            return true;
+        }
+        if (current == null) {
+            final InventoryRequestTracker requests = user.get(InventoryRequestTracker.class);
+            if (!requests.queueCreativeSlot(inventory, javaSlot, javaItem)) {
+                return false;
+            }
+            if (requests.beginInventoryOpen()) {
+                requests.openPlayerInventoryTemporarily();
+                final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, user);
+                ClientPlayerPackets.writeOpenInventoryInteraction(interact,
+                        user.get(EntityTracker.class).getClientPlayer().runtimeId());
+                interact.sendToServer(BedrockProtocol.class);
+            }
+            return true;
+        }
+        if (!previous.isEmpty() && (previous.netId() == null || !target.canDiscardItem(slot, previous.amount()))) {
+            return false;
+        }
+        final InventoryRequestTracker requests = user.get(InventoryRequestTracker.class);
+        final int requestId = requests.nextRequestId();
+        final ItemStackRequestInfo request = new ItemStackRequestInfo(requestId,
+                creativeSlotActions(target, slot, previous,
+                        creativeItem, entry == null ? 0 : entry.netId(), requestId),
+                List.of(), TextProcessingEventOrigin.unknown);
+        requests.addRequest(new InventoryRequestStorage(request, 0,
+                tracker.getHudContainer().copy(), List.of(target.copy())));
+        if (!dropping) {
+            requests.setPredictingClick(true);
+            try {
+                target.setItem(slot, creativeItem.copy());
+            } finally {
+                requests.setPredictingClick(false);
+            }
+        }
+        PacketFactory.sendBedrockInventoryRequest(user, new ItemStackRequestInfo[] {request});
+        PacketFactory.sendJavaContainerSetContent(user, inventory);
+        return true;
+    }
+
+    static List<ItemStackRequestAction> creativeSlotActions(final Container container,
+            final int slot, final BedrockItem previous, final BedrockItem creativeItem,
+            final int creativeId, final int requestId) {
+        final List<ItemStackRequestAction> actions = new ArrayList<>();
+        if (!creativeItem.isEmpty()) {
+            actions.add(new ItemStackRequestAction.CraftCreativeAction(creativeId, 1));
+            actions.add(new ItemStackRequestAction.CraftResultsDeprecatedAction(List.of(creativeItem.copy()), 1));
+        }
+        if (!previous.isEmpty()) {
+            actions.add(new ItemStackRequestAction.DestroyAction(previous.amount(),
+                    container.requestSlotInfo(slot, previous.netId())));
         }
         if (!creativeItem.isEmpty()) {
-            actions.add(new InventoryActionData(
-                    creativeSource, 1, creativeItem, BedrockItem.empty()));
+            final ItemStackRequestSlotInfo output = new ItemStackRequestSlotInfo(
+                    new FullContainerName(ContainerEnumName.CreatedOutputContainer, null), (byte) 50, requestId);
+            if (slot == -1) {
+                actions.add(new ItemStackRequestAction.DropAction(creativeItem.amount(), output, false));
+            } else {
+                actions.add(new ItemStackRequestAction.PlaceAction(creativeItem.amount(), output,
+                        container.requestSlotInfo(slot, 0)));
+            }
         }
-        actions.add(new InventoryActionData(
-                new InventorySource(
-                        InventorySourceType.Container_Inventory,
-                        containerId,
-                        InventorySourceFlags.No_Flag),
-                slot, previousItem, creativeItem));
-        return new BedrockInventoryTransaction(
-                0, null, actions,
-                ComplexInventoryTransaction_Type.NormalTransaction,
-                new InventoryTransactionData.NormalTransactionData());
+        return actions;
     }
 
     public static boolean handleLegacyOffhandClick(final UserConnection user, final Container container,

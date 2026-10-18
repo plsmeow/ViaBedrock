@@ -19,6 +19,7 @@ import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
+import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;
@@ -130,7 +131,7 @@ class RegisteredPlayerRecipeAvailabilityTest {
         final var context = PlayerRecipeAvailabilityTest.context(false, IDENTIFIER_BASE);
         final var tracker = new CraftingDataTracker(context.items().user());
         final var output = item(1);
-        assertEquals(3, tracker.playerRecipeAvailability(BedrockItem.empty(), output, null, false, true));
+        assertEquals(3, tracker.playerRecipeAvailability(BedrockItem.empty(), output, (Container) null, false, true));
         assertEquals(3, tracker.playerRecipeAvailability(output, BedrockItem.empty(), context.owner().copy(), false, true));
         tracker.updateCraftingDataList(List.of(recipe(RecipeType.SHAPED, 1, 3, 1,
                 List.of(name(1, 1), new ItemDescriptor.InvalidDescriptor(), new ItemDescriptor.InvalidDescriptor()))), true);
@@ -278,7 +279,7 @@ class RegisteredPlayerRecipeAvailabilityTest {
         abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Instabuild, false);
         when(rules.getGameRule("recipesUnlock")).thenReturn(false);
         // The disabled rule skips context production and the invalid output skips source capture.
-        assertEquals(3, tracker.playerRecipeCategoryAvailability(BedrockItem.empty(), item(1), null, true, true));
+        assertEquals(3, tracker.playerRecipeCategoryAvailability(BedrockItem.empty(), item(1), (Container) null, true, true));
         tracker.updateCraftingDataList(List.of(), true);
         assertEquals(3, tracker.playerRecipeCategoryAvailability(item(1), item(1), context.owner(), false, true));
         abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Instabuild, true);

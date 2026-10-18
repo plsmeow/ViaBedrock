@@ -91,6 +91,26 @@ class PlayerInventoryScreenTrackerTest {
     }
 
     @Test
+    void deferredScreenWaitsForTheFirstNativePresentationBeforeItBecomesReady() throws Exception {
+        try (var f = new Fixture()) {
+            f.user.get(ChannelStorage.class).addChannels(List.of(PlayerInventoryScreenReady.CHANNEL));
+            final var presentation = mock(NativePlayerRecipeState.class);
+            when(presentation.awaitsPublication(1)).thenReturn(true);
+            f.storage.put(NativePlayerRecipeState.class, presentation);
+            f.screens.request(new PlayerInventoryScreenRequest(1, true), true);
+            f.acknowledge();
+            f.screens.tick(System.nanoTime());
+            // The Java inventory would otherwise show until the native collections settle.
+            assertTrue(f.readyScreens().isEmpty());
+            f.screens.presentationSettled(2);
+            assertTrue(f.readyScreens().isEmpty());
+            when(presentation.awaitsPublication(1)).thenReturn(false);
+            f.screens.presentationSettled(1);
+            assertEquals(List.of(1L), f.readyScreens());
+        }
+    }
+
+    @Test
     void cancelledDeferredScreenNeverBecomesReadyOnLateAcknowledgement() throws Exception {
         try (var f = new Fixture()) {
             f.user.get(ChannelStorage.class).addChannels(List.of(PlayerInventoryScreenReady.CHANNEL));

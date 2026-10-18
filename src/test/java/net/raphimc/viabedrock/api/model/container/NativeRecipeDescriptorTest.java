@@ -32,12 +32,36 @@ import java.util.Set;
 import java.util.HashMap;
 import java.util.stream.IntStream;
 import java.util.Map;
+import java.util.LinkedHashSet;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.GZIPInputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class NativeRecipeDescriptorTest {
+
+    @Test
+    void taggedAndAliasedPreviewsPreferTheSourceFamilyWithoutRetainingSourceCounts() {
+        final NativeItemDefinitions.Definition<?> oak = Mockito.mock(NativeItemDefinitions.Definition.class);
+        final NativeItemDefinitions.Definition<?> birch = Mockito.mock(NativeItemDefinitions.Definition.class);
+        Mockito.when(oak.identifier()).thenReturn("minecraft:oak_planks");
+        Mockito.when(birch.identifier()).thenReturn("minecraft:birch_planks");
+        final var registry = Mockito.mock(NativeRecipeDescriptor.Registry.class);
+        Mockito.when(registry.tagMembers("test:planks")).thenReturn(new LinkedHashSet<>(List.of(birch, oak)));
+        final var tag = NativeRecipeDescriptor.resolveTag("test:planks", registry);
+        assertSame(oak, tag.preview(registry, "oak", 64).descriptor().definition());
+        assertEquals(1, tag.preview(registry, "oak", 64).amount());
+        assertSame(birch, tag.preview(registry, "missing", 64).descriptor().definition());
+        Mockito.when(registry.aliasMembers("test:alias")).thenReturn(List.of("birch", "oak"));
+        Mockito.doReturn(birch).when(registry).aliasMember("birch");
+        Mockito.doReturn(oak).when(registry).aliasMember("oak");
+        final var alias = new NativeRecipeDescriptor.ComplexAlias("test:alias", oak);
+        assertSame(birch, alias.preview(registry, "birch", 64).descriptor().definition());
+        final var ordinary = new NativeRecipeDescriptor.Ordinary(oak, (short) 7).preview(registry, "birch", 4);
+        assertSame(oak, ordinary.descriptor().definition());
+        assertEquals(7, ordinary.descriptor().metadata());
+        assertEquals(4, ordinary.amount());
+    }
 
     @Test
     void admittedTagsKeepMatchingIndependentlyOfLaterIndexEmptiness() {

@@ -18,6 +18,13 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
+import net.raphimc.viabedrock.api.model.NativeBundleAction;
+import net.raphimc.viabedrock.api.model.NativeCookingBundleAction;
+import net.raphimc.viabedrock.api.model.NativeCookingBundleResult;
+import net.raphimc.viabedrock.api.model.NativeBundleResult;
+import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
+import net.raphimc.viabedrock.protocol.storage.NativePlayerRecipeState;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
 import net.raphimc.viabedrock.protocol.storage.PlayerInventoryScreenTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
@@ -276,6 +283,67 @@ public final class MultiStatePackets {
                     result.send(BedrockProtocol.class);
                 } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
                     // A malformed source command cannot start or replace a transfer gesture.
+                }
+            }
+            return;
+        }
+        if (channel.equals(NativeCookingBundleAction.CHANNEL)) {
+            if (NativeCookingUiState.bundlesEnabled(wrapper.user())) {
+                try {
+                    final var action = wrapper.read(NativeCookingBundleAction.TYPE);
+                    final var state = wrapper.user().get(NativeCookingUiState.class);
+                    final var outcome = state.handleBundleAction(action);
+                    NativeCookingUiState.sendUpdate(wrapper.user());
+                    final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                    result.write(Types.STRING, NativeCookingBundleResult.CHANNEL);
+                    result.write(NativeCookingBundleResult.TYPE,
+                            NativeCookingBundleResult.reply(action, outcome == null ? null : outcome.successful(), state.current(action.source())));
+                    result.send(BedrockProtocol.class);
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Bundle inputs cannot replace the cooking publication's source authority.
+                }
+            }
+            return;
+        }
+        if (channel.equals(NativeBundleAction.CHANNEL) || channel.equals(NativeBundleAction.SELECTION_CHANNEL)) {
+            final var state = wrapper.user().get(NativePlayerRecipeState.class);
+            if (state != null && state.actionsEnabled()) {
+                try {
+                    final var action = wrapper.read(channel.equals(NativeBundleAction.SELECTION_CHANNEL) ? NativeBundleAction.SELECTION_TYPE : NativeBundleAction.TYPE);
+                    final var outcome = state.handleBundleAction(action);
+                    state.tick();
+                    final var message = state.publication();
+                    final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                    final var reply = NativeBundleResult.reply(action, message == null ? 0 : message.revision(), outcome == null ? null : outcome.successful());
+                    if (wrapper.user().get(ChannelStorage.class).hasChannel(NativeBundleResult.CHANNEL)) {
+                        result.write(Types.STRING, NativeBundleResult.CHANNEL);
+                        result.write(NativeBundleResult.TYPE, reply);
+                    } else {
+                        result.write(Types.STRING, NativePlayerInventoryResult.CHANNEL);
+                        result.write(NativePlayerInventoryResult.TYPE, reply.result());
+                    }
+                    result.send(BedrockProtocol.class);
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Invalid bundle inputs cannot choose another opening's sources.
+                }
+            }
+            return;
+        }
+        if (channel.equals(NativePlayerInventoryAction.CHANNEL) || channel.equals(NativePlayerInventoryAction.AUTO_DESTROY_CHANNEL)) {
+            final var state = wrapper.user().get(NativePlayerRecipeState.class);
+            if (state != null && state.actionsEnabled()) {
+                try {
+                    final var action = wrapper.read(NativePlayerInventoryAction.TYPE);
+                    final boolean accepted = action.channel().equals(channel) && state.handleAction(action);
+                    state.tick();
+                    final var message = state.publication();
+                    final var result = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                    result.write(Types.STRING, NativePlayerInventoryResult.CHANNEL);
+                    result.write(NativePlayerInventoryResult.TYPE, new NativePlayerInventoryResult(action.opening(), action.generation(),
+                            action.request(), message == null ? 0 : message.revision(), accepted));
+                    result.send(BedrockProtocol.class);
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Invalid or stale controls cannot choose a replacement opening's recipe.
                 }
             }
             return;

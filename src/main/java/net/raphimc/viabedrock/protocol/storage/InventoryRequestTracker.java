@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.nbt.tag.IntTag;
@@ -469,6 +470,10 @@ public class InventoryRequestTracker extends StoredObject {
 
     public boolean queueButtonClick(final Container container, final int button) {
         return this.queueInteraction(new QueuedButtonClick(container, button));
+    }
+
+    public boolean queueCreativeSlot(final InventoryContainer inventory, final int javaSlot, final Item item) {
+        return this.queueInteraction(new QueuedCreativeSlot(this.user(), inventory, javaSlot, item.copy()));
     }
 
     boolean queueInteraction(final QueuedInteraction interaction) {
@@ -1101,6 +1106,25 @@ public class InventoryRequestTracker extends StoredObject {
         }
 
         boolean apply();
+    }
+
+    private record QueuedCreativeSlot(UserConnection user, InventoryContainer container, int javaSlot,
+                                      Item item) implements QueuedInteraction {
+
+        @Override
+        public boolean isScreenInteraction() {
+            return false;
+        }
+
+        @Override
+        public boolean isValid(final InventoryTracker tracker) {
+            return tracker.getInventoryContainer() == this.container;
+        }
+
+        @Override
+        public boolean apply() {
+            return InventoryPackets.handleCreativeSlot(this.user, this.javaSlot, this.item);
+        }
     }
 
     private record QueuedClick(UserConnection user, Container container, int revision, short slot, byte button,

@@ -7,6 +7,8 @@ package net.raphimc.viabedrock.protocol.model;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
+import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
+import net.raphimc.viabedrock.api.model.container.NativeStoragePolicy;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeKey;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeDescriptor;
 import net.raphimc.viabedrock.api.model.NativeItemNames;
@@ -182,6 +184,12 @@ public final class ItemRegistry {
     public ItemStorageProperties storageProperties(final BedrockItem item) {
         final var definition = this.definition(item);
         return definition != null ? ((ItemDefinitionProperties) definition.receiver()).storage() : ItemStorageProperties.NONE;
+    }
+
+    public NativeStoragePolicy storagePolicy(final BedrockItem item, final NativeRecipeDescriptor.Registry registry,
+                                             final Integer molangVersion) {
+        final var definition = this.definition(item);
+        return definition != null ? ((ItemDefinitionProperties) definition.receiver()).storagePolicy(registry, molangVersion) : null;
     }
 
     public int creativeCategory(final int id) {

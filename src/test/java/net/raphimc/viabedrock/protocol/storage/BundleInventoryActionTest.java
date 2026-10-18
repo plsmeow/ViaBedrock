@@ -15,6 +15,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.NativeStoragePolicy;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -28,6 +29,10 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
+import net.raphimc.viabedrock.protocol.model.ItemStoragePolicy;
+import net.raphimc.viabedrock.protocol.model.ItemStorageProperties;
+import net.raphimc.viabedrock.protocol.model.NativeRecipeRegistry;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.model.inventory.*;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
@@ -44,6 +49,62 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class BundleInventoryActionTest {
+
+    @Test
+    void boundStorageFiltersAdmitAndRejectBothJavaInsertionDirectionsBeforePrediction() throws Exception {
+        for (final boolean heldOnCursor : new boolean[]{false, true}) {
+            final var f = new Fixture();
+            final var bundle = f.bundle(0);
+            final var root = bundleItem(0);
+            final var rewriter = (ItemRewriter) f.storage.get(ItemRewriter.class);
+            final var items = rewriter.getItemRegistry();
+            final var policy = NativeStoragePolicy.bind(new ItemStoragePolicy(64, true, List.of(),
+                    List.of(Map.of("name", "minecraft:diamond"))), new NativeRecipeRegistry(items, mock(BlockStateRewriter.class)), null);
+            assertNotNull(policy);
+            when(rewriter.nativeStoragePolicy(any())).thenReturn(policy);
+            when(rewriter.recipeDescriptor(any())).thenAnswer(call -> items.recipeDescriptor(call.getArgument(0), null));
+            final var source = heldOnCursor ? f.screen : f.inventory.getHudContainer();
+            final int slot = heldOnCursor ? 1 : 0;
+            if (heldOnCursor) {
+                f.inventory.getHudContainer().setItem(0, root);
+            } else {
+                f.screen.setItem(0, root);
+            }
+            source.setItem(slot, item(306, 4, 4));
+            assertNull(f.click(heldOnCursor ? 1 : 0, 0, ContainerInput.PICKUP));
+            assertEquals(4, source.getItem(slot).amount());
+            assertEquals(4, source.getItem(slot).netId());
+            assertEquals(0, f.nonempty(bundle));
+            assertFalse(f.requests.hasPending());
+            source.setItem(slot, item(523, 3, 5));
+            assertNotNull(f.click(heldOnCursor ? 1 : 0, 0, ContainerInput.PICKUP));
+            assertTrue(source.getItem(slot).isEmpty());
+            assertEquals(523, bundle.getItem(0).identifier());
+            assertEquals(3, bundle.getItem(0).amount());
+            assertTrue(f.requests.hasPending());
+            verify(rewriter, times(2)).nativeStoragePolicy(same(root));
+        }
+    }
+
+    @Test
+    void knownNoNestingPolicyRejectsAnIdentifiedStorageItemBeforeJavaPrediction() throws Exception {
+        final var f = new Fixture();
+        final var bundle = f.bundle(0);
+        f.bundle(1);
+        f.screen.setItem(0, bundleItem(0));
+        f.inventory.getHudContainer().setItem(0, bundleItem(1));
+        final var rewriter = (ItemRewriter) f.storage.get(ItemRewriter.class);
+        final var policy = NativeStoragePolicy.bind(new ItemStoragePolicy(64, false, List.of(), List.of()),
+                new NativeRecipeRegistry(rewriter.getItemRegistry(), mock(BlockStateRewriter.class)), null);
+        when(rewriter.nativeStoragePolicy(any())).thenReturn(policy);
+        final var properties = mock(ItemRegistry.class);
+        when(properties.storageProperties(any())).thenReturn(new ItemStorageProperties(true, 4, 64));
+        when(rewriter.getItemRegistry()).thenReturn(properties);
+        assertNull(f.click(0, 0, ContainerInput.PICKUP));
+        assertEquals(101, f.inventory.getHudContainer().getItem(0).netId());
+        assertEquals(0, f.nonempty(bundle));
+        assertFalse(f.requests.hasPending());
+    }
 
     @BeforeAll
     static void initializeStructuredDataKeys() throws ClassNotFoundException {

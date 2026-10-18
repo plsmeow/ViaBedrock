@@ -354,6 +354,10 @@ public class InventoryTracker extends StoredObject {
             screens.tick(System.nanoTime());
         }
         this.user().get(InventoryRequestTracker.class).tick();
+        final var playerRecipes = this.user().get(NativePlayerRecipeState.class);
+        if (playerRecipes != null) {
+            playerRecipes.tick();
+        }
         if (this.currentContainer != null && this.currentContainer.position() != null) {
             if (this.currentContainer.type() == ContainerType.INVENTORY) {
                 return;
@@ -457,6 +461,19 @@ public class InventoryTracker extends StoredObject {
         } else {
             throw new IllegalArgumentException("Container has no native crafting input collection");
         }
+        return this.craftingSources(grid, includeCursor);
+    }
+
+    /** Read-only presentation data; item actions still require an acknowledged container owner. */
+    public List<NativeRecipeCounter.Source> playerCraftingSources(final boolean includeCursor) {
+        final List<BedrockItem> grid = new ArrayList<>();
+        for (int slot = 28; slot <= 31; slot++) {
+            grid.add(this.hudContainer.getItem(slot));
+        }
+        return this.craftingSources(grid, includeCursor);
+    }
+
+    private List<NativeRecipeCounter.Source> craftingSources(final List<BedrockItem> grid, final boolean includeCursor) {
         final List<BedrockItem> inventory = Arrays.asList(this.inventoryContainer.getItems());
         return List.of(
                 new NativeRecipeCounter.Source(ContainerEnumName.CraftingInputContainer, grid),
@@ -482,6 +499,10 @@ public class InventoryTracker extends StoredObject {
         this.currentContainerGeneration = generation;
         this.currentContainerOpenContext = openContext;
         this.updateInventoryOptions();
+        final var playerRecipes = this.user() == null ? null : this.user().get(NativePlayerRecipeState.class);
+        if (playerRecipes != null) {
+            playerRecipes.containerOpened(container);
+        }
     }
 
     private void updateInventoryOptions() {

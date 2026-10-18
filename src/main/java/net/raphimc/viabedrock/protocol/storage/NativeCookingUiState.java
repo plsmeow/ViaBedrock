@@ -19,6 +19,11 @@ import net.raphimc.viabedrock.api.model.NativeCookingSourceAction;
 import net.raphimc.viabedrock.api.model.NativeCookingSourceResult;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
+import net.raphimc.viabedrock.api.model.NativeCookingBundleAction;
+import net.raphimc.viabedrock.api.model.NativeCookingBundleResult;
+import net.raphimc.viabedrock.api.model.container.NativeBundleInputSession;
+import net.raphimc.viabedrock.api.model.container.NativeBundleActionSession;
+import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.model.NativeCookingQuery;
 import net.raphimc.viabedrock.api.model.NativeCookingQueryResult;
 import net.raphimc.viabedrock.api.model.NativeCookingAction;
@@ -87,6 +92,8 @@ public final class NativeCookingUiState extends StoredObject {
     private boolean holdsAdvertised;
     private boolean sourcesAdvertised;
     private NativeCookingSourceAction sourceDrawing;
+    private boolean bundlesAdvertised;
+    private NativeBundleInputSession bundleInputs;
     private final Map<CookingUi.Family, String> queries = new EnumMap<>(CookingUi.Family.class);
 
     public NativeCookingUiState(final UserConnection user) {
@@ -138,6 +145,26 @@ public final class NativeCookingUiState extends StoredObject {
         this.sourcesAdvertised = available;
     }
 
+    public static boolean bundlesEnabled(final UserConnection user) {
+        return actionsEnabled(user) && user.get(ChannelStorage.class).hasChannel(NativeCookingBundleResult.CHANNEL);
+    }
+
+    private void refreshBundleCapability() {
+        final boolean available = bundlesEnabled(this.user());
+        if (this.user().getProtocolInfo().getClientState() != State.PLAY) {
+            this.bundlesAdvertised = false;
+            return;
+        }
+        if (available == this.bundlesAdvertised) {
+            return;
+        }
+        final var packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user());
+        packet.write(Types.STRING, available ? "minecraft:register" : "minecraft:unregister");
+        packet.write(Types.REMAINING_BYTES, NativeCookingBundleAction.CHANNEL.getBytes(StandardCharsets.UTF_8));
+        packet.send(BedrockProtocol.class);
+        this.bundlesAdvertised = available;
+    }
+
     private void refreshHoldCapability() {
         final boolean available = holdsEnabled(this.user());
         if (!available) {
@@ -175,6 +202,7 @@ public final class NativeCookingUiState extends StoredObject {
 
     public void refreshActionCapability() {
         this.refreshSourceCapability();
+        this.refreshBundleCapability();
         this.refreshQueryCapability();
         this.refreshHoldCapability();
         if (this.user().getProtocolInfo().getClientState() != State.PLAY) {
@@ -513,6 +541,31 @@ public final class NativeCookingUiState extends StoredObject {
         }
     }
 
+    public NativeBundleActionSession.Outcome handleBundleAction(final NativeCookingBundleAction action) {
+        if (this.handlingAction || this.publishing || !bundlesEnabled(this.user())
+                || !this.current(action.source()) || action.requestSequence() <= this.lastRequestSequence
+                || this.gesture != null || this.focus != null || this.heldQuantity != null) {
+            return null;
+        }
+        final var requests = this.user().get(InventoryRequestTracker.class);
+        if (!requests.canStartRecipePlacement() || requests.isPredictingClick()) {
+            return null;
+        }
+        this.handlingAction = true;
+        this.lastRequestSequence = action.requestSequence();
+        try {
+            final var outcome = this.bundleInputs == null ? null : this.bundleInputs.execute(action);
+            if (outcome != null) {
+                final var inventory = this.user().get(InventoryTracker.class);
+                PacketFactory.sendJavaContainerSetContent(this.user(), this.container);
+                PacketFactory.sendJavaContainerSetContent(this.user(), inventory.getInventoryContainer());
+            }
+            return outcome;
+        } finally {
+            this.handlingAction = false;
+        }
+    }
+
     /** Search and recipe commands share one ordered input stream for this opening. */
     public boolean handleQuery(final NativeCookingQuery query) {
         if (this.handlingAction || this.publishing || !queriesEnabled(this.user())
@@ -621,7 +674,8 @@ public final class NativeCookingUiState extends StoredObject {
             return false;
         }
         final var inventory = this.user().get(InventoryTracker.class);
-        return !this.searchDirty && this.container.serverRevision() == this.message.menuRevision()
+        return !this.searchDirty && (this.bundleInputs == null || this.bundleInputs.current())
+                && this.container.serverRevision() == this.message.menuRevision()
                 && inventory.getInventoryContainer().serverRevision() == this.message.inventoryRevision()
                 && inventory.getHudContainer().serverRevision() == this.message.cursorRevision()
                 && Arrays.equals(this.stationItems, this.container.getItems())
@@ -733,6 +787,7 @@ public final class NativeCookingUiState extends StoredObject {
         this.cursorItems = cursorItems;
         this.dataRevision = this.container.serverDataRevision();
         this.message = next;
+        this.bundleInputs = NativeBundleInputSession.capture(this.user(), next);
         this.searchDirty = false;
         return next;
     }
@@ -784,6 +839,7 @@ public final class NativeCookingUiState extends StoredObject {
         this.ui = null;
         this.options = null;
         this.message = null;
+        this.bundleInputs = null;
         this.stationItems = null;
         this.playerItems = null;
         this.cursorItems = null;

@@ -158,6 +158,45 @@ public final class NativeRecipeCounter {
         return partial || selectedOutput.getAsBoolean() ? 2 : 3;
     }
 
+    /** Candidate order is already the recipe owner's native priority order. */
+    public static int select(final List<Candidate> candidates, final boolean workbench, final List<Source> sources,
+                             final ToIntFunction<BedrockItem> descriptorHash) {
+        int bestCount = -1;
+        int bestPartial = -1;
+        int counted = -1;
+        int partial = -1;
+        for (int index = 0; index < candidates.size(); index++) {
+            final var candidate = candidates.get(index);
+            if (candidate.requiresCraftingTable && !workbench) {
+                continue;
+            }
+            final int ingredientCount = candidate.recipe.ingredientCount();
+            if (!hasIngredient(candidate.recipe, ingredientCount)) {
+                continue;
+            }
+            final var round = count(candidate.recipe, ingredientCount, sources, descriptorHash).rounds.getFirst();
+            int minimum = Integer.MAX_VALUE;
+            int matched = 0;
+            for (int position = 0; position < round.size(); position++) {
+                if (!candidate.recipe.emptyIngredient(position)) {
+                    minimum = Math.min(minimum, round.get(position).amount);
+                    if (round.get(position).amount > 0) {
+                        matched++;
+                    }
+                }
+            }
+            if (minimum > bestCount) {
+                bestCount = minimum;
+                counted = index;
+            }
+            if (matched > bestPartial) {
+                bestPartial = matched;
+                partial = index;
+            }
+        }
+        return bestCount > 0 ? counted : partial;
+    }
+
     private static boolean hasIngredient(final Recipe recipe, final int ingredientCount) {
         for (int position = 0; position < ingredientCount; position++) {
             if (!recipe.emptyIngredient(position)) {
@@ -166,6 +205,80 @@ public final class NativeRecipeCounter {
         }
         return false;
     }
+
+    /** Count outputs across candidates without spending the same source descriptor twice. */
+    public static Quantity quantity(final List<Production> candidates,
+                                    final List<Source> sources, final ToIntFunction<BedrockItem> descriptorHash) {
+        final Map<Location, BedrockItem> stacks = new HashMap<>();
+        final Map<Integer, Integer> available = new HashMap<>();
+        for (final Source source : sources) {
+            for (int slot = 0; slot < source.items.size(); slot++) {
+                final BedrockItem item = source.items.get(slot);
+                stacks.put(new Location(source.collection, slot), item);
+                if (item.amount() != 0 && RecipeIngredientMatcher.eligible(item)) {
+                    available.merge(descriptorHash.applyAsInt(item), item.amount(), Integer::sum);
+                }
+            }
+        }
+        final Map<Integer, Integer> spent = new HashMap<>();
+        int outputCount = 0;
+        int craftCount = 0;
+        for (final Production production : NativeSort.sorted(candidates,
+                Comparator.comparingInt(value -> value.candidate.priority))) {
+            final Candidate candidate = production.candidate;
+            final int ingredientCount = candidate.recipe.ingredientCount();
+            if (!hasIngredient(candidate.recipe, ingredientCount)) {
+                continue;
+            }
+            for (final List<IngredientCount> round : count(candidate.recipe, ingredientCount, sources, descriptorHash).rounds) {
+                int crafts = Integer.MAX_VALUE;
+                final Map<Integer, Integer> positions = new HashMap<>();
+                final Map<Integer, Integer> consumption = new HashMap<>();
+                for (int index = 0; index < round.size(); index++) {
+                    if (candidate.recipe.emptyIngredient(index)) {
+                        continue;
+                    }
+                    final IngredientCount ingredient = round.get(index);
+                    crafts = Math.min(crafts, ingredient.amount);
+                    if (ingredient.amount <= 0 || ingredient.sources.isEmpty()) {
+                        crafts = 0;
+                        break;
+                    }
+                    final BedrockItem item = Objects.requireNonNull(stacks.get(ingredient.sources.getFirst()));
+                    final int hash = descriptorHash.applyAsInt(item);
+                    positions.merge(hash, 1, Integer::sum);
+                    consumption.merge(hash, candidate.recipe.ingredientAmount(index), Integer::sum);
+                }
+                if (crafts <= 0 || positions.isEmpty()) {
+                    continue;
+                }
+                for (final var entry : positions.entrySet()) {
+                    final int remaining = available.getOrDefault(entry.getKey(), 0) - spent.getOrDefault(entry.getKey(), 0);
+                    crafts = Math.min(crafts, Math.max(0, remaining) / entry.getValue());
+                }
+                if (crafts == 0) {
+                    continue;
+                }
+                outputCount += crafts * production.outputAmount;
+                craftCount += crafts;
+                for (final var entry : consumption.entrySet()) {
+                    spent.merge(entry.getKey(), crafts * entry.getValue(), Integer::sum);
+                }
+            }
+        }
+        return new Quantity(outputCount, craftCount);
+    }
+
+    public record Production(Candidate candidate, int outputAmount) {
+        public Production {
+            Objects.requireNonNull(candidate);
+            if (outputAmount <= 0 || outputAmount > 255) {
+                throw new IllegalArgumentException("Invalid native recipe output count");
+            }
+        }
+    }
+
+    public record Quantity(int outputCount, int craftCount) { }
 
     /** Output lookup owns candidate admission, concrete grid requirements and priority. */
     public record Candidate(int priority, boolean requiresCraftingTable, Recipe recipe) {
@@ -181,6 +294,10 @@ public final class NativeRecipeCounter {
         boolean emptyIngredient(int index);
 
         boolean matchesIngredient(int index, BedrockItem item);
+
+        default int ingredientAmount(final int index) {
+            return 1;
+        }
     }
 
     /** A captured native collection. Slots in results are relative to this collection. */

@@ -22,6 +22,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.util.Pair;
 
+import net.raphimc.viabedrock.api.model.NativeItemStorageData;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -146,13 +147,27 @@ public class BundleContainer extends Container {
     }
 
     public List<ItemStackRequestAction> insert(final Container source, final int sourceSlot) {
+        return this.insert(source, sourceSlot, null);
+    }
+
+    public List<ItemStackRequestAction> insert(final Container source, final int sourceSlot, final BedrockItem storageItem) {
         final BedrockItem item = source.getItem(sourceSlot);
         if (item.isEmpty() || item.netId() == null) {
             return List.of();
         }
         final ItemRewriter rewriter = this.user.get(ItemRewriter.class);
         final String identifier = rewriter.itemIdentifier(item);
-        if (identifier == null || identifier.equals("minecraft:shulker_box") || identifier.endsWith("_shulker_box")) {
+        if (storageItem != null && !this.containerName.equals(storageContainerName(storageItem))) {
+            return List.of();
+        }
+        final var policy = storageItem != null ? rewriter.nativeStoragePolicy(storageItem) : null;
+        if (policy != null) {
+            if (!policy.accepts(item, rewriter::recipeDescriptor)
+                    || !policy.allowNested() && NativeItemStorageData.containerIdentity(item) != null
+                    && rewriter.getItemRegistry().storageProperties(item).complete()) {
+                return List.of();
+            }
+        } else if (identifier == null || identifier.equals("minecraft:shulker_box") || identifier.endsWith("_shulker_box")) {
             return List.of();
         }
         final Set<FullContainerName> visited = new HashSet<>();

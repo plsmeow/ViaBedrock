@@ -11,12 +11,15 @@ import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.util.Key;
+import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
+import net.raphimc.viabedrock.api.model.container.NativeStoragePolicy;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.Function;
 
 /** Compiled state belongs to a constructed definition, independently of its network declarations. */
@@ -35,6 +38,10 @@ final class ItemDefinitionProperties {
     private ItemStackingProperties stacking;
     private ItemStorageProperties storage = ItemStorageProperties.NONE;
     private ItemAirUseProperties airUse = ItemAirUseProperties.NONE;
+    private ItemStoragePolicy storagePolicySource;
+    private NativeStoragePolicy storagePolicy;
+    private Integer storagePolicyVersion;
+    private boolean storagePolicyAttempted;
     private ItemCookingProperties cooking;
     private ItemFoodProperties food = ItemFoodProperties.NONE;
     private ItemBlockPlacer blockPlacer;
@@ -210,6 +217,30 @@ final class ItemDefinitionProperties {
 
     ItemStorageProperties storage() {
         return this.storage;
+    }
+
+    NativeStoragePolicy storagePolicy(final NativeRecipeDescriptor.Registry registry, final Integer molangVersion) {
+        if (this.storagePolicySource != this.storage.policy()) {
+            this.storagePolicySource = this.storage.policy();
+            this.storagePolicy = null;
+            this.storagePolicyVersion = null;
+            this.storagePolicyAttempted = false;
+        }
+        if (this.storagePolicySource == null) {
+            return null;
+        }
+        if (this.storagePolicy != null && this.storagePolicy.molangVersion() == null) {
+            return this.storagePolicy;
+        }
+        if (this.storagePolicy != null && molangVersion == null) {
+            return null;
+        }
+        if (!this.storagePolicyAttempted || !Objects.equals(this.storagePolicyVersion, molangVersion)) {
+            this.storagePolicy = NativeStoragePolicy.bind(this.storagePolicySource, registry, molangVersion);
+            this.storagePolicyVersion = molangVersion;
+            this.storagePolicyAttempted = true;
+        }
+        return this.storagePolicy;
     }
 
     void category(final int category) {

@@ -26,6 +26,7 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.api.minecraft.item.data.BlockStateProperties;
+import com.viaversion.viaversion.api.minecraft.item.data.DyedColor;
 import com.viaversion.viaversion.api.minecraft.item.data.Enchantments;
 import com.viaversion.viaversion.api.minecraft.item.data.EnumTypes;
 import com.viaversion.viaversion.api.minecraft.item.data.FilterableComponent;
@@ -51,10 +52,15 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.logging.Level;
 
 public final class ItemDataRewriter {
+
+    private static final Set<String> DYED_LEATHER_ARMOR_ITEMS = Set.of(
+            "minecraft:leather_helmet", "minecraft:leather_chestplate",
+            "minecraft:leather_leggings", "minecraft:leather_boots");
 
     static void applyJavaOverride(final CompoundTag override, final StructuredDataContainer data, final CompoundTag registries) {
         final PotionContents potionContents = potionContents(override);
@@ -255,6 +261,12 @@ public final class ItemDataRewriter {
                 }
             }
 
+
+            if (DYED_LEATHER_ARMOR_ITEMS.contains(identifier)
+                    && bedrockTag.get("customColor") instanceof IntTag color) {
+                javaItem.dataContainer().set(StructuredDataKey.DYED_COLOR1_21_5,
+                        new DyedColor(color.asInt() & 0xFFFFFF));
+            }
 
             if (identifier.equals("minecraft:writable_book")) {
                 final WritableBook content = writableBook(bedrockTag);

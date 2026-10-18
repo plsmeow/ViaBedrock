@@ -285,7 +285,8 @@ public final class InteractionPackets {
                 PacketFactory.sendJavaBlockChangedAck(wrapper.user(), sequence);
                 return;
             }
-            PacketFactory.sendJavaBlockChangedAck(wrapper.user(), sequence);
+            final BlockPosition placedPosition = insideBlock ? position : position.getRelative(direction.blockFace());
+            wrapper.user().get(ChunkTracker.class).trackBlockPrediction(sequence, position, placedPosition);
             sendUseItemOnBlock(wrapper.user(), position, faceInt, clickPosition, insideBlock);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.INVENTORY_TRANSACTION, null, wrapper -> {

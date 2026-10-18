@@ -52,6 +52,7 @@ import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
@@ -113,6 +114,7 @@ public class ChunkTracker extends StoredObject {
     private final PriorityQueue<SubChunkPosition> subChunkRequests = new PriorityQueue<>(this::compareSubChunkRequests);
     private final Set<SubChunkPosition> queuedSubChunkRequests = new HashSet<>();
     private final Set<SubChunkPosition> pendingSubChunks = new HashSet<>();
+    private final BlockPredictionQueue blockPredictions = new BlockPredictionQueue();
 
     private int centerX = 0;
     private int centerZ = 0;
@@ -510,6 +512,16 @@ public class ChunkTracker extends StoredObject {
         section.mergeWith(other);
         section.applyPendingBlockUpdates(airId);
         return true;
+    }
+
+    public void trackBlockPrediction(final int sequence, final BlockPosition clickedPosition, final BlockPosition placedPosition) {
+        final Set<BlockPosition> positions = clickedPosition.equals(placedPosition)
+                ? Set.of(clickedPosition) : Set.of(clickedPosition, placedPosition);
+        this.blockPredictions.add(sequence, positions, System.nanoTime());
+    }
+
+    public void observeBlockUpdates(final Collection<BlockPosition> positions) {
+        this.blockPredictions.observeUpdates(positions, System.nanoTime());
     }
 
     public IntObjectPair<BlockEntity> handleBlockChange(final BlockPosition blockPosition, final int layer, final int blockState) {
@@ -1223,6 +1235,10 @@ public class ChunkTracker extends StoredObject {
     }
 
     public void tick() {
+        final int acknowledgedSequence = this.blockPredictions.pollAcknowledgement(System.nanoTime());
+        if (acknowledgedSequence > 0) {
+            PacketFactory.sendJavaBlockChangedAck(this.user(), acknowledgedSequence);
+        }
         // Keep request preparation and Java chunk sends within the same per-tick time budget.
         final long deadline = System.nanoTime() + 30_000_000L;
         if (this.user().get(EntityTracker.class) != null && this.user().get(EntityTracker.class).getClientPlayer().isInitiallySpawned()) {

@@ -100,6 +100,7 @@ public final class WorldPackets {
         }
         chunkTracker.sendNearbyConnectedUpdates(List.of(position));
         chunkTracker.sendUpperDoorUpdates(List.of(position));
+        chunkTracker.observeBlockUpdates(List.of(position));
 
         if (remappedBlock.value() != null) {
             wrapper.send(BedrockProtocol.class);
@@ -487,6 +488,7 @@ public final class WorldPackets {
             }
             chunkTracker.sendNearbyConnectedUpdates(changedPositions);
             chunkTracker.sendUpperDoorUpdates(changedPositions);
+            chunkTracker.observeBlockUpdates(changedPositions);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.BLOCK_ENTITY_DATA, ClientboundPackets26_3.BLOCK_ENTITY_DATA, new PacketHandlers() {
             @Override

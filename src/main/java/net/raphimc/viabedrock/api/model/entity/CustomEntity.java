@@ -276,18 +276,20 @@ public class CustomEntity extends Entity {
                 }
             } catch (final Throwable e) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to evaluate render controller", e);
-                this.models.clear();
-                return true;
+                return replaceModels(this.models, List.of());
             }
         }
 
-        if (!newModels.isEmpty() && !this.models.equals(newModels)) {
-            this.models.clear();
-            this.models.addAll(newModels);
-            return true;
-        } else {
+        return replaceModels(this.models, newModels);
+    }
+
+    static boolean replaceModels(final List<EvaluatedModel> current, final List<EvaluatedModel> next) {
+        if (current.equals(next)) {
             return false;
         }
+        current.clear();
+        current.addAll(next);
+        return true;
     }
 
     private MutableObjectBinding getArrayBinding(final Scope executionScope, final List<BedrockRenderController.Array> arrays) throws IOException {

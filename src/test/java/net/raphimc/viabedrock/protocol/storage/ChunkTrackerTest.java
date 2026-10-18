@@ -22,6 +22,7 @@ import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
+import net.raphimc.viabedrock.api.model.BlockState;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayDeque;
@@ -386,6 +387,15 @@ class ChunkTrackerTest {
         assertFalse(ChunkTracker.changesLight(0, 1, emission, opacity));
         assertTrue(ChunkTracker.changesLight(1, 2, emission, opacity));
         assertTrue(ChunkTracker.changesLight(1, 3, emission, opacity));
+    }
+
+    @Test
+    void upperDoorCopiesOpenStateFromLowerHalf() {
+        final BlockState upper = BlockState.fromString("minecraft:oak_door[facing=north,half=upper,hinge=right,open=false,powered=false]");
+        final BlockState lower = BlockState.fromString("minecraft:oak_door[facing=north,half=lower,hinge=left,open=true,powered=false]");
+
+        assertEquals(upper.withProperty("open", "true"), ChunkTracker.connectUpperDoor(upper, lower));
+        assertEquals(upper, ChunkTracker.connectUpperDoor(upper, BlockState.fromString("minecraft:iron_door[half=lower,open=true]")));
     }
 
     private static BedrockChunkSectionImpl sectionWithBlock(final int blockId) {

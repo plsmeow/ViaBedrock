@@ -252,12 +252,32 @@ public class ChunkTracker extends StoredObject {
     public int getJavaBlockState(final BlockPosition blockPosition) {
         final int javaId = this.getUnconnectedJavaBlockState(blockPosition);
         final BlockState state = BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(javaId);
+        if (isUpperDoor(state)) {
+            final BlockPosition lowerPosition = new BlockPosition(blockPosition.x(), blockPosition.y() - 1, blockPosition.z());
+            final BlockState lowerState = this.getUnconnectedJavaBlockStateModel(lowerPosition);
+            final BlockState connected = connectUpperDoor(state, lowerState);
+            return BedrockProtocol.MAPPINGS.getJavaBlockStates().getOrDefault(connected, javaId);
+        }
         if (ConnectedBlockShapes.isConnected(state)) {
             final BlockState connected = ConnectedBlockShapes.shape(blockPosition, state,
                     this::getUnconnectedJavaBlockStateModel, this::isRedstoneConductor);
             return BedrockProtocol.MAPPINGS.getJavaBlockStates().getOrDefault(connected, javaId);
         }
         return javaId;
+    }
+
+    private static boolean isUpperDoor(final BlockState state) {
+        return state != null && state.identifier().endsWith("_door") && state.hasProperty("half", "upper");
+    }
+
+    static BlockState connectUpperDoor(final BlockState upper, final BlockState lower) {
+        if (!isUpperDoor(upper) || lower == null || !lower.hasProperty("half", "lower")
+                || !lower.properties().containsKey("open")
+                || !upper.namespacedIdentifier().equals(lower.namespacedIdentifier())) {
+            return upper;
+        }
+        // Bedrock's upper half can retain a closed open_bit while the lower half opens.
+        return upper.withProperty("open", lower.properties().get("open"));
     }
 
     public boolean isConnectedBlock(final BlockPosition position) {
@@ -781,6 +801,28 @@ public class ChunkTracker extends StoredObject {
         }
         candidates.removeAll(changedPositions);
         candidates.forEach(this::sendConnectedUpdate);
+    }
+
+    public void sendUpperDoorUpdates(final Collection<BlockPosition> changedPositions) {
+        final Set<BlockPosition> changed = new HashSet<>(changedPositions);
+        for (BlockPosition position : changedPositions) {
+            final BlockState lower = this.getUnconnectedJavaBlockStateModel(position);
+            if (lower == null || !lower.identifier().endsWith("_door") || !lower.hasProperty("half", "lower")) {
+                continue;
+            }
+            final BlockPosition upperPosition = new BlockPosition(position.x(), position.y() + 1, position.z());
+            if (changed.contains(upperPosition)) {
+                continue;
+            }
+            final BlockState upper = this.getUnconnectedJavaBlockStateModel(upperPosition);
+            if (!isUpperDoor(upper) || !upper.namespacedIdentifier().equals(lower.namespacedIdentifier())) {
+                continue;
+            }
+            final PacketWrapper update = PacketWrapper.create(ClientboundPackets26_3.BLOCK_UPDATE, this.user());
+            update.write(Types.BLOCK_POSITION1_14, upperPosition);
+            update.write(Types.VAR_INT, this.getJavaBlockState(upperPosition));
+            update.send(BedrockProtocol.class);
+        }
     }
 
     private void refreshNeighboringConnectedBorders(final int chunkX, final int chunkZ) {
@@ -1395,15 +1437,17 @@ public class ChunkTracker extends StoredObject {
                 }
 
                 final int sectionY = this.minY + (idx << 4);
-                ConnectedBlockShapes.forEachCandidate(remappedBlockPalette, id -> ConnectedBlockShapes.isConnected(
-                        BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(id)), 0, 16, 0, 16, local -> {
-                            final int x = local & 15;
-                            final int y = local >> 8;
-                            final int z = (local >> 4) & 15;
-                            final BlockPosition position = new BlockPosition((chunk.getX() << 4) + x,
-                                    sectionY + y, (chunk.getZ() << 4) + z);
-                            remappedBlockPalette.setIdAt(x, y, z, this.getJavaBlockState(position));
-                        });
+                ConnectedBlockShapes.forEachCandidate(remappedBlockPalette, id -> {
+                    final BlockState state = BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(id);
+                    return ConnectedBlockShapes.isConnected(state) || isUpperDoor(state);
+                }, 0, 16, 0, 16, local -> {
+                    final int x = local & 15;
+                    final int y = local >> 8;
+                    final int z = (local >> 4) & 15;
+                    final BlockPosition position = new BlockPosition((chunk.getX() << 4) + x,
+                            sectionY + y, (chunk.getZ() << 4) + z);
+                    remappedBlockPalette.setIdAt(x, y, z, this.getJavaBlockState(position));
+                });
 
                 int nonAirBlockCount = 0;
                 int fluidCount = 0;

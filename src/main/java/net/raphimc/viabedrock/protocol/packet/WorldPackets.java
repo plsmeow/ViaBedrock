@@ -99,6 +99,7 @@ public final class WorldPackets {
             WorldEffectPackets.stopJukeboxSong(wrapper.user(), position);
         }
         chunkTracker.sendNearbyConnectedUpdates(List.of(position));
+        chunkTracker.sendUpperDoorUpdates(List.of(position));
 
         if (remappedBlock.value() != null) {
             wrapper.send(BedrockProtocol.class);
@@ -485,6 +486,7 @@ public final class WorldPackets {
                 PacketFactory.sendJavaBlockEntityData(wrapper.user(), entry.getKey(), entry.getValue());
             }
             chunkTracker.sendNearbyConnectedUpdates(changedPositions);
+            chunkTracker.sendUpperDoorUpdates(changedPositions);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.BLOCK_ENTITY_DATA, ClientboundPackets26_3.BLOCK_ENTITY_DATA, new PacketHandlers() {
             @Override

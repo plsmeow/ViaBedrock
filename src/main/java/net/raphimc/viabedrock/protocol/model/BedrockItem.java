@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
+import com.viaversion.nbt.tag.ByteTag;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.ShortTag;
@@ -31,6 +32,7 @@ import java.util.Objects;
 public class BedrockItem implements Item {
 
     private int id;
+    private NativeItemDefinitions.Definition<?> definition;
     private short data;
     private byte amount;
     private CompoundTag tag;
@@ -64,6 +66,16 @@ public class BedrockItem implements Item {
         this.netId = netId;
     }
 
+    BedrockItem(final NativeItemDefinitions.Definition<?> definition, final short data, final byte amount) {
+        this(Objects.requireNonNull(definition).id(), data, amount);
+        this.definition = definition;
+    }
+
+    /** Constructed ownership is independent of the numeric ID carried by the wire representation. */
+    public NativeItemDefinitions.Definition<?> definition() {
+        return this.definition;
+    }
+
     public static BedrockItem empty() {
         return new BedrockItem(0, (short) 0, (byte) 0);
     }
@@ -84,6 +96,7 @@ public class BedrockItem implements Item {
     @Override
     public void setIdentifier(final int identifier) {
         this.id = identifier % 65536;
+        this.definition = null;
     }
 
     @Override
@@ -122,6 +135,12 @@ public class BedrockItem implements Item {
     @Override
     public void setTag(final CompoundTag tag) {
         this.tag = tag;
+    }
+
+    /** The native lock getter preserves every unsigned byte value and ignores other tag types. */
+    public int itemLockMode() {
+        return this.tag != null && this.tag.get("minecraft:item_lock") instanceof ByteTag mode
+                ? Byte.toUnsignedInt(mode.asByte()) : 0;
     }
 
     public int enchantmentLevel(final Enchant_Type enchantment) {
@@ -191,7 +210,7 @@ public class BedrockItem implements Item {
 
     @Override
     public boolean isEmpty() {
-        return this.id == 0 || this.id == -1 || this.amount <= 0;
+        return this.id == 0 || this.id == -1 || this.amount == 0;
     }
 
     public boolean isDifferent(final BedrockItem o) {
@@ -203,7 +222,9 @@ public class BedrockItem implements Item {
 
     @Override
     public BedrockItem copy() {
-        return new BedrockItem(this.id, this.data, this.amount, this.tag != null ? this.tag.copy() : null, this.canPlace.clone(), this.canBreak.clone(), this.blockingTicks, this.blockRuntimeId, this.netId);
+        final BedrockItem copy = new BedrockItem(this.id, this.data, this.amount, this.tag != null ? this.tag.copy() : null, this.canPlace.clone(), this.canBreak.clone(), this.blockingTicks, this.blockRuntimeId, this.netId);
+        copy.definition = this.definition;
+        return copy;
     }
 
     @Override
@@ -215,12 +236,12 @@ public class BedrockItem implements Item {
             return false;
         }
         final BedrockItem that = (BedrockItem) o;
-        return this.id == that.id && this.data == that.data && this.amount == that.amount && this.blockingTicks == that.blockingTicks && Objects.equals(this.blockRuntimeId, that.blockRuntimeId) && Objects.equals(this.tag, that.tag) && Objects.deepEquals(this.canPlace, that.canPlace) && Objects.deepEquals(this.canBreak, that.canBreak) && Objects.equals(this.netId, that.netId);
+        return this.id == that.id && this.definition == that.definition && this.data == that.data && this.amount == that.amount && this.blockingTicks == that.blockingTicks && Objects.equals(this.blockRuntimeId, that.blockRuntimeId) && Objects.equals(this.tag, that.tag) && Objects.deepEquals(this.canPlace, that.canPlace) && Objects.deepEquals(this.canBreak, that.canBreak) && Objects.equals(this.netId, that.netId);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(this.id, this.data, this.amount, this.tag, Arrays.hashCode(this.canPlace), Arrays.hashCode(this.canBreak), this.blockingTicks, this.blockRuntimeId, this.netId);
+        return Objects.hash(this.id, this.definition, this.data, this.amount, this.tag, Arrays.hashCode(this.canPlace), Arrays.hashCode(this.canBreak), this.blockingTicks, this.blockRuntimeId, this.netId);
     }
 
     @Override

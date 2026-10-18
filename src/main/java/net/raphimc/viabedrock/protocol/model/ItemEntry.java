@@ -21,4 +21,14 @@ import com.viaversion.nbt.tag.CompoundTag;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 
 public record ItemEntry(String identifier, int id, boolean componentBased, ItemVersion version, CompoundTag componentData) {
+
+    public ItemEntry {
+        componentData = componentData == null ? null : componentData.copy();
+    }
+
+    @Override
+    public CompoundTag componentData() {
+        return this.componentData == null ? null : this.componentData.copy();
+    }
+
 }

@@ -73,27 +73,53 @@ class CookingUiTest {
     }
 
     @Test
-    void cookingHelpRetainsTheFurnaceTopicAndTranslatedBodyAcrossProgramTransport() {
+    void retainedSelectedItemUsesAuthoredIconAndCountWithoutCreatingAnotherMenuSlot() {
+        final var ui = new ResourcePackStorage(List.of()).getCookingUi();
+        final var initial = menu(CookingUi.Family.FURNACE);
+        final var slots = initial.slots().stream().map(slot -> slot.javaSlot() == 30
+                ? new ContainerUi.Slot(30, Map.of("#inventory_stack_count", new JsonPrimitive(9))) : slot).toList();
+        final var view = new CookingUi.MenuView(initial.menuId(), initial.family(), initial.title(), slots,
+                Map.of("#inventory_selected_item_stack_count", new JsonPrimitive(0)), initial.progress(), initial.book());
+        final var restored = ui;
+        final var selected = new ContainerUi.SelectedItem(30, 3, Map.of("#hover_text", new JsonPrimitive("Selected source")));
+        final var scene = restored.resolve(view, BundleTooltipUi.View.inactive(), CookingUi.QuantitySelection.inactive(), selected);
+        final var controls = nodes(scene.getAsJsonObject("root"));
+        final var images = controls.stream().filter(node -> node.has("inventory_selected_slot")
+                && new JsonPrimitive("inventory_item_renderer").equals(node.get("renderer"))).toList();
+        assertFalse(images.isEmpty(), "The actual exported native selected-item controls must receive the source image");
+        assertTrue(images.stream().allMatch(node -> node.get("inventory_selected_slot").getAsInt() == 30
+                && !node.has("inventory_slot") && !node.has("inventory_actions") && !node.has("inventory_cursor")));
+        final var counts = controls.stream().filter(node -> new JsonPrimitive("selected").equals(node.get("inventory_count"))).toList();
+        assertFalse(counts.isEmpty());
+        assertTrue(counts.stream().allMatch(node -> node.get("text").getAsString().equals("3")
+                && node.get("inventory_selected_slot").getAsInt() == 30));
+        assertEquals(9, view.slots().get(30).presentation().get("#inventory_stack_count").getAsInt());
+        final var cleared = nodes(restored.resolve(view).getAsJsonObject("root"));
+        assertTrue(cleared.stream().noneMatch(node -> node.has("inventory_selected_slot")));
+        assertTrue(cleared.stream().anyMatch(node -> new JsonPrimitive(true).equals(node.get("inventory_cursor"))));
+        assertThrows(IllegalArgumentException.class, () -> restored.resolve(view, BundleTooltipUi.View.inactive(),
+                CookingUi.QuantitySelection.inactive(), new ContainerUi.SelectedItem(30, 10, Map.of())));
+    }
+
+    @Test
+    void cookingHelpRetainsTheFurnaceTopicAndTranslatedBodyDuringLocalResolution() {
         final var content = new InMemoryContent();
         content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + UUID.randomUUID()
                 + "\",\"version\":[1,0,0],\"name\":\"Help test\"}}");
         content.putString("texts/en_US.lang", "howtoplay.encyclopedia.title=Encyclopedia guide\nhowtoplay.furnace=Furnace guide\nhowtoplay.furnace.text.1=Cook with retained ingredients.\n");
         final var ui = new ResourcePackStorage(List.of(new ResourcePack(content))).getCookingUi();
-        for (final var family : CookingUi.Family.values()) {
-            final var scene = ui.help(31);
-            assertEquals(ui.help(31), scene);
-            final var controls = nodes(scene.getAsJsonObject("root"));
-            final var selected = controls.stream().filter(node -> node.has("help_topic") && node.get("toggle_state").getAsBoolean()).toList();
-            assertEquals(1, selected.size());
-            assertEquals(31, selected.getFirst().get("help_topic").getAsInt());
-            assertTrue(controls.stream().anyMatch(node -> node.has("help_close")));
-            assertTrue(controls.stream().anyMatch(node -> node.has("text")
-                    && node.get("text").getAsString().equals("Encyclopedia guide: Furnace guide")));
-            assertTrue(controls.stream().anyMatch(node -> node.has("text")
-                    && node.get("text").getAsString().equals("Cook with retained ingredients.")));
-            assertThrows(IllegalArgumentException.class, () -> ui.help(-1));
-            assertThrows(IllegalArgumentException.class, () -> ui.help(10000));
-        }
+        final var scene = ui.help(31);
+        final var controls = nodes(scene.getAsJsonObject("root"));
+        final var selected = controls.stream().filter(node -> node.has("help_topic") && node.get("toggle_state").getAsBoolean()).toList();
+        assertEquals(1, selected.size());
+        assertEquals(31, selected.getFirst().get("help_topic").getAsInt());
+        assertTrue(controls.stream().anyMatch(node -> node.has("help_close")));
+        assertTrue(controls.stream().anyMatch(node -> node.has("text")
+                && node.get("text").getAsString().equals("Encyclopedia guide: Furnace guide")));
+        assertTrue(controls.stream().anyMatch(node -> node.has("text")
+                && node.get("text").getAsString().equals("Cook with retained ingredients.")));
+        assertThrows(IllegalArgumentException.class, () -> ui.help(-1));
+        assertThrows(IllegalArgumentException.class, () -> ui.help(10000));
     }
 
     @Test
@@ -101,7 +127,7 @@ class CookingUiTest {
         final var ui = new ResourcePackStorage(List.of()).getCookingUi();
         final var view = menu(CookingUi.Family.FURNACE);
         final var restored = ui;
-        final var selected = restored.resolve(view, new CookingUi.QuantitySelection(9, 3));
+        final var selected = restored.resolve(view, BundleTooltipUi.View.inactive(), new CookingUi.QuantitySelection(9, 3));
         final var bars = nodes(selected.getAsJsonObject("root")).stream()
                 .filter(node -> new JsonPrimitive("progress_bar_renderer").equals(node.get("renderer")))
                 .filter(node -> new JsonPrimitive(true).equals(node.get("progress_bar_visible"))).toList();

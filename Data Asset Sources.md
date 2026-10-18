@@ -184,3 +184,36 @@ Curated native block aliases for Bedrock 1.26.51.1, build 51061372, protocol 219
 The matching executable and private registry lookup probes supply these identities.
 Keep primary registrations ahead of alias lookup.
 Namespace fallback and complete runtime registration still need native comparison.
+
+
+### data/bedrock/item_factories.json
+
+Curated constructor defaults and cooking traits for Bedrock 1.26.51.1, build 51061372, protocol 2193.
+The matching native executable has SHA-256 `537c0aee2e79afbdc94b44b28e00f466ae62bc50e2733d953b430db9dbaa9ee7`.
+Private constructor and typed component-loader probes supply the values.
+The table retains factory identity separately from advertised runtime IDs.
+Component descriptions record actual native key dispatch separately from the factory version.
+The pre-packet catalog has one component-name getter: the warped-fungus-on-a-stick definition.
+Its constructor supplies the complete default key. Explicit data-driven reconstruction selects the ordinary component reader instead.
+Ordered native controls verify construction before updates and fallback construction after updates.
+Ordinary names retain 559 constructor-owned keys across fourteen methods that ignore descriptors and userdata.
+The initialized native registry confirms these keys after element-table initialization and completes all 2,630 cleanup callbacks.
+Descriptor names retain constructor descriptions and variants for 41 definitions across thirteen additional native methods.
+The providers read exact descriptor metadata and typed userdata for buckets, dyes, books, maps, beds, banners, shields, and education items.
+A composed private corpus contains 10,906 original native outputs from two initialized registry contexts.
+The map context runs its complete structure-identity CRT initializer before key production.
+Its 266 results replace the same input tuples in the base corpus; 66 keys change after initialization.
+Both native contexts complete their original cleanup assertions. Another 9,089 bounded controls retain typed field and constructor behavior.
+Block-backed item providers retain 1,343 actual constructor associations across five native methods.
+They distinguish associated defaults, auxiliary-resolved blocks, empty names, wool/carpet flags, and the sapling registry fallback.
+The 131 subtype transforms all retain their identity auxiliary virtual.
+Potion, arrow and compound keys still require separate providers.
+It covers stacking state and cooking categories; it does not define icons, use actions or equipment behavior.
+
+### data/bedrock/block_name_keys.json
+
+Compiled block-definition primary keys from Bedrock 1.26.51.1, build 51061372, protocol 2193.
+The native control executes all 1,379 actual registered definitions after the real element-list initializer.
+It completes all 2,629 static cleanup callbacks without tracked allocations or locks.
+These are definition-owned keys, separate from item factory identity, runtime IDs, auxiliary state resolution, and localization.
+Asset-defined blocks and custom display-name components remain outside this table.

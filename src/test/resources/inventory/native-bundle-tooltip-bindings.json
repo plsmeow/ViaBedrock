@@ -1,0 +1,283 @@
+{
+  "version": "1.26.60.5",
+  "protocol": 2225,
+  "executableSha256": "988f6a61403b4381aa41e6c66d64cce441b14e561a9b10f647c2758ef3f2672a",
+  "scope": "Original callback values. Item lookup, layout, primary names and storage-weight production are supplied boundaries; layout has separate original native controls. These rows do not prove controller publication, rendered pixels or input parity.",
+  "functions": {
+    "visibility": [
+      "14503c5e0",
+      "14503c610"
+    ],
+    "name": "14503cbe0",
+    "weight": [
+      "14503dd30",
+      "14503dec0",
+      "14503dfe0"
+    ],
+    "cells": [
+      "14503d970",
+      "14503db10",
+      "14503c800",
+      "14503c020"
+    ]
+  },
+  "weights": [
+    {
+      "input": {
+        "name": "inactive",
+        "mode": 0,
+        "weight": 8,
+        "limit": 64,
+        "valid": true,
+        "ratio": 1.0,
+        "full": false,
+        "empty": false
+      },
+      "bindings": {
+        "ratio": {
+          "value": 1.0,
+          "bits": "3f800000"
+        },
+        "full": false,
+        "empty": false
+      }
+    },
+    {
+      "input": {
+        "name": "empty-mode1",
+        "mode": 1,
+        "weight": 0,
+        "limit": 64,
+        "valid": true,
+        "ratio": 1.0,
+        "full": false,
+        "empty": true
+      },
+      "bindings": {
+        "ratio": {
+          "value": 1.0,
+          "bits": "3f800000"
+        },
+        "full": false,
+        "empty": true
+      }
+    },
+    {
+      "input": {
+        "name": "partial-mode1",
+        "mode": 1,
+        "weight": 8,
+        "limit": 64,
+        "valid": true,
+        "ratio": 0.875,
+        "full": false,
+        "empty": false
+      },
+      "bindings": {
+        "ratio": {
+          "value": 0.875,
+          "bits": "3f600000"
+        },
+        "full": false,
+        "empty": false
+      }
+    },
+    {
+      "input": {
+        "name": "full-mode2",
+        "mode": 2,
+        "weight": 64,
+        "limit": 64,
+        "valid": true,
+        "ratio": 0.0,
+        "full": true,
+        "empty": false
+      },
+      "bindings": {
+        "ratio": {
+          "value": 0.0,
+          "bits": "00000000"
+        },
+        "full": true,
+        "empty": false
+      }
+    },
+    {
+      "input": {
+        "name": "overfull",
+        "mode": 2,
+        "weight": 65,
+        "limit": 64,
+        "valid": true,
+        "ratio": -0.015625,
+        "full": false,
+        "empty": false
+      },
+      "bindings": {
+        "ratio": {
+          "value": -0.015625,
+          "bits": "bc800000"
+        },
+        "full": false,
+        "empty": false
+      }
+    },
+    {
+      "input": {
+        "name": "invalid-weight",
+        "mode": 1,
+        "weight": 8,
+        "limit": 64,
+        "valid": false,
+        "ratio": null,
+        "full": false,
+        "empty": true
+      },
+      "bindings": {
+        "ratio": {
+          "value": "NaN",
+          "bits": "ffc00000"
+        },
+        "full": false,
+        "empty": true
+      }
+    }
+  ],
+  "visibility": [
+    {
+      "rawProfileAtC04": 1,
+      "rawModeAt1230": 0,
+      "rawFlagAt11f8": false,
+      "hover": false,
+      "pocket": false
+    },
+    {
+      "rawProfileAtC04": 1,
+      "rawModeAt1230": 0,
+      "rawFlagAt11f8": true,
+      "hover": false,
+      "pocket": false
+    },
+    {
+      "rawProfileAtC04": 1,
+      "rawModeAt1230": 1,
+      "rawFlagAt11f8": false,
+      "hover": false,
+      "pocket": false
+    },
+    {
+      "rawProfileAtC04": 1,
+      "rawModeAt1230": 1,
+      "rawFlagAt11f8": true,
+      "hover": false,
+      "pocket": false
+    },
+    {
+      "rawProfileAtC04": 1,
+      "rawModeAt1230": 2,
+      "rawFlagAt11f8": false,
+      "hover": true,
+      "pocket": false
+    },
+    {
+      "rawProfileAtC04": 1,
+      "rawModeAt1230": 2,
+      "rawFlagAt11f8": true,
+      "hover": true,
+      "pocket": false
+    },
+    {
+      "rawProfileAtC04": 2,
+      "rawModeAt1230": 0,
+      "rawFlagAt11f8": false,
+      "hover": false,
+      "pocket": false
+    },
+    {
+      "rawProfileAtC04": 2,
+      "rawModeAt1230": 0,
+      "rawFlagAt11f8": true,
+      "hover": false,
+      "pocket": false
+    },
+    {
+      "rawProfileAtC04": 2,
+      "rawModeAt1230": 1,
+      "rawFlagAt11f8": false,
+      "hover": false,
+      "pocket": true
+    },
+    {
+      "rawProfileAtC04": 2,
+      "rawModeAt1230": 1,
+      "rawFlagAt11f8": true,
+      "hover": false,
+      "pocket": false
+    },
+    {
+      "rawProfileAtC04": 2,
+      "rawModeAt1230": 2,
+      "rawFlagAt11f8": false,
+      "hover": false,
+      "pocket": false
+    },
+    {
+      "rawProfileAtC04": 2,
+      "rawModeAt1230": 2,
+      "rawFlagAt11f8": true,
+      "hover": false,
+      "pocket": false
+    }
+  ],
+  "names": [
+    {
+      "input": {
+        "mode": 0,
+        "input": 1,
+        "valid": true,
+        "name": "My Bundle"
+      },
+      "text": "Bundle",
+      "calls": []
+    },
+    {
+      "input": {
+        "mode": 1,
+        "input": 1,
+        "valid": true,
+        "name": "My Bundle"
+      },
+      "text": "My Bundle",
+      "calls": [
+        "item",
+        "primary-name"
+      ]
+    },
+    {
+      "input": {
+        "mode": 1,
+        "input": 2,
+        "valid": true,
+        "name": "My Bundle"
+      },
+      "text": "My Bundle  ",
+      "calls": [
+        "item",
+        "primary-name"
+      ]
+    },
+    {
+      "input": {
+        "mode": 2,
+        "input": 2,
+        "valid": true,
+        "name": "A Longer Named Bundle"
+      },
+      "text": "A Longer Named Bundle  ",
+      "calls": [
+        "item",
+        "primary-name"
+      ]
+    }
+  ]
+}

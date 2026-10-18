@@ -17,6 +17,17 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+
+import net.raphimc.viabedrock.api.model.NativeContainerMessage;
+
+import net.raphimc.viabedrock.api.model.NativeContainerStatus;
+
+import net.raphimc.viabedrock.api.model.NativeContainerAction;
+
+import net.raphimc.viabedrock.protocol.storage.NativeContainerUiState;
+
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
@@ -33,6 +44,7 @@ import net.raphimc.viabedrock.api.model.CommandBlockEdit;
 import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
 import net.raphimc.viabedrock.api.model.NativeSkinChange;
+import net.raphimc.viabedrock.api.resourcepack.ui.NativeUiContext;
 import net.raphimc.viabedrock.api.model.NativeSkinFragment;
 import net.raphimc.viabedrock.api.model.NativeCustomEntityMessage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
@@ -162,6 +174,23 @@ public final class MultiStatePackets {
     public static final PacketHandler CUSTOM_PAYLOAD_HANDLER = wrapper -> {
         wrapper.cancel();
         final String channel = Key.namespaced(wrapper.read(Types.STRING)); // channel
+        if (channel.equals(NativeUiContext.CHANNEL)) {
+            final ResourcePackStorage resources = wrapper.user().get(ResourcePackStorage.class);
+            if (resources != null) {
+                final int before = resources.getUiContextGeneration();
+                boolean confirmed;
+                try {
+                    confirmed = resources.confirmUiContext(wrapper.read(NativeUiContext.Confirmation.TYPE));
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    confirmed = false;
+                }
+                if (confirmed || before != resources.getUiContextGeneration()) {
+                    // Restore vanilla boss bars on withdrawal, or publish native HUD inputs after confirmation.
+                    HudPackets.sendNativeRoot(wrapper.user());
+                }
+            }
+            return;
+        }
         if (channel.equals(NativeSkinChange.CHANNEL)) {
             final SkinChangeStorage changes = wrapper.user().get(SkinChangeStorage.class);
             if (changes != null && SkinChangeStorage.enabled(wrapper.user())) {
@@ -207,6 +236,27 @@ public final class MultiStatePackets {
             }
             return;
         }
+        if (channel.equals(NativeContainerMessage.CURRENT_CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(channel)
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(NativeContainerStatus.CHANNEL)) {
+                try {
+                    final var action = wrapper.read(NativeContainerAction.TYPE);
+                    final boolean accepted = wrapper.user().get(NativeContainerUiState.class)
+                            .handleAction(action);
+                    if (action.mode() == NativeContainerAction.Mode.ACTIVATE) {
+                        final var status = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+                        status.write(Types.STRING, NativeContainerStatus.CHANNEL);
+                        status.write(NativeContainerStatus.TYPE,
+                                new NativeContainerStatus(action.menuId(), action.sequence(), accepted));
+                        status.send(BedrockProtocol.class);
+                    }
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Invalid input never reaches prediction or ordinary Java inventory handling.
+                }
+            }
+            return;
+        }
         if (channel.equals("minecraft:unregister")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).removeChannels(channels);
@@ -221,6 +271,12 @@ public final class MultiStatePackets {
             }
             if (channels.contains(PlayerInputPermissions.CHANNEL) && wrapper.user().has(PlayerPredictionStorage.class)) {
                 wrapper.user().get(PlayerPredictionStorage.class).discardPending();
+            }
+            if ((channels.contains(NativeContainerMessage.CURRENT_CHANNEL)
+                    || channels.contains(NativeContainerMessage.FAMILIES_CHANNEL)
+                    || channels.contains(NativeContainerStatus.CHANNEL))
+                    && wrapper.user().has(NativeContainerUiState.class)) {
+                wrapper.user().get(NativeContainerUiState.class).clearActions();
             }
             if (wrapper.user().has(VehiclePredictionStorage.class)) {
                 wrapper.user().get(VehiclePredictionStorage.class).refresh();
@@ -306,6 +362,7 @@ public final class MultiStatePackets {
             if (channels.contains(PlayerModeMessage.CHANNEL) && wrapper.user().has(PlayerModeStorage.class)) {
                 wrapper.user().get(PlayerModeStorage.class).send(wrapper.user(), false, 0);
             }
+            HudPackets.sendNativeRoot(wrapper.user());
             wrapper.user().get(PlayerInputStorage.class).sendSnapshot();
             wrapper.user().get(HudVisibilityStorage.class).sendSnapshot();
             wrapper.user().get(CameraEffectsStorage.class).sendSnapshot();

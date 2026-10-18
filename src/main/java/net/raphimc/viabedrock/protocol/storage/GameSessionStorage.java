@@ -24,6 +24,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.DimensionDefinition;
+import net.raphimc.viabedrock.protocol.model.BaseGameVersion;
 import net.raphimc.viabedrock.protocol.data.JavaRegistries;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GeneratorType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ChatRestrictionLevel;
@@ -43,6 +44,7 @@ public class GameSessionStorage extends StoredObject {
     private final Map<String, DimensionDefinition> bedrockDimensionDefinitions = new HashMap<>();
     private final Set<String> availableEntityIdentifiers = new HashSet<>(BedrockProtocol.MAPPINGS.getBedrockEntities().keySet());
     private Semver bedrockVanillaVersion;
+    private BaseGameVersion bedrockBaseGameVersion = BaseGameVersion.INVALID;
     private boolean flatGenerator;
     private int bedrockGenerator = GeneratorType.Undefined.getValue();
     private int movementRewindHistorySize;
@@ -54,6 +56,7 @@ public class GameSessionStorage extends StoredObject {
     private boolean emoteChatMuted;
     private boolean commandsEnabled;
     private boolean inventoryServerAuthoritative;
+    private boolean itemRegistryReceived;
     private boolean blockBreakingServerAuthoritative;
 
     private boolean immutableWorld;
@@ -104,6 +107,14 @@ public class GameSessionStorage extends StoredObject {
 
     public void addEntityIdentifier(final String entityIdentifier) {
         this.availableEntityIdentifiers.add(entityIdentifier);
+    }
+
+    public BaseGameVersion getBedrockBaseGameVersion() {
+        return this.bedrockBaseGameVersion;
+    }
+
+    public void setBedrockBaseGameVersion(final BaseGameVersion bedrockBaseGameVersion) {
+        this.bedrockBaseGameVersion = bedrockBaseGameVersion;
     }
 
     public Semver getBedrockVanillaVersion() {
@@ -192,6 +203,14 @@ public class GameSessionStorage extends StoredObject {
 
     public void setCommandsEnabled(final boolean commandsEnabled) {
         this.commandsEnabled = commandsEnabled;
+    }
+
+    public boolean isItemRegistryReceived() {
+        return this.itemRegistryReceived;
+    }
+
+    public void setItemRegistryReceived(final boolean itemRegistryReceived) {
+        this.itemRegistryReceived = itemRegistryReceived;
     }
 
     public boolean isInventoryServerAuthoritative() {

@@ -1,0 +1,73 @@
+{
+  "version": "1.26.60.5",
+  "protocol": 2225,
+  "executableSha256": "988f6a61403b4381aa41e6c66d64cce441b14e561a9b10f647c2758ef3f2672a",
+  "callback": "14503ce70",
+  "fallbackInitializer": "14507683d-1450768a6",
+  "scope": "Complete original callback, retained-context copy, namespace stripping, string construction, translation-result comparison and fallback decision execute. Item lookup/definition fields, fallback-key global established in native-bundle-description-fallback-reference.json, I18n lookup, allocation and CRT copy/compare/find/free are boundaries.",
+  "rows": [
+    {
+      "identifier": "minecraft:bundle",
+      "translations": {
+        "item.bundle.empty.description": "Native bundle description"
+      },
+      "keys": [
+        "item.bundle.empty.description"
+      ],
+      "text": "Native bundle description"
+    },
+    {
+      "identifier": "test:bag",
+      "translations": {
+        "item.test:bag.empty.description": "Custom description",
+        "item.bundle.empty.description": "Fallback description"
+      },
+      "keys": [
+        "item.test:bag.empty.description"
+      ],
+      "text": "Custom description"
+    },
+    {
+      "identifier": "minecraft:blue_bundle",
+      "translations": {
+        "item.bundle.empty.description": "Fallback description"
+      },
+      "keys": [
+        "item.blue_bundle.empty.description",
+        "item.bundle.empty.description"
+      ],
+      "text": "Fallback description"
+    },
+    {
+      "identifier": "plain",
+      "translations": {
+        "item.bundle.empty.description": "Fallback description"
+      },
+      "keys": [
+        "item.plain.empty.description",
+        "item.bundle.empty.description"
+      ],
+      "text": "Fallback description"
+    },
+    {
+      "identifier": "test:empty",
+      "translations": {
+        "item.test:empty.empty.description": "",
+        "item.bundle.empty.description": "Fallback description"
+      },
+      "keys": [
+        "item.test:empty.empty.description"
+      ],
+      "text": ""
+    },
+    {
+      "identifier": "minecraft:bundle",
+      "translations": {},
+      "keys": [
+        "item.bundle.empty.description",
+        "item.bundle.empty.description"
+      ],
+      "text": "item.bundle.empty.description"
+    }
+  ]
+}

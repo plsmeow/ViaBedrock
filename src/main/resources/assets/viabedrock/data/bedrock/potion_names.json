@@ -1,0 +1,194 @@
+{
+  "format": 1,
+  "protocol": 2225,
+  "entries": [
+    {
+      "description": ""
+    },
+    {
+      "description": "mundane"
+    },
+    {
+      "description": "mundane.extended"
+    },
+    {
+      "description": "thick"
+    },
+    {
+      "description": "awkward"
+    },
+    {
+      "description": "",
+      "effect": "nightVision"
+    },
+    {
+      "description": "",
+      "effect": "nightVision"
+    },
+    {
+      "description": "",
+      "effect": "invisibility"
+    },
+    {
+      "description": "",
+      "effect": "invisibility"
+    },
+    {
+      "description": "",
+      "effect": "jump"
+    },
+    {
+      "description": "",
+      "effect": "jump"
+    },
+    {
+      "description": "",
+      "effect": "jump"
+    },
+    {
+      "description": "",
+      "effect": "fireResistance"
+    },
+    {
+      "description": "",
+      "effect": "fireResistance"
+    },
+    {
+      "description": "",
+      "effect": "moveSpeed"
+    },
+    {
+      "description": "",
+      "effect": "moveSpeed"
+    },
+    {
+      "description": "",
+      "effect": "moveSpeed"
+    },
+    {
+      "description": "",
+      "effect": "moveSlowdown"
+    },
+    {
+      "description": "",
+      "effect": "moveSlowdown"
+    },
+    {
+      "description": "",
+      "effect": "waterBreathing"
+    },
+    {
+      "description": "",
+      "effect": "waterBreathing"
+    },
+    {
+      "description": "",
+      "effect": "heal"
+    },
+    {
+      "description": "",
+      "effect": "heal"
+    },
+    {
+      "description": "",
+      "effect": "harm"
+    },
+    {
+      "description": "",
+      "effect": "harm"
+    },
+    {
+      "description": "",
+      "effect": "poison"
+    },
+    {
+      "description": "",
+      "effect": "poison"
+    },
+    {
+      "description": "",
+      "effect": "poison"
+    },
+    {
+      "description": "",
+      "effect": "regeneration"
+    },
+    {
+      "description": "",
+      "effect": "regeneration"
+    },
+    {
+      "description": "",
+      "effect": "regeneration"
+    },
+    {
+      "description": "",
+      "effect": "damageBoost"
+    },
+    {
+      "description": "",
+      "effect": "damageBoost"
+    },
+    {
+      "description": "",
+      "effect": "damageBoost"
+    },
+    {
+      "description": "",
+      "effect": "weakness"
+    },
+    {
+      "description": "",
+      "effect": "weakness"
+    },
+    {
+      "description": "",
+      "effect": "wither"
+    },
+    {
+      "description": "",
+      "effect": "turtleMaster"
+    },
+    {
+      "description": "",
+      "effect": "turtleMaster"
+    },
+    {
+      "description": "",
+      "effect": "turtleMaster"
+    },
+    {
+      "description": "",
+      "effect": "slowFalling"
+    },
+    {
+      "description": "",
+      "effect": "slowFalling"
+    },
+    {
+      "description": "",
+      "effect": "moveSlowdown"
+    },
+    {
+      "description": "",
+      "effect": "windCharged",
+      "minimumVersion": "1.21.0"
+    },
+    {
+      "description": "",
+      "effect": "weaving",
+      "minimumVersion": "1.21.0"
+    },
+    {
+      "description": "",
+      "effect": "oozing",
+      "minimumVersion": "1.21.0"
+    },
+    {
+      "description": "",
+      "effect": "infested",
+      "minimumVersion": "1.21.0"
+    }
+  ],
+  "referenceProtocol": 2193
+}

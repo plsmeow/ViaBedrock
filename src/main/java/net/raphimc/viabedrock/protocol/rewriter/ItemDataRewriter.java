@@ -270,7 +270,6 @@ public final class ItemDataRewriter {
                 }
             }
 
-
             if (DYED_LEATHER_ARMOR_ITEMS.contains(identifier)
                     && bedrockTag.get("customColor") instanceof IntTag color) {
                 javaItem.dataContainer().set(StructuredDataKey.DYED_COLOR1_21_5,

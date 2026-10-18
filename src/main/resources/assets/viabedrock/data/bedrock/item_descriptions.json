@@ -1,0 +1,658 @@
+{
+  "format": 1,
+  "protocol": 2225,
+  "enchantments": [
+    {
+      "key": "enchantment.protect.all",
+      "category": 0,
+      "maximumLevel": 4
+    },
+    {
+      "key": "enchantment.protect.fire",
+      "category": 0,
+      "maximumLevel": 4
+    },
+    {
+      "key": "enchantment.protect.fall",
+      "category": 0,
+      "maximumLevel": 4
+    },
+    {
+      "key": "enchantment.protect.explosion",
+      "category": 0,
+      "maximumLevel": 4
+    },
+    {
+      "key": "enchantment.protect.projectile",
+      "category": 0,
+      "maximumLevel": 4
+    },
+    {
+      "key": "enchantment.thorns",
+      "category": 0,
+      "maximumLevel": 3
+    },
+    {
+      "key": "enchantment.oxygen",
+      "category": 0,
+      "maximumLevel": 3
+    },
+    {
+      "key": "enchantment.waterWalker",
+      "category": 0,
+      "maximumLevel": 3
+    },
+    {
+      "key": "enchantment.waterWorker",
+      "category": 0,
+      "maximumLevel": 1
+    },
+    {
+      "key": "enchantment.damage.all",
+      "category": 1,
+      "maximumLevel": 5
+    },
+    {
+      "key": "enchantment.damage.undead",
+      "category": 1,
+      "maximumLevel": 5
+    },
+    {
+      "key": "enchantment.damage.arthropods",
+      "category": 1,
+      "maximumLevel": 5
+    },
+    {
+      "key": "enchantment.knockback",
+      "category": 2,
+      "maximumLevel": 2
+    },
+    {
+      "key": "enchantment.fire",
+      "category": 1,
+      "maximumLevel": 2
+    },
+    {
+      "key": "enchantment.lootBonus",
+      "category": 1,
+      "maximumLevel": 3
+    },
+    {
+      "key": "enchantment.digging",
+      "category": 2,
+      "maximumLevel": 5
+    },
+    {
+      "key": "enchantment.untouching",
+      "category": 1,
+      "maximumLevel": 1
+    },
+    {
+      "key": "enchantment.durability",
+      "category": 1,
+      "maximumLevel": 3
+    },
+    {
+      "key": "enchantment.lootBonusDigger",
+      "category": 1,
+      "maximumLevel": 3
+    },
+    {
+      "key": "enchantment.arrowDamage",
+      "category": 2,
+      "maximumLevel": 5
+    },
+    {
+      "key": "enchantment.arrowKnockback",
+      "category": 2,
+      "maximumLevel": 2
+    },
+    {
+      "key": "enchantment.arrowFire",
+      "category": 1,
+      "maximumLevel": 1
+    },
+    {
+      "key": "enchantment.arrowInfinite",
+      "category": 2,
+      "maximumLevel": 1
+    },
+    {
+      "key": "enchantment.lootBonusFishing",
+      "category": 1,
+      "maximumLevel": 3
+    },
+    {
+      "key": "enchantment.fishingSpeed",
+      "category": 2,
+      "maximumLevel": 3
+    },
+    {
+      "key": "enchantment.frostwalker",
+      "category": 0,
+      "maximumLevel": 2
+    },
+    {
+      "key": "enchantment.mending",
+      "category": 2,
+      "maximumLevel": 1
+    },
+    {
+      "key": "enchantment.curse.binding",
+      "category": 2,
+      "maximumLevel": 1
+    },
+    {
+      "key": "enchantment.curse.vanishing",
+      "category": 2,
+      "maximumLevel": 1
+    },
+    {
+      "key": "enchantment.tridentImpaling",
+      "category": 1,
+      "maximumLevel": 5
+    },
+    {
+      "key": "enchantment.tridentRiptide",
+      "category": 2,
+      "maximumLevel": 3
+    },
+    {
+      "key": "enchantment.tridentLoyalty",
+      "category": 2,
+      "maximumLevel": 3
+    },
+    {
+      "key": "enchantment.tridentChanneling",
+      "category": 2,
+      "maximumLevel": 1
+    },
+    {
+      "key": "enchantment.crossbowMultishot",
+      "category": 2,
+      "maximumLevel": 1
+    },
+    {
+      "key": "enchantment.crossbowPiercing",
+      "category": 2,
+      "maximumLevel": 4
+    },
+    {
+      "key": "enchantment.crossbowQuickCharge",
+      "category": 2,
+      "maximumLevel": 3
+    },
+    {
+      "key": "enchantment.soul_speed",
+      "category": 0,
+      "maximumLevel": 3
+    },
+    {
+      "key": "enchantment.swift_sneak",
+      "category": 0,
+      "maximumLevel": 3
+    },
+    {
+      "key": "enchantment.heavy_weapon.windburst",
+      "category": 1,
+      "maximumLevel": 3
+    },
+    {
+      "key": "enchantment.heavy_weapon.density",
+      "category": 1,
+      "maximumLevel": 5
+    },
+    {
+      "key": "enchantment.heavy_weapon.breach",
+      "category": 1,
+      "maximumLevel": 4
+    },
+    {
+      "key": "enchantment.lunge",
+      "category": 1,
+      "maximumLevel": 3
+    }
+  ],
+  "potions": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "key": "nightVision",
+        "ticks": 3600,
+        "amplifier": 0,
+        "displayAmplifier": false
+      }
+    ],
+    [
+      {
+        "key": "nightVision",
+        "ticks": 9600,
+        "amplifier": 0,
+        "displayAmplifier": false
+      }
+    ],
+    [
+      {
+        "key": "invisibility",
+        "ticks": 3600,
+        "amplifier": 0,
+        "displayAmplifier": false
+      }
+    ],
+    [
+      {
+        "key": "invisibility",
+        "ticks": 9600,
+        "amplifier": 0,
+        "displayAmplifier": false
+      }
+    ],
+    [
+      {
+        "key": "jump",
+        "ticks": 3600,
+        "amplifier": 0,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "jump",
+        "ticks": 9600,
+        "amplifier": 0,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "jump",
+        "ticks": 1800,
+        "amplifier": 1,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "fireResistance",
+        "ticks": 3600,
+        "amplifier": 0,
+        "displayAmplifier": false
+      }
+    ],
+    [
+      {
+        "key": "fireResistance",
+        "ticks": 9600,
+        "amplifier": 0,
+        "displayAmplifier": false
+      }
+    ],
+    [
+      {
+        "key": "moveSpeed",
+        "ticks": 3600,
+        "amplifier": 0,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "moveSpeed",
+        "ticks": 9600,
+        "amplifier": 0,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "moveSpeed",
+        "ticks": 1800,
+        "amplifier": 1,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "moveSlowdown",
+        "ticks": 1800,
+        "amplifier": 0,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "moveSlowdown",
+        "ticks": 4800,
+        "amplifier": 0,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "waterBreathing",
+        "ticks": 3600,
+        "amplifier": 0,
+        "displayAmplifier": false
+      }
+    ],
+    [
+      {
+        "key": "waterBreathing",
+        "ticks": 9600,
+        "amplifier": 0,
+        "displayAmplifier": false
+      }
+    ],
+    [
+      {
+        "key": "heal",
+        "ticks": 1,
+        "amplifier": 0,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "heal",
+        "ticks": 1,
+        "amplifier": 1,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "harm",
+        "ticks": 1,
+        "amplifier": 0,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "harm",
+        "ticks": 1,
+        "amplifier": 1,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "poison",
+        "ticks": 900,
+        "amplifier": 0,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "poison",
+        "ticks": 2400,
+        "amplifier": 0,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "poison",
+        "ticks": 450,
+        "amplifier": 1,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "regeneration",
+        "ticks": 900,
+        "amplifier": 0,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "regeneration",
+        "ticks": 2400,
+        "amplifier": 0,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "regeneration",
+        "ticks": 450,
+        "amplifier": 1,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "damageBoost",
+        "ticks": 3600,
+        "amplifier": 0,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "damageBoost",
+        "ticks": 9600,
+        "amplifier": 0,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "damageBoost",
+        "ticks": 1800,
+        "amplifier": 1,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "weakness",
+        "ticks": 1800,
+        "amplifier": 0,
+        "displayAmplifier": false
+      }
+    ],
+    [
+      {
+        "key": "weakness",
+        "ticks": 4800,
+        "amplifier": 0,
+        "displayAmplifier": false
+      }
+    ],
+    [
+      {
+        "key": "wither",
+        "ticks": 800,
+        "amplifier": 1,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "turtleMaster",
+        "ticks": 400,
+        "amplifier": 3,
+        "displayAmplifier": true
+      },
+      {
+        "key": "turtleMaster2",
+        "ticks": 400,
+        "amplifier": 2,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "turtleMaster",
+        "ticks": 800,
+        "amplifier": 3,
+        "displayAmplifier": true
+      },
+      {
+        "key": "turtleMaster2",
+        "ticks": 800,
+        "amplifier": 2,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "turtleMaster",
+        "ticks": 400,
+        "amplifier": 5,
+        "displayAmplifier": true
+      },
+      {
+        "key": "turtleMaster2",
+        "ticks": 400,
+        "amplifier": 3,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "slowFalling",
+        "ticks": 1800,
+        "amplifier": 0,
+        "displayAmplifier": false
+      }
+    ],
+    [
+      {
+        "key": "slowFalling",
+        "ticks": 4800,
+        "amplifier": 0,
+        "displayAmplifier": false
+      }
+    ],
+    [
+      {
+        "key": "moveSlowdown",
+        "ticks": 400,
+        "amplifier": 3,
+        "displayAmplifier": true
+      }
+    ],
+    [
+      {
+        "key": "windCharged",
+        "ticks": 3600,
+        "amplifier": 0,
+        "displayAmplifier": false
+      }
+    ],
+    [
+      {
+        "key": "weaving",
+        "ticks": 3600,
+        "amplifier": 0,
+        "displayAmplifier": false
+      }
+    ],
+    [
+      {
+        "key": "oozing",
+        "ticks": 3600,
+        "amplifier": 0,
+        "displayAmplifier": false
+      }
+    ],
+    [
+      {
+        "key": "infested",
+        "ticks": 3600,
+        "amplifier": 0,
+        "displayAmplifier": false
+      }
+    ]
+  ],
+  "stews": [
+    {
+      "key": "potion.nightVision",
+      "ticks": 100,
+      "amplifier": 0,
+      "displayAmplifier": false
+    },
+    {
+      "key": "potion.jump",
+      "ticks": 100,
+      "amplifier": 0,
+      "displayAmplifier": false
+    },
+    {
+      "key": "potion.weakness",
+      "ticks": 140,
+      "amplifier": 0,
+      "displayAmplifier": false
+    },
+    {
+      "key": "potion.blindness",
+      "ticks": 140,
+      "amplifier": 0,
+      "displayAmplifier": false
+    },
+    {
+      "key": "potion.poison",
+      "ticks": 220,
+      "amplifier": 0,
+      "displayAmplifier": false
+    },
+    {
+      "key": "potion.saturation",
+      "ticks": 6,
+      "amplifier": 0,
+      "displayAmplifier": false
+    },
+    {
+      "key": "potion.saturation",
+      "ticks": 6,
+      "amplifier": 0,
+      "displayAmplifier": false
+    },
+    {
+      "key": "potion.fireResistance",
+      "ticks": 60,
+      "amplifier": 0,
+      "displayAmplifier": false
+    },
+    {
+      "key": "potion.regeneration",
+      "ticks": 140,
+      "amplifier": 0,
+      "displayAmplifier": false
+    },
+    {
+      "key": "potion.wither",
+      "ticks": 140,
+      "amplifier": 0,
+      "displayAmplifier": false
+    },
+    {
+      "key": "potion.nightVision",
+      "ticks": 100,
+      "amplifier": 0,
+      "displayAmplifier": false
+    },
+    {
+      "key": "potion.blindness",
+      "ticks": 140,
+      "amplifier": 0,
+      "displayAmplifier": false
+    },
+    {
+      "key": "potion.confusion",
+      "ticks": 140,
+      "amplifier": 0,
+      "displayAmplifier": false
+    }
+  ],
+  "referenceProtocol": 2193
+}

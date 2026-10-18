@@ -30,6 +30,7 @@ import net.raphimc.viabedrock.api.chunk.blockstate.BlockStateSanitizer;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptors;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemStates;
+import net.raphimc.viabedrock.api.chunk.blockstate.BuiltinBlockNames;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.NativeBlockPrimaryGeometry;
 import net.raphimc.viabedrock.api.model.BlockState;
@@ -348,6 +349,12 @@ public class BlockStateRewriter implements StorableObject {
 
     public BedrockBlockState blockItemState(final String identifier, final short metadata) {
         return this.blockItemStates.resolve(identifier, metadata);
+    }
+
+    /** Resolve the canonical block before selecting its compiled native name. Null metadata selects its default. */
+    public String blockItemNameKey(final String identifier, final Short metadata) {
+        final BedrockBlockState state = this.blockItemStates.resolve(identifier, metadata == null ? Short.MAX_VALUE : metadata);
+        return state == null ? null : BuiltinBlockNames.get(state.namespacedIdentifier());
     }
 
     public BlockItemDescriptor blockItemRecipeDescriptor(final String identifier, final short metadata) {

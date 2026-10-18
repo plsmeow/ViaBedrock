@@ -12,15 +12,26 @@ import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class NativeItemNamesTest {
 
@@ -100,8 +111,80 @@ class NativeItemNamesTest {
         assertEquals(fixture.get("cases").getAsInt(), cases);
     }
 
+    @Test
+    void bundleDescriptionsMatchNativeNamespaceAndMissingTranslationFallbacks() throws Exception {
+        try (var stream = getClass().getResourceAsStream("/inventory/native-bundle-description.json")) {
+            assertNotNull(stream);
+            final var fixture = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
+            for (final var element : fixture.getAsJsonArray("rows")) {
+                final var row = element.getAsJsonObject();
+                final var translations = row.getAsJsonObject("translations");
+                final var calls = new ArrayList<String>();
+                final String actual = NativeItemNames.bundleEmptyDescription(row.get("identifier").getAsString(), key -> {
+                    calls.add(key);
+                    return translate(translations, key);
+                });
+                assertEquals(row.get("text").getAsString(), actual);
+                assertEquals(row.getAsJsonArray("keys").asList().stream().map(value -> value.getAsString()).toList(), calls);
+            }
+        }
+    }
+
     private static String translate(final JsonObject translations, final String key) {
         return translations.has(key) ? translations.get(key).getAsString() : key;
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_PRIMARY_COMPOSITION", matches = ".+")
+    void primaryAndOrdinaryNamesComposeWithTheNativeLanguageManager() throws Exception {
+        final var fixture = JsonParser.parseString(Files.readString(Path.of(
+                System.getenv("STACKANVIL_NATIVE_PRIMARY_COMPOSITION")))).getAsJsonObject();
+        final var hex = HexFormat.of();
+        int cases = 0;
+        for (final var element : fixture.getAsJsonArray("rows")) {
+            final var row = element.getAsJsonObject();
+            final var table = row.has("translations") ? row.getAsJsonObject("translations") : fixture.getAsJsonObject("translations");
+            final var translations = new HashMap<String, String>();
+            table.entrySet().forEach(entry -> translations.put(entry.getKey(), entry.getValue().getAsString()));
+            final var content = mock(Content.class);
+            when(content.contains("texts/en_US.lang")).thenReturn(true);
+            when(content.getLang("texts/en_US.lang")).thenReturn(translations);
+            final var pack = mock(ResourcePack.class);
+            when(pack.content()).thenReturn(content);
+            final var storage = mock(ResourcePackStorage.class);
+            when(storage.getPackStackBottomToTop()).thenReturn(List.of(pack));
+            final var texts = new TextDefinitions(storage);
+            final CompoundTag data = row.get("data").isJsonNull() ? null : compound(row.getAsJsonObject("data"));
+            final String key = row.get("ordinaryKey").getAsString();
+            final boolean registered = row.get("registered").getAsBoolean();
+            final boolean writtenBook = row.get("writtenBook").getAsBoolean();
+            final byte[] expected = hex.parseHex(row.get("result").getAsString());
+            assertNativeBytes(expected, NativeItemNames.primary(registered, data, writtenBook,
+                    () -> texts.translate(key), texts::translate, (body, arguments) -> texts.translate(body, arguments.toArray())),
+                    "native primary composition " + cases);
+            if (registered && NativeItemNames.customName(data, writtenBook) == null) {
+                assertNativeBytes(expected, NativeItemNames.ordinary(data,
+                        () -> texts.translate(key), texts::translate, (body, arguments) -> texts.translate(body, arguments.toArray())),
+                        "native ordinary composition " + cases);
+            }
+            cases++;
+        }
+        assertEquals(2442, cases);
+    }
+
+    private static void assertNativeBytes(final byte[] expected, final String actual, final String context) {
+        final var buffer = Unpooled.buffer();
+        try {
+            BedrockTypes.TAG_LE.write(buffer, new StringTag(actual));
+            assertEquals(8, buffer.readUnsignedByte());
+            assertEquals(0, buffer.readUnsignedShortLE());
+            final byte[] bytes = new byte[buffer.readUnsignedShortLE()];
+            buffer.readBytes(bytes);
+            assertFalse(buffer.isReadable());
+            assertArrayEquals(expected, bytes, context);
+        } finally {
+            buffer.release();
+        }
     }
 
     private static CompoundTag compound(final JsonObject object) {

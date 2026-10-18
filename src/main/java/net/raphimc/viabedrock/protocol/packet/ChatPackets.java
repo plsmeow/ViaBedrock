@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.google.common.collect.Sets;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
@@ -32,6 +33,7 @@ import net.lenni0451.mcstructs_bedrock.text.components.TranslationBedrockCompone
 import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerializer;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 import net.lenni0451.mcstructs_bedrock.text.utils.TranslatorOptions;
+import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -83,6 +85,15 @@ public final class ChatPackets {
         }
     };
 
+    /**
+     * Tips render only through hud.root_panel/hud_tip_text_factory. Packs such as GeyserOptionalPack ignore that factory
+     * and read #tip_text in their own controls, so native shows no tip text for them.
+     */
+    static boolean hidesTip(final UserConnection user) {
+        final ResourcePackStorage resources = user.get(ResourcePackStorage.class);
+        return resources != null && resources.getJsonUiProgram().ignores("hud.root_panel/hud_tip_text_factory");
+    }
+
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.TEXT, ClientboundPackets26_3.SYSTEM_CHAT, new PacketHandlers() {
             @Override
@@ -115,8 +126,7 @@ public final class ChatPackets {
                                     message = BedrockTranslator.translate("chat.type.text", translator, new String[]{sourceName, BedrockTranslator.translate("§7§o%commands.message.display.incoming", translator, new String[]{sourceName, message})}, TranslatorOptions.SKIP_ARGS_TRANSLATION);
                                 }
 
-                                wrapper.write(Types.TAG, TextUtil.stringToNbt(message));
-                                wrapper.write(Types.BOOLEAN, false); // overlay
+                                writeChat(wrapper, message, false);
                             }
                             case textObjectWhisper, textObject, textObjectAnnouncement -> {
                                 String message = originalMessage = wrapper.read(BedrockTypes.STRING); // message
@@ -131,17 +141,19 @@ public final class ChatPackets {
                                     message = BedrockTranslator.translate(message, translator, new Object[0]);
                                 }
 
-                                wrapper.write(Types.TAG, TextUtil.stringToNbt(message)); // message
-                                wrapper.write(Types.BOOLEAN, false); // overlay
+                                writeChat(wrapper, message, false);
                             }
                             case raw, systemMessage, tip -> {
                                 String message = originalMessage = wrapper.read(BedrockTypes.STRING); // message
+                                if (type == TextPacketType.tip && hidesTip(wrapper.user())) {
+                                    wrapper.cancel();
+                                    return;
+                                }
                                 if (localize) {
                                     message = BedrockTranslator.translate(message, translator, new Object[0]);
                                 }
 
-                                wrapper.write(Types.TAG, TextUtil.stringToNbt(message)); // message
-                                wrapper.write(Types.BOOLEAN, type == TextPacketType.tip); // overlay
+                                writeChat(wrapper, message, type == TextPacketType.tip);
                             }
                             case translate, popup, jukeboxPopup -> {
                                 String message = originalMessage = wrapper.read(BedrockTypes.STRING); // message
@@ -150,8 +162,7 @@ public final class ChatPackets {
                                     message = BedrockTranslator.translate(message, translator, parameters);
                                 }
 
-                                wrapper.write(Types.TAG, TextUtil.stringToNbt(message)); // message
-                                wrapper.write(Types.BOOLEAN, type == TextPacketType.popup || type == TextPacketType.jukeboxPopup); // overlay
+                                writeChat(wrapper, message, type == TextPacketType.popup || type == TextPacketType.jukeboxPopup);
                             }
                             default -> throw new IllegalStateException("Unhandled TextPacketType: " + type);
                         }
@@ -313,6 +324,26 @@ public final class ChatPackets {
     }
 
     private ChatPackets() {
+    }
+
+    private static void writeChat(final PacketWrapper wrapper, final String text, final boolean overlay) throws Exception {
+        wrapper.write(Types.TAG, TextUtil.stringToNbt(text));
+        wrapper.write(Types.BOOLEAN, overlay);
+        final ResourcePackStorage resources = wrapper.user().get(ResourcePackStorage.class);
+        final int context = ResourcePackStorage.nativeUiContext(wrapper.user(), NativeHudInputs.CHANNEL);
+        if (overlay || context == 0) {
+            return;
+        }
+        final var presentation = wrapper.user().get(NativeHudChatState.class).update(text, resources.getJsonUiProgram(), context);
+        if (presentation.notification() != null) {
+            final PacketWrapper notification = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+            notification.write(Types.STRING, NativeHudInputs.CHANNEL);
+            notification.write(NativeHudInputs.TYPE, presentation.notification());
+            notification.send(BedrockProtocol.class);
+        }
+        if (!presentation.javaVisible()) {
+            wrapper.cancel();
+        }
     }
 
 }

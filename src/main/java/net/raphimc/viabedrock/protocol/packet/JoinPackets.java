@@ -275,6 +275,7 @@ public final class JoinPackets {
                 wrapper.read(Types.BOOLEAN); // disable custom skins
                 final boolean emoteChatMuted = wrapper.read(Types.BOOLEAN); // mute emote chat
                 final String vanillaVersion = wrapper.read(BedrockTypes.STRING); // vanilla version
+                gameSession.setBedrockBaseGameVersion(BaseGameVersion.parse(vanillaVersion));
                 wrapper.read(BedrockTypes.INT_LE); // limited world width
                 wrapper.read(BedrockTypes.INT_LE); // limited world height
                 wrapper.read(Types.BOOLEAN); // nether type
@@ -344,7 +345,7 @@ public final class JoinPackets {
                 }
 
                 if (!inventoryServerAuthoritative) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.INFO, "This server uses client authoritative inventories. This is not supported yet.");
+                    ViaBedrock.getPlatform().getLogger().log(Level.INFO, "This server uses client-authoritative inventory with limited action support.");
                 }
 
                 gameSession.setBedrockVanillaVersion(version);
@@ -422,7 +423,8 @@ public final class JoinPackets {
         );
         protocol.registerClientbound(ClientboundBedrockPackets.ITEM_REGISTRY, null, wrapper -> {
             wrapper.cancel();
-            if (wrapper.user().has(ItemRewriter.class) && !wrapper.user().get(ItemRewriter.class).getItems().isEmpty()) {
+            final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);
+            if (gameSession.isItemRegistryReceived()) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received ITEM_REGISTRY after item rewriter was already initialized");
                 return;
             }
@@ -430,11 +432,14 @@ public final class JoinPackets {
             final ItemEntry[] itemEntries = wrapper.read(BedrockTypes.ITEM_ENTRY_ARRAY); // items
             final ItemRewriter itemRewriter = new ItemRewriter(wrapper.user(), itemEntries);
             wrapper.user().put(itemRewriter);
+            gameSession.setItemRegistryReceived(true);
             final ItemDefinitions itemDefinitions = wrapper.user().get(ResourcePackStorage.class).getItems();
 
             // Component items are loaded from the item registry entries
-            for (String identifier : itemRewriter.getComponentItems()) {
-                itemDefinitions.remove(identifier);
+            for (final ItemEntry entry : itemEntries) {
+                if (entry.version() == ItemVersion.DataDriven && itemRewriter.getComponentItems().contains(entry.identifier())) {
+                    itemDefinitions.remove(entry.identifier());
+                }
             }
             for (ItemEntry itemEntry : itemEntries) {
                 if (itemEntry.componentData() != null && itemEntry.version() == ItemVersion.DataDriven && itemRewriter.getComponentItems().contains(itemEntry.identifier())) {
@@ -615,6 +620,7 @@ public final class JoinPackets {
         user.get(EntityTracker.class).sendNativeCustomEntitySnapshot();
         user.get(PlayerInputStorage.class).markJoined();
         user.get(PlayerInputStorage.class).sendSnapshot();
+        HudPackets.sendNativeRoot(user);
         user.get(HudVisibilityStorage.class).markJoined();
         user.get(HudVisibilityStorage.class).sendSnapshot();
         user.get(CameraEffectsStorage.class).markJoined();

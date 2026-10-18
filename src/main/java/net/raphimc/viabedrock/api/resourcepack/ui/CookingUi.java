@@ -65,15 +65,25 @@ public final class CookingUi {
     }
 
     public JsonObject resolve(final MenuView menu) {
-        return this.resolve(menu, QuantitySelection.inactive());
+        return this.resolve(menu, BundleTooltipUi.View.inactive());
     }
 
-    public JsonObject resolve(final MenuView menu, final QuantitySelection quantity) {
+    public JsonObject resolve(final MenuView menu, final BundleTooltipUi.View tooltip) {
+        return this.resolve(menu, tooltip, QuantitySelection.inactive());
+    }
+
+    public JsonObject resolve(final MenuView menu, final BundleTooltipUi.View tooltip, final QuantitySelection quantity) {
+        return this.resolve(menu, tooltip, quantity, null);
+    }
+
+    public JsonObject resolve(final MenuView menu, final BundleTooltipUi.View tooltip, final QuantitySelection quantity,
+                              final ContainerUi.SelectedItem selected) {
         if (this.family != null && menu.family != this.family) {
             throw new IllegalArgumentException("Cooking program belongs to another family");
         }
         final var resolved = this.program.resolve(menu.family.host,
-                new Controller(menu, this.title == null ? menu.title : this.title, quantity).retain(this.retained));
+                new Controller(menu, this.title == null ? menu.title : this.title, quantity).retain(this.retained)
+                        .bundle(tooltip, this.program.translate(BundleTooltipUi.EMPTY_DESCRIPTION)).selectedItem(selected));
         if (resolved.root() == null || !"screen".equals(UiExpression.text(resolved.root().get("type")))
                 || !resolved.requiredDefinitions().contains(menu.family.host) || !resolved.missingTemplates().isEmpty()) {
             throw new IllegalArgumentException("Incomplete native cooking program");
@@ -421,7 +431,8 @@ public final class CookingUi {
         @Override
         public void decorate(final JsonObject node, final JsonObject control, final Map<String, JsonElement> resolved, final Scope scope) {
             super.decorate(node, control, resolved, scope);
-            if (scope == null || !"recipe_book".equals(scope.collection())) {
+            if (scope == null || !"recipe_book".equals(scope.collection()) || node.has("inventory_selected_slot")
+                    || new JsonPrimitive(true).equals(node.get("inventory_cursor"))) {
                 return;
             }
             node.addProperty("recipe_id", this.variables(scope).get("#item_renderer_data").getAsJsonObject().get("recipe_id").getAsInt());

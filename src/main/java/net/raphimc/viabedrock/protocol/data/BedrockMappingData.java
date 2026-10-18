@@ -103,6 +103,7 @@ public class BedrockMappingData extends MappingDataBase {
     private CompoundTag javaRegistries;
     private CompoundTag javaTags;
     private BiMap<String, Integer> javaCommandArgumentTypes;
+    private List<String> javaMenus;
 
     // Block states
     private BlockStateUpgrader bedrockBlockStateUpgrader;
@@ -585,9 +586,9 @@ public class BedrockMappingData extends MappingDataBase {
             }
 
             final JsonArray javaMenusJson = javaViaMappingJson.get("menus").getAsJsonArray();
-            final List<String> javaMenus = new ArrayList<>(javaMenusJson.size());
+            this.javaMenus = new ArrayList<>(javaMenusJson.size());
             for (JsonElement menuJson : javaMenusJson) {
-                javaMenus.add(Key.namespaced(menuJson.getAsString()));
+                this.javaMenus.add(Key.namespaced(menuJson.getAsString()));
             }
 
             final JsonObject bedrockToJavaContainersJson = this.readJson("custom/container_mappings.json");
@@ -600,7 +601,7 @@ public class BedrockMappingData extends MappingDataBase {
                     continue;
                 }
                 final String javaIdentifier = entry.getValue().getAsString();
-                final int javaId = javaMenus.indexOf(javaIdentifier);
+                final int javaId = this.javaMenus.indexOf(javaIdentifier);
                 if (javaId == -1) {
                     throw new IllegalStateException("Unknown java menu: " + javaIdentifier);
                 }
@@ -1303,6 +1304,14 @@ public class BedrockMappingData extends MappingDataBase {
 
     public CompoundTag getJavaRegistries() {
         return this.javaRegistries;
+    }
+
+    public int getJavaMenuId(final String identifier) {
+        final int id = this.javaMenus.indexOf(Key.namespaced(identifier));
+        if (id < 0) {
+            throw new IllegalArgumentException("Unknown Java menu: " + identifier);
+        }
+        return id;
     }
 
     public CompoundTag getJavaTags() {

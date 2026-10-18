@@ -29,6 +29,9 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.IdentityDefinition_Typ
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ObjectiveSortOrder;
 
 import java.util.Map;
+import java.util.List;
+import java.util.Comparator;
+import net.raphimc.viabedrock.api.resourcepack.ui.ScoreboardUi;
 
 public class ScoreboardObjective {
 
@@ -54,6 +57,15 @@ public class ScoreboardObjective {
                 this.updateEntry0(user, entry);
             }
         }
+    }
+
+    public List<ScoreboardUi.Row> sidebarRows() {
+        Comparator<ScoreboardEntry> order = Comparator.comparingInt(ScoreboardEntry::score);
+        if (this.sortOrder != ObjectiveSortOrder.Ascending) {
+            order = order.reversed();
+        }
+        return this.entries.values().stream().sorted(order.thenComparing(ScoreboardEntry::javaName))
+                .map(entry -> new ScoreboardUi.Row(entry.javaName(), entry.score())).toList();
     }
 
     public void setFormattingColors(final UserConnection user, final Map<Character, Integer> colors) {

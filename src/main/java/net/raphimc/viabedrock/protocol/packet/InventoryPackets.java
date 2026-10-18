@@ -17,7 +17,20 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+
+import com.viaversion.viaversion.libs.gson.JsonArray;
+import com.viaversion.viaversion.libs.gson.JsonNull;
+import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.FormText;
+import net.raphimc.viabedrock.api.model.NativeFormMessage;
+import net.raphimc.viabedrock.api.model.NativeContainerMessage;
+import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ByteArrayTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.nbt.tag.StringTag;
@@ -61,6 +74,10 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.CommandBlockOpen;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
+import net.raphimc.viabedrock.api.model.container.NativeStorageContainers;
+import net.raphimc.viabedrock.api.model.container.block.HopperContainer;
+import net.raphimc.viabedrock.api.model.container.block.Generic3x3Container;
+import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -69,6 +86,7 @@ import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
@@ -78,6 +96,7 @@ import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
+import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayList;
@@ -89,6 +108,150 @@ public final class InventoryPackets {
     private static final int DIALOG_BUTTON_WIDTH = 200;
     private static final int DIALOG_FAKE_BUTTON_WIDTH = 300;
     private static final String DIALOG_FAKE_BUTTON_TEXT = "This is not actually a button, but has to be one because dialogs don't support adding text only elements. Clicking it has the same effect as closing the dialog.";
+
+    static void handleContainerClose(final PacketWrapper wrapper) {
+        final ContainerType containerType = ContainerType.getByValue(wrapper.read(Types.BYTE)); // type
+        final boolean serverInitiated = wrapper.read(Types.BOOLEAN); // server initiated
+
+        final CommandBlockSession command = wrapper.user().get(CommandBlockSession.class);
+        if (command != null && command.matches((byte) (int) wrapper.get(Types.VAR_INT, 0))) {
+            WorldPackets.sendNativeCommandScreen(wrapper.user(), new CommandBlockOpen(false, command.containerId(), null));
+            wrapper.user().remove(CommandBlockSession.class);
+            wrapper.cancel();
+            return;
+        }
+
+        final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
+        final Container container = serverInitiated ? inventoryTracker.getCurrentContainer() : inventoryTracker.getPendingCloseContainer();
+        if (container == null) {
+            wrapper.cancel();
+            return;
+        }
+
+        if (serverInitiated && containerType != container.type()) {
+            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Server tried to close container, but container type was not correct");
+            wrapper.cancel();
+            return;
+        }
+        inventoryTracker.setCurrentContainerClosed(serverInitiated);
+        if (!serverInitiated && inventoryTracker.getCurrentForm() != null) {
+            wrapper.cancel();
+        }
+    }
+
+    static void handleModalFormRequest(final PacketWrapper wrapper) {
+        final InventoryTracker inventoryTracker =
+                wrapper.user().get(InventoryTracker.class);
+        final int id = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // id
+        final String data = wrapper.read(BedrockTypes.STRING); // data
+
+        if (inventoryTracker.isNonInventoryScreenOpen()) {
+            final PacketWrapper modalFormResponse =
+                    PacketWrapper.create(
+                            ServerboundBedrockPackets.MODAL_FORM_RESPONSE,
+                            wrapper.user());
+            modalFormResponse.write(BedrockTypes.UNSIGNED_VAR_INT, id); // id
+            modalFormResponse.write(Types.BOOLEAN, false); // has response
+            modalFormResponse.write(Types.BOOLEAN, true); // has cancel reason
+            modalFormResponse.write(
+                    Types.BYTE,
+                    (byte) ModalFormCancelReason.UserBusy.getValue()); // cancel reason
+            modalFormResponse.sendToServer(BedrockProtocol.class);
+            wrapper.cancel();
+            return;
+        }
+
+        final ResourcePackStorage resourcePackStorage = wrapper.user().get(ResourcePackStorage.class);
+        final Form form;
+        try {
+            form = FormSerializer.deserialize(FormText.resolve(JsonParser.parseString(data).getAsJsonObject(),
+                    resourcePackStorage.getTexts()::translate).toString());
+        } catch (final Throwable e) { // Bedrock client shows error modal form
+            ViaBedrock.getPlatform()
+                    .getLogger()
+                    .log(
+                            Level.WARNING,
+                            "Error while deserializing form data: " + data,
+                            e);
+            wrapper.cancel();
+            return;
+        }
+        form.setTranslator(resourcePackStorage.getTexts()::translate);
+        if (form instanceof ActionForm actionForm) {
+            // ActionForm does not propagate its translator to element labels.
+            for (final FormElement element : actionForm.getElements()) {
+                element.setTranslator(form.getTranslator());
+            }
+        }
+        inventoryTracker.closeContainerForForm();
+        inventoryTracker.setCurrentForm(IntObjectPair.of(id, form));
+        final int context = ResourcePackStorage.nativeUiContext(wrapper.user(), NativeFormMessage.CHANNEL);
+        final boolean nativeCustom = form instanceof CustomForm && context != 0;
+        final JsonObject formData = JsonParser.parseString(FormSerializer.serialize(form)).getAsJsonObject();
+        final String formInputs = formData.toString();
+        // The backend scene selects native or vanilla presentation; a confirmed frontend resolves the same form itself.
+        final var scene = (form instanceof ActionForm || nativeCustom) && resourcePackStorage.isLoadedOnJavaClient()
+                ? resourcePackStorage.getServerFormUi().resolve(formData) : null;
+        if (scene != null && context != 0 && formInputs.getBytes(StandardCharsets.UTF_8).length <= NativeFormMessage.MAX_PAYLOAD_BYTES) {
+            wrapper.setPacketType(ClientboundPackets26_3.CUSTOM_PAYLOAD);
+            wrapper.write(Types.STRING, NativeFormMessage.CHANNEL);
+            wrapper.write(NativeFormMessage.TYPE, new NativeFormMessage(context, id, formInputs));
+            if (form instanceof ActionForm) {
+                inventoryTracker.setCurrentFormTextLimits(ServerFormUi.actionTextLimits(scene));
+            }
+            return;
+        }
+        final var presentation = scene == null || nativeCustom ? null
+                : ServerFormUi.presentation(scene);
+
+        final Dialog dialog = createFormDialog(wrapper.user(), id, form, presentation);
+
+        wrapper.write(
+                Types.TRUSTED_COMPOUND_TAG_HOLDER,
+                Holder.of(
+                        (CompoundTag)
+                                DialogSerializer.V1_21_6
+                                        .getDirectCodec()
+                                        .serialize(
+                                                NbtConverter_v1_21_5.INSTANCE, dialog)
+                                        .get())); // dialog data
+    }
+
+    /**
+     * Returns the JSON response for presented action-form text values, or null for a mismatched payload. An optional
+     * {@code text_set} byte per value marks fields that never gained focus or text: native clients send those as
+     * {@code null}, and every other field as its string, including an empty one.
+     */
+    static String actionTextResponse(final CompoundTag payload, final List<Integer> limits) {
+        if (limits.isEmpty() || payload.contains("button_id") || payload.contains("exit")
+                || !(payload.get("text_values") instanceof ListTag<?> values) || values.size() != limits.size()) {
+            return null;
+        }
+        final byte[] set;
+        if (payload.contains("text_set")) {
+            if (!(payload.get("text_set") instanceof ByteArrayTag flags) || flags.getValue().length != values.size()) {
+                return null;
+            }
+            set = flags.getValue();
+        } else {
+            set = null;
+        }
+        final JsonArray response = new JsonArray();
+        for (int index = 0; index < values.size(); index++) {
+            if (!(values.get(index) instanceof StringTag value) || value.getValue().length() > limits.get(index)) {
+                return null;
+            }
+            if (set != null && set[index] != 1) {
+                if (set[index] != 0 || !value.getValue().isEmpty()) {
+                    return null;
+                }
+                response.add(JsonNull.INSTANCE);
+            } else {
+                response.add(value.getValue());
+            }
+        }
+        return response.toString();
+    }
 
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.PLAYER_START_ITEM_COOLDOWN,
@@ -109,7 +272,8 @@ public final class InventoryPackets {
                 return;
             }
             final BlockPosition position = wrapper.read(BedrockTypes.BLOCK_POSITION); // position
-            wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
+            final long actorId = wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
+            final Entity actor = actorId == -1 ? null : wrapper.user().get(EntityTracker.class).getEntityByUid(actorId);
 
             if (inventoryTracker.isAnyScreenOpen()) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Server tried to open container while another container is open");
@@ -117,11 +281,15 @@ public final class InventoryPackets {
                 wrapper.cancel();
                 return;
             }
-            final BedrockBlockEntity blockEntity = chunkTracker.getBlockEntity(position);
-            TextComponent title = new TranslationComponent("container." + blockStateRewriter.tag(chunkTracker.getBlockState(position)));
-            if (blockEntity != null && blockEntity.tag().get("CustomName") instanceof StringTag customNameTag) {
-                title = TextUtil.stringToTextComponent(wrapper.user().get(ResourcePackStorage.class).getTexts().translate(customNameTag.getValue()));
-            }
+            final BedrockBlockEntity blockEntity = actorId == -1 ? chunkTracker.getBlockEntity(position) : null;
+            final ContainerTitle openingTitle = containerTitle(wrapper.user(), type, actor, blockEntity,
+                    new TranslationComponent(switch (type) {
+                        case HOPPER, MINECART_HOPPER -> "container.hopper";
+                        case DISPENSER -> "container.dispenser";
+                        case DROPPER -> "container.dropper";
+                        default -> "container." + blockStateRewriter.tag(chunkTracker.getBlockState(position));
+                    }));
+            final TextComponent title = openingTitle.caption();
 
             final Container container;
             switch (type) {
@@ -131,6 +299,9 @@ public final class InventoryPackets {
                     return;
                 }
                 case CONTAINER -> container = new ChestContainer(wrapper.user(), containerId, title, position, 27);
+                case HOPPER, MINECART_HOPPER -> container = new HopperContainer(wrapper.user(), containerId, type, title,
+                        actorId == -1 ? position : null);
+                case DISPENSER, DROPPER -> container = new Generic3x3Container(wrapper.user(), containerId, type, title, position);
                 case COMMAND_BLOCK -> {
                     wrapper.cancel();
                     if (!WorldPackets.openNativeCommandBlock(wrapper.user(), containerId, blockEntity)) {
@@ -153,40 +324,16 @@ public final class InventoryPackets {
             inventoryTracker.setCurrentContainer(container);
 
             wrapper.write(Types.VAR_INT, (int) containerId); // container id
-            wrapper.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getBedrockToJavaContainers().get(type)); // type
+            final int javaMenuId = BedrockProtocol.MAPPINGS.getBedrockToJavaContainers().get(type);
+            wrapper.write(Types.VAR_INT, javaMenuId); // type
             wrapper.write(Types.TAG, TextUtil.textComponentToNbt(title)); // title
+            sendNativeContainerPresentation(wrapper, nativeContainerKind(type, blockStateRewriter.tag(chunkTracker.getBlockState(position)), container.size()), openingTitle.presentation());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.CONTAINER_CLOSE, ClientboundPackets26_3.CONTAINER_CLOSE, new PacketHandlers() {
             @Override
             protected void register() {
                 map(Types.BYTE, Types.VAR_INT); // container id
-                handler(wrapper -> {
-                    final ContainerType containerType = ContainerType.getByValue(wrapper.read(Types.BYTE)); // type
-                    final boolean serverInitiated = wrapper.read(Types.BOOLEAN); // server initiated
-
-                    final CommandBlockSession command = wrapper.user().get(CommandBlockSession.class);
-                    if (command != null && command.matches((byte) (int) wrapper.get(Types.VAR_INT, 0))) {
-                        WorldPackets.sendNativeCommandScreen(wrapper.user(), new CommandBlockOpen(false, command.containerId(), null));
-                        wrapper.user().remove(CommandBlockSession.class);
-                        wrapper.cancel();
-                        return;
-                    }
-
-
-                    final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
-                    final Container container = serverInitiated ? inventoryTracker.getCurrentContainer() : inventoryTracker.getPendingCloseContainer();
-                    if (container == null) {
-                        wrapper.cancel();
-                        return;
-                    }
-
-                    if (serverInitiated && containerType != container.type()) {
-                        ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Server tried to close container, but container type was not correct");
-                        wrapper.cancel();
-                        return;
-                    }
-                    inventoryTracker.setCurrentContainerClosed(serverInitiated);
-                });
+                handler(InventoryPackets::handleContainerClose);
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.INVENTORY_CONTENT, ClientboundPackets26_3.CONTAINER_SET_CONTENT, wrapper -> {
@@ -227,134 +374,10 @@ public final class InventoryPackets {
                 wrapper.cancel();
             }
         });
-        protocol.registerClientbound(ClientboundBedrockPackets.MODAL_FORM_REQUEST, ClientboundPackets26_3.SHOW_DIALOG, wrapper -> {
-            final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
-            final int id = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // id
-            final String data = wrapper.read(BedrockTypes.STRING); // data
-
-            if (inventoryTracker.isAnyScreenOpen()) {
-                final PacketWrapper modalFormResponse = PacketWrapper.create(ServerboundBedrockPackets.MODAL_FORM_RESPONSE, wrapper.user());
-                modalFormResponse.write(BedrockTypes.UNSIGNED_VAR_INT, id); // id
-                modalFormResponse.write(Types.BOOLEAN, false); // has response
-                modalFormResponse.write(Types.BOOLEAN, true); // has cancel reason
-                modalFormResponse.write(Types.BYTE, (byte) ModalFormCancelReason.UserBusy.getValue()); // cancel reason
-                modalFormResponse.sendToServer(BedrockProtocol.class);
-                wrapper.cancel();
-                return;
-            }
-
-            final Form form;
-            try {
-                form = FormSerializer.deserialize(data);
-            } catch (final Throwable e) { // Bedrock client shows error modal form
-                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Error while deserializing form data: " + data, e);
-                wrapper.cancel();
-                return;
-            }
-            final ResourcePackStorage resourcePackStorage = wrapper.user().get(ResourcePackStorage.class);
-            form.setTranslator(resourcePackStorage.getTexts()::translate);
-            inventoryTracker.setCurrentForm(IntObjectPair.of(id, form));
-
-            final Identifier responseIdentifier = Identifier.of("viabedrock", "form/" + id);
-            final CompoundTag exitButtonAdditions = new CompoundTag();
-            exitButtonAdditions.putBoolean("exit", true);
-            final ActionButton exitButton = new ActionButton(new StringComponent(resourcePackStorage.getTexts().get("gui.close")), DIALOG_BUTTON_WIDTH, new CustomAllAction(responseIdentifier, exitButtonAdditions));
-
-            final Dialog dialog;
-            if (form instanceof ModalForm modalForm) {
-                final MultiActionDialog actionDialog = new MultiActionDialog(TextUtil.stringToTextComponent(form.getTitle()), true, false, AfterAction.CLOSE, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), exitButton, 1);
-                addTextToDialog(wrapper.user(), actionDialog, modalForm.getText());
-                final CompoundTag button1Additions = new CompoundTag();
-                button1Additions.putInt("button_id", 0);
-                actionDialog.getActions().add(new ActionButton(TextUtil.stringToTextComponent(modalForm.getButton1()), DIALOG_BUTTON_WIDTH, new CustomAllAction(responseIdentifier, button1Additions)));
-                final CompoundTag button2Additions = new CompoundTag();
-                button2Additions.putInt("button_id", 1);
-                actionDialog.getActions().add(new ActionButton(TextUtil.stringToTextComponent(modalForm.getButton2()), DIALOG_BUTTON_WIDTH, new CustomAllAction(responseIdentifier, button2Additions)));
-                dialog = actionDialog;
-            } else if (form instanceof ActionForm actionForm) {
-                if (actionForm.getElements().length == 0) { // Text only form
-                    final NoticeDialog noticeDialog = new NoticeDialog(TextUtil.stringToTextComponent(form.getTitle()), true, false, AfterAction.CLOSE, new ArrayList<>(), new ArrayList<>(), exitButton);
-                    addTextToDialog(wrapper.user(), noticeDialog, actionForm.getText());
-                    dialog = noticeDialog;
-                } else {
-                    final MultiActionDialog actionDialog = new MultiActionDialog(TextUtil.stringToTextComponent(form.getTitle()), true, false, AfterAction.CLOSE, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), exitButton, 1);
-                    addTextToDialog(wrapper.user(), actionDialog, actionForm.getText());
-                    int buttonIndex = 0;
-                    for (int elementIndex = 0; elementIndex < actionForm.getElements().length; elementIndex++) {
-                        final FormElement element = actionForm.getElements()[elementIndex];
-                        if (element instanceof ButtonFormElement button) {
-                            final CompoundTag buttonAdditions = new CompoundTag();
-                            buttonAdditions.putInt("button_id", buttonIndex);
-                            actionDialog.getActions().add(new ActionButton(TextUtil.stringToTextComponent(button.getText()), DIALOG_BUTTON_WIDTH, new CustomAllAction(responseIdentifier, buttonAdditions)));
-                            buttonIndex++;
-                        } else if (element instanceof HeaderFormElement header) {
-                            actionDialog.getActions().add(new ActionButton(TextUtil.stringToTextComponent(header.getText()), new StringComponent(DIALOG_FAKE_BUTTON_TEXT), DIALOG_FAKE_BUTTON_WIDTH, exitButton.getAction()));
-                        } else if (element instanceof LabelFormElement label) {
-                            actionDialog.getActions().add(new ActionButton(TextUtil.stringToTextComponent(label.getText()), new StringComponent(DIALOG_FAKE_BUTTON_TEXT), DIALOG_FAKE_BUTTON_WIDTH, exitButton.getAction()));
-                        } else if (element instanceof DividerFormElement) {
-                            // No op
-                        } else {
-                            throw new IllegalArgumentException("Unhandled form element type: " + element.getClass().getSimpleName());
-                        }
-                    }
-                    dialog = actionDialog;
-                }
-            } else if (form instanceof CustomForm customForm) {
-                final MultiActionDialog actionDialog = new MultiActionDialog(TextUtil.stringToTextComponent(form.getTitle()), true, false, AfterAction.CLOSE, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), exitButton, 1);
-                for (int elementIndex = 0; elementIndex < customForm.getElements().length; elementIndex++) {
-                    final FormElement element = customForm.getElements()[elementIndex];
-                    final String inputKey = String.valueOf(elementIndex);
-                    if (element instanceof CheckboxFormElement checkbox) {
-                        final BooleanInput booleanInput = new BooleanInput(TextUtil.stringToTextComponent(checkbox.getText()));
-                        booleanInput.setInitial(checkbox.getDefaultValue());
-                        actionDialog.getInputs().add(new Input(inputKey, booleanInput));
-                    } else if (element instanceof DropdownFormElement dropdown) {
-                        final SingleOptionInput singleOptionInput = new SingleOptionInput(new ArrayList<>(dropdown.getOptions().length), TextUtil.stringToTextComponent(dropdown.getText()));
-                        for (int dropdownIndex = 0; dropdownIndex < dropdown.getOptions().length; dropdownIndex++) {
-                            final String option = dropdown.getOptions()[dropdownIndex];
-                            singleOptionInput.getOptions().add(new SingleOptionInput.Entry(String.valueOf(dropdownIndex), TextUtil.stringToTextComponent(option), dropdownIndex == dropdown.getDefaultOption()));
-                        }
-                        actionDialog.getInputs().add(new Input(inputKey, singleOptionInput));
-                    } else if (element instanceof SliderFormElement slider) {
-                        final NumberRangeInput numberRangeInput = new NumberRangeInput(TextUtil.stringToTextComponent(slider.getText()), new NumberRangeInput.Range(slider.getMin(), slider.getMax(), slider.getDefaultValue(), slider.getStep()));
-                        actionDialog.getInputs().add(new Input(inputKey, numberRangeInput));
-                    } else if (element instanceof StepSliderFormElement stepSlider) {
-                        final SingleOptionInput singleOptionInput = new SingleOptionInput(new ArrayList<>(stepSlider.getSteps().length), TextUtil.stringToTextComponent(stepSlider.getText()));
-                        for (int stepIndex = 0; stepIndex < stepSlider.getSteps().length; stepIndex++) {
-                            final String step = stepSlider.getSteps()[stepIndex];
-                            final String stepKey = String.valueOf(stepIndex);
-                            singleOptionInput.getOptions().add(new SingleOptionInput.Entry(stepKey, TextUtil.stringToTextComponent(step), stepIndex == stepSlider.getDefaultStep()));
-                        }
-                        actionDialog.getInputs().add(new Input(inputKey, singleOptionInput));
-                    } else if (element instanceof TextFieldFormElement textField) {
-                        final TextInput textInput = new TextInput(TextUtil.stringToTextComponent(textField.getText()));
-                        textInput.setMaxLength(100);
-                        textInput.setInitial(textField.getDefaultValue());
-                        actionDialog.getInputs().add(new Input(inputKey, textInput));
-                    } else if (element instanceof HeaderFormElement header) {
-                        addTextToDialog(wrapper.user(), actionDialog, header.getText());
-                    } else if (element instanceof LabelFormElement label) {
-                        addTextToDialog(wrapper.user(), actionDialog, label.getText());
-                    } else if (element instanceof DividerFormElement) {
-                        if (wrapper.user().getProtocolInfo().protocolVersion().newerThanOrEqualTo(ProtocolVersion.v1_21_6)) {
-                            final TextInput textInput = new TextInput(new StringComponent());
-                            textInput.setLabelVisible(false);
-                            textInput.setMaxLength(Integer.MAX_VALUE);
-                            textInput.setMultiline(new TextInput.MultilineOptions(null, 1));
-                            actionDialog.getInputs().add(new Input("dummy", textInput));
-                        }
-                    } else {
-                        throw new IllegalArgumentException("Unhandled form element type: " + element.getClass().getSimpleName());
-                    }
-                }
-                actionDialog.getActions().add(new ActionButton(TextUtil.stringToTextComponent(resourcePackStorage.getTexts().get("gui.submit")), DIALOG_BUTTON_WIDTH, new CustomAllAction(responseIdentifier, null)));
-                dialog = actionDialog;
-            } else {
-                throw new IllegalArgumentException("Unhandled form type: " + form.getClass().getSimpleName());
-            }
-
-            wrapper.write(Types.TRUSTED_COMPOUND_TAG_HOLDER, Holder.of((CompoundTag) DialogSerializer.V1_21_6.getDirectCodec().serialize(NbtConverter_v1_21_5.INSTANCE, dialog).get())); // dialog data
-        });
+        protocol.registerClientbound(
+                ClientboundBedrockPackets.MODAL_FORM_REQUEST,
+                ClientboundPackets26_3.SHOW_DIALOG,
+                InventoryPackets::handleModalFormRequest);
         protocol.registerClientbound(ClientboundBedrockPackets.CLOSE_FORM, ClientboundPackets26_3.CLEAR_DIALOG, wrapper -> {
             final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
             if (inventoryTracker.getCurrentForm() != null) {
@@ -452,6 +475,11 @@ public final class InventoryPackets {
                 wrapper.cancel();
                 return;
             }
+            final var nativeContainer = wrapper.user().get(NativeContainerUiState.class);
+            if (nativeContainer != null && nativeContainer.blocksVanillaClicks()) {
+                PacketFactory.sendJavaContainerSetContent(wrapper.user(), container);
+                return;
+            }
             if (!container.handleClick(revision, slot, button, action)) {
                 if (container.type() != ContainerType.INVENTORY) {
                     PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventoryTracker.getInventoryContainer());
@@ -490,7 +518,32 @@ public final class InventoryPackets {
                 return;
             }
 
+            if ((form instanceof CustomForm || form instanceof ActionForm) && payload.getBoolean("fallback", false)) {
+                inventoryTracker.setCurrentFormTextLimits(List.of());
+                wrapper.cancel();
+                final Dialog dialog = createFormDialog(wrapper.user(), formId, form, null);
+                final PacketWrapper fallback = PacketWrapper.create(ClientboundPackets26_3.SHOW_DIALOG, wrapper.user());
+                fallback.write(Types.TRUSTED_COMPOUND_TAG_HOLDER, Holder.of((CompoundTag) DialogSerializer.V1_21_6
+                        .getDirectCodec().serialize(NbtConverter_v1_21_5.INSTANCE, dialog).get()));
+                fallback.send(BedrockProtocol.class);
+                return;
+            }
+            final List<Integer> textLimits = inventoryTracker.getCurrentFormTextLimits();
             inventoryTracker.setCurrentForm(null);
+            if (form instanceof ActionForm && payload.contains("text_values")) {
+                // A native action form submits its authored text values as a JSON string array.
+                final String response = actionTextResponse(payload, textLimits);
+                wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, formId); // id
+                wrapper.write(Types.BOOLEAN, response != null); // has response
+                if (response != null) {
+                    wrapper.write(BedrockTypes.STRING, response + '\n'); // response
+                }
+                wrapper.write(Types.BOOLEAN, response == null); // has cancel reason
+                if (response == null) {
+                    wrapper.write(Types.BYTE, (byte) ModalFormCancelReason.UserClosed.getValue()); // cancel reason
+                }
+                return;
+            }
             if (payload.contains("exit") && payload.getBoolean("exit")) {
                 wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, formId); // id
                 wrapper.write(Types.BOOLEAN, false); // has response
@@ -633,6 +686,344 @@ public final class InventoryPackets {
         });
     }
 
+    private static ContainerTitle containerTitle(final UserConnection user, final ContainerType type, final Entity actor,
+                                                final BedrockBlockEntity blockEntity, final TextComponent fallback) {
+        if (type == ContainerType.CONTAINER && actor != null) {
+            final String filtered = actorTitle(actor, ActorDataIds.FILTERED_NAME);
+            final String name = filtered.isEmpty() ? actorTitle(actor, ActorDataIds.NAME) : filtered;
+            if (!name.isEmpty()) {
+                return new ContainerTitle(TextUtil.stringToTextComponent(user.get(ResourcePackStorage.class).getTexts().translate(name)), name, true);
+            }
+        }
+        if (blockEntity != null && blockEntity.tag().get("CustomName") instanceof StringTag customName) {
+            final String raw = customName.getValue();
+            return new ContainerTitle(TextUtil.stringToTextComponent(user.get(ResourcePackStorage.class).getTexts().translate(raw)), raw, false);
+        }
+        return new ContainerTitle(fallback, null, false);
+    }
+
+    private static String actorTitle(final Entity actor, final ActorDataIds field) {
+        final var data = actor.entityData().get(field);
+        return data != null && data.dataType() == EntityDataTypesBedrock.STRING && data.value() instanceof String value ? value : "";
+    }
+
+    static ContainerUi.Kind nativeContainerKind(final ContainerType type, final String blockTag, final int size) {
+        return switch (type) {
+            case CONTAINER -> {
+                if (size == 54) {
+                    yield ContainerUi.Kind.CHEST_6_ROWS;
+                }
+                if (size != 27) {
+                    yield null;
+                }
+                yield CustomBlockTags.BARREL.equals(blockTag) ? ContainerUi.Kind.BARREL
+                        : CustomBlockTags.SHULKER_BOX.equals(blockTag) ? ContainerUi.Kind.SHULKER_BOX
+                        : CustomBlockTags.ENDER_CHEST.equals(blockTag) ? ContainerUi.Kind.ENDER_CHEST
+                        : ContainerUi.Kind.CHEST_3_ROWS;
+            }
+            case MINECART_CHEST, CHEST_BOAT -> size == 27 ? ContainerUi.Kind.CHEST_3_ROWS : null;
+            case HOPPER, MINECART_HOPPER -> size == 5 ? ContainerUi.Kind.HOPPER : null;
+            case DISPENSER -> size == 9 ? ContainerUi.Kind.DISPENSER : null;
+            case DROPPER -> size == 9 ? ContainerUi.Kind.DROPPER : null;
+            default -> null;
+        };
+    }
+
+    static void sendNativeContainerPresentation(final PacketWrapper wrapper, final ContainerUi.Kind kind, final ContainerUi.Title title) {
+        final var channels = wrapper.user().get(ChannelStorage.class);
+        final boolean families = channels.hasChannel(NativeContainerMessage.FAMILIES_CHANNEL);
+        if (kind == null || kind == ContainerUi.Kind.BREWING_STAND || !kind.legacy() && !families) {
+            return;
+        }
+        final boolean nativeActions = channels.hasChannel(NativeContainerMessage.CURRENT_CHANNEL)
+                && channels.hasChannel(net.raphimc.viabedrock.api.model.NativeContainerStatus.CHANNEL)
+                && !wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative()
+                && NativeStorageContainers.matches(wrapper.user().get(InventoryTracker.class).getCurrentContainer(), kind);
+        if (!nativeActions && !families && !channels.hasChannel(NativeContainerMessage.CHANNEL)) {
+            return;
+        }
+        final var resources = wrapper.user().get(ResourcePackStorage.class);
+        // Every container channel version requires a confirmed frontend program; otherwise the vanilla menu remains.
+        final int context = resources.getUiContextGeneration();
+        if (context == 0) {
+            return;
+        }
+        final var state = wrapper.user().get(NativeContainerUiState.class);
+        final var ui = resources.getContainerUi();
+        final var message = nativeActions ? state.prepareActions(context, wrapper.get(Types.VAR_INT, 0), kind, title, ui,
+                value -> net.raphimc.viabedrock.api.model.container.NativeContainerLegacyActions.create(wrapper.user(), value))
+                : state.prepare(context, wrapper.get(Types.VAR_INT, 0), kind, title, ui, List.of());
+        if (message == null) {
+            return;
+        }
+        wrapper.send(BedrockProtocol.class);
+        wrapper.cancel();
+        final PacketWrapper presentation = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, wrapper.user());
+        presentation.write(Types.STRING, families ? NativeContainerMessage.FAMILIES_CHANNEL
+                : nativeActions ? NativeContainerMessage.CURRENT_CHANNEL : NativeContainerMessage.CHANNEL);
+        presentation.write(families ? NativeContainerMessage.FAMILIES_TYPE
+                : nativeActions ? NativeContainerMessage.CURRENT_TYPE : NativeContainerMessage.TYPE, message);
+        presentation.send(BedrockProtocol.class);
+    }
+
+    private static Dialog createFormDialog(final UserConnection user, final int id, final Form form,
+            final ServerFormUi.Presentation presentation) {
+        final ResourcePackStorage resourcePackStorage = user.get(ResourcePackStorage.class);
+        final Identifier responseIdentifier = Identifier.of("viabedrock", "form/" + id);
+        final CompoundTag exitButtonAdditions = new CompoundTag();
+        exitButtonAdditions.putBoolean("exit", true);
+        final ActionButton exitButton =
+                new ActionButton(
+                        new StringComponent(
+                                resourcePackStorage.getTexts().get("gui.close")),
+                        DIALOG_BUTTON_WIDTH,
+                        new CustomAllAction(responseIdentifier, exitButtonAdditions));
+
+        final Dialog dialog;
+        if (form instanceof ModalForm modalForm) {
+            final MultiActionDialog actionDialog =
+                    new MultiActionDialog(
+                            TextUtil.stringToTextComponent(form.getTitle()),
+                            true,
+                            false,
+                            AfterAction.CLOSE,
+                            new ArrayList<>(),
+                            new ArrayList<>(),
+                            new ArrayList<>(),
+                            exitButton,
+                            1);
+            addTextToDialog(user, actionDialog, modalForm.getText());
+            final CompoundTag button1Additions = new CompoundTag();
+            button1Additions.putInt("button_id", 0);
+            actionDialog
+                    .getActions()
+                    .add(
+                            new ActionButton(
+                                    TextUtil.stringToTextComponent(
+                                            modalForm.getButton1()),
+                                    DIALOG_BUTTON_WIDTH,
+                                    new CustomAllAction(
+                                            responseIdentifier, button1Additions)));
+            final CompoundTag button2Additions = new CompoundTag();
+            button2Additions.putInt("button_id", 1);
+            actionDialog
+                    .getActions()
+                    .add(
+                            new ActionButton(
+                                    TextUtil.stringToTextComponent(
+                                            modalForm.getButton2()),
+                                    DIALOG_BUTTON_WIDTH,
+                                    new CustomAllAction(
+                                            responseIdentifier, button2Additions)));
+            dialog = actionDialog;
+        } else if (form instanceof ActionForm actionForm) {
+            if (actionForm.getElements().length == 0) { // Text only form
+                final NoticeDialog noticeDialog =
+                        new NoticeDialog(
+                                TextUtil.stringToTextComponent(presentation == null ? form.getTitle() : presentation.title()),
+                                true,
+                                false,
+                                AfterAction.CLOSE,
+                                new ArrayList<>(),
+                                new ArrayList<>(),
+                                exitButton);
+                addTextToDialog(user, noticeDialog, actionForm.getText());
+                dialog = noticeDialog;
+            } else {
+                final MultiActionDialog actionDialog =
+                        new MultiActionDialog(
+                                TextUtil.stringToTextComponent(presentation == null ? form.getTitle() : presentation.title()),
+                                true,
+                                false,
+                                AfterAction.CLOSE,
+                                new ArrayList<>(),
+                                new ArrayList<>(),
+                                new ArrayList<>(),
+                                exitButton,
+                                1);
+                addTextToDialog(user, actionDialog, presentation == null ? actionForm.getText() : presentation.content());
+                int buttonIndex = 0;
+                for (int elementIndex = 0;
+                        elementIndex < actionForm.getElements().length;
+                        elementIndex++) {
+                    final FormElement element = actionForm.getElements()[elementIndex];
+                    if (element instanceof ButtonFormElement button) {
+                        final int sourceIndex = buttonIndex++;
+                        if (presentation != null && !presentation.buttons().containsKey(sourceIndex)) {
+                            continue;
+                        }
+                        final CompoundTag buttonAdditions = new CompoundTag();
+                        buttonAdditions.putInt("button_id", sourceIndex);
+                        actionDialog
+                                .getActions()
+                                .add(
+                                        new ActionButton(
+                                                TextUtil.stringToTextComponent(
+                                                        presentation == null || presentation.buttons().get(sourceIndex).isBlank()
+                                                                ? button.getText() : presentation.buttons().get(sourceIndex)),
+                                                DIALOG_BUTTON_WIDTH,
+                                                new CustomAllAction(
+                                                        responseIdentifier,
+                                                        buttonAdditions)));
+                    } else if (element instanceof HeaderFormElement header) {
+                        actionDialog
+                                .getActions()
+                                .add(
+                                        new ActionButton(
+                                                TextUtil.stringToTextComponent(
+                                                        header.getText()),
+                                                new StringComponent(
+                                                        DIALOG_FAKE_BUTTON_TEXT),
+                                                DIALOG_FAKE_BUTTON_WIDTH,
+                                                exitButton.getAction()));
+                    } else if (element instanceof LabelFormElement label) {
+                        actionDialog
+                                .getActions()
+                                .add(
+                                        new ActionButton(
+                                                TextUtil.stringToTextComponent(
+                                                        label.getText()),
+                                                new StringComponent(
+                                                        DIALOG_FAKE_BUTTON_TEXT),
+                                                DIALOG_FAKE_BUTTON_WIDTH,
+                                                exitButton.getAction()));
+                    } else if (element instanceof DividerFormElement) {
+                        // No op
+                    } else {
+                        throw new IllegalArgumentException(
+                                "Unhandled form element type: "
+                                        + element.getClass().getSimpleName());
+                    }
+                }
+                dialog = actionDialog;
+            }
+        } else if (form instanceof CustomForm customForm) {
+            final MultiActionDialog actionDialog =
+                    new MultiActionDialog(
+                            TextUtil.stringToTextComponent(form.getTitle()),
+                            true,
+                            false,
+                            AfterAction.CLOSE,
+                            new ArrayList<>(),
+                            new ArrayList<>(),
+                            new ArrayList<>(),
+                            exitButton,
+                            1);
+            for (int elementIndex = 0;
+                    elementIndex < customForm.getElements().length;
+                    elementIndex++) {
+                final FormElement element = customForm.getElements()[elementIndex];
+                final String inputKey = String.valueOf(elementIndex);
+                if (element instanceof CheckboxFormElement checkbox) {
+                    final BooleanInput booleanInput =
+                            new BooleanInput(
+                                    TextUtil.stringToTextComponent(checkbox.getText()));
+                    booleanInput.setInitial(checkbox.getDefaultValue());
+                    actionDialog.getInputs().add(new Input(inputKey, booleanInput));
+                } else if (element instanceof DropdownFormElement dropdown) {
+                    final SingleOptionInput singleOptionInput =
+                            new SingleOptionInput(
+                                    new ArrayList<>(dropdown.getOptions().length),
+                                    TextUtil.stringToTextComponent(dropdown.getText()));
+                    for (int dropdownIndex = 0;
+                            dropdownIndex < dropdown.getOptions().length;
+                            dropdownIndex++) {
+                        final String option = dropdown.getOptions()[dropdownIndex];
+                        singleOptionInput
+                                .getOptions()
+                                .add(
+                                        new SingleOptionInput.Entry(
+                                                String.valueOf(dropdownIndex),
+                                                TextUtil.stringToTextComponent(option),
+                                                dropdownIndex
+                                                        == dropdown
+                                                                .getDefaultOption()));
+                    }
+                    actionDialog
+                            .getInputs()
+                            .add(new Input(inputKey, singleOptionInput));
+                } else if (element instanceof SliderFormElement slider) {
+                    final NumberRangeInput numberRangeInput =
+                            new NumberRangeInput(
+                                    TextUtil.stringToTextComponent(slider.getText()),
+                                    new NumberRangeInput.Range(
+                                            slider.getMin(),
+                                            slider.getMax(),
+                                            slider.getDefaultValue(),
+                                            slider.getStep()));
+                    actionDialog.getInputs().add(new Input(inputKey, numberRangeInput));
+                } else if (element instanceof StepSliderFormElement stepSlider) {
+                    final SingleOptionInput singleOptionInput =
+                            new SingleOptionInput(
+                                    new ArrayList<>(stepSlider.getSteps().length),
+                                    TextUtil.stringToTextComponent(
+                                            stepSlider.getText()));
+                    for (int stepIndex = 0;
+                            stepIndex < stepSlider.getSteps().length;
+                            stepIndex++) {
+                        final String step = stepSlider.getSteps()[stepIndex];
+                        final String stepKey = String.valueOf(stepIndex);
+                        singleOptionInput
+                                .getOptions()
+                                .add(
+                                        new SingleOptionInput.Entry(
+                                                stepKey,
+                                                TextUtil.stringToTextComponent(step),
+                                                stepIndex
+                                                        == stepSlider
+                                                                .getDefaultStep()));
+                    }
+                    actionDialog
+                            .getInputs()
+                            .add(new Input(inputKey, singleOptionInput));
+                } else if (element instanceof TextFieldFormElement textField) {
+                    final TextInput textInput =
+                            new TextInput(
+                                    TextUtil.stringToTextComponent(
+                                            textField.getText()));
+                    textInput.setMaxLength(100);
+                    textInput.setInitial(textField.getDefaultValue());
+                    actionDialog.getInputs().add(new Input(inputKey, textInput));
+                } else if (element instanceof HeaderFormElement header) {
+                    addTextToDialog(user, actionDialog, header.getText());
+                } else if (element instanceof LabelFormElement label) {
+                    addTextToDialog(user, actionDialog, label.getText());
+                } else if (element instanceof DividerFormElement) {
+                    if (user
+                            .getProtocolInfo()
+                            .protocolVersion()
+                            .newerThanOrEqualTo(ProtocolVersion.v1_21_6)) {
+                        final TextInput textInput =
+                                new TextInput(new StringComponent());
+                        textInput.setLabelVisible(false);
+                        textInput.setMaxLength(Integer.MAX_VALUE);
+                        textInput.setMultiline(new TextInput.MultilineOptions(null, 1));
+                        actionDialog.getInputs().add(new Input("dummy", textInput));
+                    }
+                } else {
+                    throw new IllegalArgumentException(
+                            "Unhandled form element type: "
+                                    + element.getClass().getSimpleName());
+                }
+            }
+            actionDialog
+                    .getActions()
+                    .add(
+                            new ActionButton(
+                                    TextUtil.stringToTextComponent(
+                                            resourcePackStorage
+                                                    .getTexts()
+                                                    .get("gui.submit")),
+                                    DIALOG_BUTTON_WIDTH,
+                                    new CustomAllAction(responseIdentifier, null)));
+            dialog = actionDialog;
+        } else {
+            throw new IllegalArgumentException(
+                    "Unhandled form type: " + form.getClass().getSimpleName());
+        }
+        return dialog;
+    }
+
     private static void sendBookEdits(final UserConnection user, final int slot,
             final List<String> previousPages, final List<String> pages, final String title) {
         for (int index = 0; index < pages.size(); index++) {
@@ -685,6 +1076,14 @@ public final class InventoryPackets {
     }
 
     private InventoryPackets() {
+    }
+
+    private record ContainerTitle(TextComponent caption, String source, boolean localize) {
+
+        private ContainerUi.Title presentation() {
+            final String raw = this.source == null ? this.caption.asLegacyFormatString() : this.source;
+            return raw.length() <= 8192 ? new ContainerUi.Title(raw, this.localize) : null;
+        }
     }
 
 }

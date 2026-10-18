@@ -240,7 +240,7 @@ public final class InteractionPackets {
                     : inventoryContainer.getSelectedHotbarItem();
             final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
             final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
-            final String itemIdentifier = itemRewriter.getItems().inverse().get(usedItem.identifier());
+            final String itemIdentifier = itemRewriter.itemIdentifier(usedItem);
             if (hand == InteractionHand.MAIN_HAND && !usedItem.isEmpty()
                     && "minecraft:written_book".equals(itemIdentifier)) {
                 wrapper.cancel();

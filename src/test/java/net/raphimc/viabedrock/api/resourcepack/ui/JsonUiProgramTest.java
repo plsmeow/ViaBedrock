@@ -45,6 +45,20 @@ class JsonUiProgramTest {
             """;
 
     @Test
+    void backupFontTypeReplacesAnUnavailablePrimaryFamily() {
+        final var ui = program("""
+                {"namespace":"backup","root":{"type":"panel","controls":[
+                  {"missing":{"type":"label","text":"ASCII","font_type":"MissingFace","backup_font_type":"unicode"}},
+                  {"default_primary":{"type":"label","text":"ASCII","font_type":"default","backup_font_type":"unicode"}},
+                  {"unknown":{"type":"label","text":"ASCII","font_type":"MissingFace","backup_font_type":"MissingBackup"}}]}}
+                """);
+        final var labels = ui.resolve("backup.root", new Bindings()).root().getAsJsonArray("children");
+        assertEquals("viabedrock:unicode", labels.get(0).getAsJsonObject().get("font").getAsString());
+        assertFalse(labels.get(1).getAsJsonObject().has("font"));
+        assertFalse(labels.get(2).getAsJsonObject().has("font"));
+    }
+
+    @Test
     void sliderStepFactoryExpandsEachStepVariantOnceAtTheSliderCenter() {
         // CubeCraft's three-option settings sliders show a step mark at the middle of the track natively.
         final var program = new JsonUiProgram(List.of(Map.of("ui/ui_common.json", """
@@ -80,6 +94,19 @@ class JsonUiProgramTest {
         program.resolve("hud.root", new Bindings()).root().getAsJsonArray("children")
                 .forEach(child -> names.add(child.getAsJsonObject().get("name").getAsString()));
         assertEquals(List.of("w", "a", "b", "x", "z"), names);
+    }
+
+    @Test
+    void anAcceptedHudThatIgnoresTheSidebarHidesTheNativeOne() {
+        // Mineville ignores root_panel/sidebar and draws the Earth sidebar rows in its own panels; native shows none.
+        final var nativeFiles = Map.of("ui/hud_screen.json", """
+                {"namespace":"hud","root_panel":{"type":"panel","controls":[{"sidebar":{"type":"panel"}}]}}
+                """.getBytes(StandardCharsets.UTF_8));
+        final var accepted = Map.of("ui/hud_screen.json", """
+                {"namespace":"hud","root_panel/sidebar":{"ignored":true}}
+                """.getBytes(StandardCharsets.UTF_8));
+        assertTrue(new JsonUiProgram(nativeFiles, List.of(accepted)).ignores("hud.root_panel/sidebar"));
+        assertFalse(new JsonUiProgram(nativeFiles, List.of()).ignores("hud.root_panel/sidebar"));
     }
 
     @Test
@@ -1172,18 +1199,4 @@ class JsonUiProgramTest {
         }
     }
 
-
-    @Test
-    void backupFontTypeReplacesAnUnavailablePrimaryFamily() {
-        final var ui = program("""
-                {"namespace":"backup","root":{"type":"panel","controls":[
-                  {"missing":{"type":"label","text":"ASCII","font_type":"MissingFace","backup_font_type":"unicode"}},
-                  {"default_primary":{"type":"label","text":"ASCII","font_type":"default","backup_font_type":"unicode"}},
-                  {"unknown":{"type":"label","text":"ASCII","font_type":"MissingFace","backup_font_type":"MissingBackup"}}]}}
-                """);
-        final var labels = ui.resolve("backup.root", new Bindings()).root().getAsJsonArray("children");
-        assertEquals("viabedrock:unicode", labels.get(0).getAsJsonObject().get("font").getAsString());
-        assertFalse(labels.get(1).getAsJsonObject().has("font"));
-        assertFalse(labels.get(2).getAsJsonObject().has("font"));
-    }
 }

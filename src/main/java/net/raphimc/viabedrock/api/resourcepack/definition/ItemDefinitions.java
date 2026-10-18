@@ -85,11 +85,6 @@ public class ItemDefinitions {
                     }
                 }
             }
-            if (components.get("minecraft:display_name") instanceof CompoundTag displayName) {
-                if (displayName.get("value") instanceof StringTag value) {
-                    itemDefinition.displayNameComponent = value.getValue();
-                }
-            }
         }
         this.items.put(identifier, itemDefinition);
     }

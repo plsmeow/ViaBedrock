@@ -1,0 +1,568 @@
+{
+  "version": "1.26.60.5",
+  "protocol": 2225,
+  "nativeExecutableSha256": "988f6a61403b4381aa41e6c66d64cce441b14e561a9b10f647c2758ef3f2672a",
+  "scope": "Original complete storage producer142f33a90 executes including recursive storage and normal item arithmetic. Supplied Item virtual support/component queries, typed NBT lookups, dynamic-container resolution/vector, maximum-stack virtual call and descriptor backing; TLS guard/CFG ABI supplied. Does not establish component construction/updates, source lifetimes, selected bundle tooltip, UI pixels or Java parity.",
+  "rows": [
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {}
+      },
+      "containers": {},
+      "expected": {
+        "base": 4,
+        "weight": 0,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_weight": 0
+        }
+      },
+      "containers": {},
+      "expected": {
+        "base": 4,
+        "weight": 0,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_weight": 1
+        }
+      },
+      "containers": {},
+      "expected": {
+        "base": 4,
+        "weight": -3,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_weight": 4
+        }
+      },
+      "containers": {},
+      "expected": {
+        "base": 4,
+        "weight": 0,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_weight": 5
+        }
+      },
+      "containers": {},
+      "expected": {
+        "base": 4,
+        "weight": 1,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_weight": 64
+        }
+      },
+      "containers": {},
+      "expected": {
+        "base": 4,
+        "weight": 60,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_weight": 68
+        }
+      },
+      "containers": {},
+      "expected": {
+        "base": 4,
+        "weight": 64,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_weight": -1
+        }
+      },
+      "containers": {},
+      "expected": {
+        "base": 4,
+        "weight": -5,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_weight": -2147483648
+        }
+      },
+      "containers": {},
+      "expected": {
+        "base": 4,
+        "weight": 2147483644,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_weight": 2147483647
+        }
+      },
+      "containers": {},
+      "expected": {
+        "base": 4,
+        "weight": 2147483643,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 7,
+        "capacity": 127,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_weight": 64
+        }
+      },
+      "containers": {},
+      "expected": {
+        "base": 7,
+        "weight": 57,
+        "limit": 127,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": false,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": null
+      },
+      "containers": {},
+      "expected": {
+        "base": 0,
+        "weight": 0,
+        "limit": 0,
+        "valid": false
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": null,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": null
+      },
+      "containers": {},
+      "expected": {
+        "base": 0,
+        "weight": 0,
+        "limit": 0,
+        "valid": false
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": null,
+        "maximum": 1,
+        "supported": true,
+        "tag": null
+      },
+      "containers": {},
+      "expected": {
+        "base": 0,
+        "weight": 0,
+        "limit": 0,
+        "valid": false
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": false,
+        "tag": null
+      },
+      "containers": {},
+      "expected": {
+        "base": 0,
+        "weight": 0,
+        "limit": 0,
+        "valid": false
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_id": 227
+        }
+      },
+      "containers": {
+        "227": [
+          {
+            "amount": 64,
+            "storage": false,
+            "modifier": null,
+            "capacity": null,
+            "maximum": 1,
+            "supported": true,
+            "tag": null
+          }
+        ]
+      },
+      "expected": {
+        "base": 4,
+        "weight": 4096,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_id": 230
+        }
+      },
+      "containers": {
+        "230": [
+          {
+            "amount": 3,
+            "storage": false,
+            "modifier": null,
+            "capacity": null,
+            "maximum": 3,
+            "supported": true,
+            "tag": null
+          }
+        ]
+      },
+      "expected": {
+        "base": 4,
+        "weight": 63,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_id": 241
+        }
+      },
+      "containers": {
+        "241": [
+          {
+            "amount": 16,
+            "storage": false,
+            "modifier": null,
+            "capacity": null,
+            "maximum": 17,
+            "supported": true,
+            "tag": null
+          }
+        ]
+      },
+      "expected": {
+        "base": 4,
+        "weight": 48,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_id": 253
+        }
+      },
+      "containers": {
+        "253": [
+          {
+            "amount": 255,
+            "storage": false,
+            "modifier": null,
+            "capacity": null,
+            "maximum": 255,
+            "supported": true,
+            "tag": null
+          }
+        ]
+      },
+      "expected": {
+        "base": 4,
+        "weight": 0,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_id": 254
+        }
+      },
+      "containers": {
+        "254": []
+      },
+      "expected": {
+        "base": 4,
+        "weight": 0,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_id": 255
+        }
+      },
+      "containers": {
+        "255": [
+          {
+            "amount": 1,
+            "storage": true,
+            "modifier": 4,
+            "capacity": 64,
+            "maximum": 1,
+            "supported": true,
+            "tag": {}
+          }
+        ]
+      },
+      "expected": {
+        "base": 4,
+        "weight": 4,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_id": 256
+        }
+      },
+      "containers": {
+        "256": [
+          {
+            "amount": 1,
+            "storage": true,
+            "modifier": 4,
+            "capacity": 64,
+            "maximum": 1,
+            "supported": true,
+            "tag": {
+              "bundle_weight": 8
+            }
+          }
+        ]
+      },
+      "expected": {
+        "base": 4,
+        "weight": 8,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_id": 257
+        }
+      },
+      "containers": {
+        "257": [
+          {
+            "amount": 2,
+            "storage": true,
+            "modifier": 4,
+            "capacity": 64,
+            "maximum": 1,
+            "supported": true,
+            "tag": {
+              "bundle_weight": 8
+            }
+          }
+        ]
+      },
+      "expected": {
+        "base": 4,
+        "weight": 8,
+        "limit": 64,
+        "valid": true
+      }
+    },
+    {
+      "input": {
+        "amount": 1,
+        "storage": true,
+        "modifier": 4,
+        "capacity": 64,
+        "maximum": 1,
+        "supported": true,
+        "tag": {
+          "bundle_id": 999999
+        }
+      },
+      "containers": {},
+      "expected": {
+        "base": 0,
+        "weight": 0,
+        "limit": 0,
+        "valid": false
+      }
+    }
+  ]
+}

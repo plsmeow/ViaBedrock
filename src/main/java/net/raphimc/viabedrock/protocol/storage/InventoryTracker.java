@@ -23,6 +23,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.fastutil.ints.IntObjectPair;
 import net.lenni0451.mcstructs_bedrock.forms.Form;
+import net.lenni0451.mcstructs_bedrock.forms.types.ActionForm;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
@@ -46,6 +47,7 @@ import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 
@@ -60,6 +62,7 @@ public class InventoryTracker extends StoredObject {
     private Container currentContainer = null;
     private Container pendingCloseContainer = null;
     private IntObjectPair<Form> currentForm = null;
+    private List<Integer> currentFormTextLimits = List.of();
 
     public InventoryTracker(final UserConnection user) {
         super(user);
@@ -79,7 +82,7 @@ public class InventoryTracker extends StoredObject {
             return this.hudContainer;
         }
         if (containerId == ContainerID.CONTAINER_ID_REGISTRY.getValue() && containerName.name() == ContainerEnumName.DynamicContainer) {
-            final String itemTag = BedrockProtocol.MAPPINGS.getBedrockCustomItemTags().get(this.user().get(ItemRewriter.class).getItems().inverse().get(storageItem.identifier()));
+            final String itemTag = BedrockProtocol.MAPPINGS.getBedrockCustomItemTags().get(this.user().get(ItemRewriter.class).itemIdentifier(storageItem));
             if (!storageItem.isEmpty() && CustomItemTags.BUNDLE.equals(itemTag)) {
                 return this.dynamicContainerRegistry.computeIfAbsent(containerName, cn -> new BundleContainer(this.user(), cn));
             } else {
@@ -115,6 +118,7 @@ public class InventoryTracker extends StoredObject {
             this.currentContainer = null;
         }
         this.pendingCloseContainer = container;
+        this.clearNativeContainerActions();
     }
 
     public void setCurrentContainerClosed(final boolean serverInitiated) {
@@ -123,6 +127,14 @@ public class InventoryTracker extends StoredObject {
         }
         this.currentContainer = null;
         this.pendingCloseContainer = null;
+        this.clearNativeContainerActions();
+    }
+
+    /** A server form replaces the inventory screen before its close acknowledgement arrives. */
+    public void closeContainerForForm() {
+        if (this.currentContainer != null) {
+            this.forceCloseCurrentContainer();
+        }
     }
 
     public void closeCurrentForm() {
@@ -168,10 +180,13 @@ public class InventoryTracker extends StoredObject {
         return this.currentContainer != null || this.pendingCloseContainer != null;
     }
 
-    public boolean isAnyScreenOpen() {
+    public boolean isNonInventoryScreenOpen() {
         final NpcDialogueStorage npcDialogue = this.user().get(NpcDialogueStorage.class);
-        return this.isContainerOpen() || this.currentForm != null
-                || npcDialogue != null && npcDialogue.current() != null;
+        return this.currentForm != null || npcDialogue != null && npcDialogue.current() != null;
+    }
+
+    public boolean isAnyScreenOpen() {
+        return this.isContainerOpen() || this.isNonInventoryScreenOpen();
     }
 
     public InventoryContainer getInventoryContainer() {
@@ -188,6 +203,13 @@ public class InventoryTracker extends StoredObject {
 
     public HudContainer getHudContainer() {
         return this.hudContainer;
+    }
+
+    private void clearNativeContainerActions() {
+        final var state = this.user() == null ? null : this.user().get(NativeContainerUiState.class);
+        if (state != null) {
+            state.clearActions();
+        }
     }
 
     public Container getCurrentContainer() {
@@ -211,6 +233,19 @@ public class InventoryTracker extends StoredObject {
 
     public void setCurrentForm(final IntObjectPair<Form> currentForm) {
         this.currentForm = currentForm;
+        this.currentFormTextLimits = List.of();
+    }
+
+    /** Length limits of the text values that the presented action form submits, in response order. */
+    public List<Integer> getCurrentFormTextLimits() {
+        return this.currentFormTextLimits;
+    }
+
+    public void setCurrentFormTextLimits(final List<Integer> limits) {
+        if (this.currentForm == null || !limits.isEmpty() && !(this.currentForm.right() instanceof ActionForm)) {
+            throw new IllegalStateException("Text values require a current action form");
+        }
+        this.currentFormTextLimits = List.copyOf(limits);
     }
 
     private void forceCloseCurrentContainer() {

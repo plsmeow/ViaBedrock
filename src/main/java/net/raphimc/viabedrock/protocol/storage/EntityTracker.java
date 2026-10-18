@@ -43,6 +43,7 @@ import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.entity.*;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.packet.NpcDialoguePackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorLinkType;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.model.EntityLink;
@@ -138,8 +139,9 @@ public class EntityTracker extends StoredObject {
 
         this.entities.remove(entity.uniqueId());
         final NpcDialogueStorage npcDialogue = this.user().get(NpcDialogueStorage.class);
+        final var conversation = npcDialogue == null ? null : npcDialogue.current();
         if (npcDialogue != null && npcDialogue.close(entity.uniqueId())) {
-            PacketWrapper.create(ClientboundPackets26_3.CLEAR_DIALOG, this.user()).send(BedrockProtocol.class);
+            NpcDialoguePackets.closeScreen(this.user(), conversation.responseIdentifier());
         }
         this.runtimeIdToUniqueId.remove(entity.runtimeId());
         this.javaIdToUniqueId.remove(entity.javaId());

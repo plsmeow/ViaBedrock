@@ -29,6 +29,22 @@ public class ScoreboardTracker implements StorableObject {
 
     private final Map<String, ScoreboardObjective> objectives = new HashMap<>();
 
+    private String sidebarName = "";
+    private String sidebarTitle = "";
+
+    public void setSidebar(final String name, final String title) {
+        this.sidebarName = name;
+        this.sidebarTitle = title;
+    }
+
+    public ScoreboardObjective sidebar() {
+        return this.objectives.get(this.sidebarName);
+    }
+
+    public String sidebarTitle() {
+        return this.sidebarTitle;
+    }
+
     public boolean hasObjective(final String name) {
         return this.objectives.containsKey(name);
     }

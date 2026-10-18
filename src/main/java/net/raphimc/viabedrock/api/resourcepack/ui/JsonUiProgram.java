@@ -1182,6 +1182,13 @@ public final class JsonUiProgram {
         return result.startsWith("@") ? result.substring(1) : result;
     }
 
+    /** Whether an accepted declaration, such as hud.root_panel/sidebar, sets its control ignored. */
+    public boolean ignores(final String name) {
+        final Definition definition = this.definitions.get(name);
+        return definition != null && definition.value.has("ignored")
+                && UiExpression.truth(resolveValue(definition.value.get("ignored"), this.globals, 0));
+    }
+
     private void recordReplacements(final String identity, final JsonElement modifications) {
         if (!modifications.isJsonArray()) {
             return;

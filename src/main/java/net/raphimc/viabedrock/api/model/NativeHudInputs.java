@@ -142,6 +142,11 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
     /** Root inputs carry the retained binding state that the backend's resolution started from. */
     public static JsonObject root(final List<String> bossNames, final List<Float> progress, final String title, final String subtitle,
                                   final UiRetainedBindings retained) {
+        return root(bossNames, progress, title, subtitle, retained, null);
+    }
+
+    public static JsonObject root(final List<String> bossNames, final List<Float> progress, final String title, final String subtitle,
+                                  final UiRetainedBindings retained, final HudRootUi.Sidebar sidebar) {
         final JsonObject inputs = new JsonObject();
         final JsonArray names = new JsonArray();
         bossNames.forEach(names::add);
@@ -153,6 +158,9 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
         inputs.addProperty("subtitle", subtitle);
         if (retained != null) {
             inputs.add("retained", retained.toJson());
+        }
+        if (sidebar != null) {
+            inputs.add("sidebar", scoreboard(sidebar.title(), sidebar.rows()));
         }
         return inputs;
     }
@@ -176,23 +184,27 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
                 }
                 yield new HudChatUi(string(inputs, "text"), instances).resolve(program);
             }
-            case SCOREBOARD -> {
-                final List<ScoreboardUi.Row> rows = new ArrayList<>();
-                for (final JsonElement entry : array(inputs, "rows", ServerFormUi.MAX_BUTTONS)) {
-                    rows.add(new ScoreboardUi.Row(string(entry.getAsJsonObject(), "name"), entry.getAsJsonObject().get("score").getAsInt()));
-                }
-                yield new ScoreboardUi(string(inputs, "title"), rows).resolve(program);
-            }
+            case SCOREBOARD -> new ScoreboardUi(string(inputs, "title"), rows(inputs)).resolve(program);
             case ROOT -> {
                 final List<String> names = new ArrayList<>();
                 array(inputs, "boss_names", 256).forEach(name -> names.add(name.getAsString()));
                 final List<Float> progress = new ArrayList<>();
                 array(inputs, "boss_progress", 256).forEach(value -> progress.add(value.getAsFloat()));
                 final UiRetainedBindings retained = inputs.has("retained") ? UiRetainedBindings.fromJson(inputs.getAsJsonObject("retained")) : null;
-                yield new HudRootUi(names, progress, string(inputs, "title"), string(inputs, "subtitle"), retained).resolve(program);
+                final HudRootUi.Sidebar sidebar = inputs.has("sidebar") && inputs.get("sidebar").isJsonObject()
+                        ? new HudRootUi.Sidebar(string(inputs.getAsJsonObject("sidebar"), "title"), rows(inputs.getAsJsonObject("sidebar"))) : null;
+                yield new HudRootUi(names, progress, string(inputs, "title"), string(inputs, "subtitle"), retained, sidebar).resolve(program);
             }
         };
         return new NativeHudMessage(scene == null ? "" : scene.toString(), this.restart, this.ticks);
+    }
+
+    private static List<ScoreboardUi.Row> rows(final JsonObject inputs) {
+        final List<ScoreboardUi.Row> rows = new ArrayList<>();
+        for (final JsonElement entry : array(inputs, "rows", ServerFormUi.MAX_BUTTONS)) {
+            rows.add(new ScoreboardUi.Row(string(entry.getAsJsonObject(), "name"), entry.getAsJsonObject().get("score").getAsInt()));
+        }
+        return rows;
     }
 
     private static String string(final JsonObject object, final String key) {

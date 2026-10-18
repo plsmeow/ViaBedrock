@@ -1,0 +1,1622 @@
+{
+  "version": "1.26.60.5",
+  "protocol": 2225,
+  "nativeExecutableSha256": "988f6a61403b4381aa41e6c66d64cce441b14e561a9b10f647c2758ef3f2672a",
+  "scope": "Original insertion143a28680 and extraction143a2c350 execute with native generic transfer143a1f990, item/descriptor constructors, permissions, storage capacity and request objects. Explicit definition/container/typed NBT services are fixtures. Request grouping, reassigned network IDs, wire serialization, live acknowledgment and UI input remain outside this fixture.",
+  "rows": [
+    {
+      "operation": "insert",
+      "input": {
+        "name": "insert-into-empty",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          5,
+          0,
+          0
+        ],
+        "externalCount": 0,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 5,
+            "sourceSlot": 5,
+            "destinationSlot": 0,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "append-after-distinct-child",
+        "amounts": [
+          2,
+          0,
+          0
+        ],
+        "types": [
+          44,
+          31,
+          31
+        ],
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          2,
+          5,
+          0
+        ],
+        "externalCount": 0,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 5,
+            "sourceSlot": 5,
+            "destinationSlot": 1,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "merge-then-swap-next-distinct-child",
+        "amounts": [
+          2,
+          3,
+          0
+        ],
+        "types": [
+          31,
+          44,
+          31
+        ],
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          3,
+          7,
+          0
+        ],
+        "externalCount": 0,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 5,
+            "sourceSlot": 5,
+            "destinationSlot": 0,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          },
+          {
+            "kind": 2,
+            "amount": 0,
+            "sourceSlot": 0,
+            "destinationSlot": 1,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "precompact-hole-before-merge-and-shift",
+        "amounts": [
+          2,
+          0,
+          3
+        ],
+        "types": [
+          31,
+          31,
+          44
+        ],
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          3,
+          7,
+          0
+        ],
+        "externalCount": 0,
+        "requests": [
+          {
+            "kind": 1,
+            "amount": 3,
+            "sourceSlot": 2,
+            "destinationSlot": 1,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          },
+          {
+            "kind": 0,
+            "amount": 5,
+            "sourceSlot": 5,
+            "destinationSlot": 0,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          },
+          {
+            "kind": 2,
+            "amount": 0,
+            "sourceSlot": 0,
+            "destinationSlot": 1,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "premerge-existing-compatible-stacks",
+        "amounts": [
+          2,
+          3,
+          0
+        ],
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          10,
+          0,
+          0
+        ],
+        "externalCount": 0,
+        "requests": [
+          {
+            "kind": 1,
+            "amount": 3,
+            "sourceSlot": 1,
+            "destinationSlot": 0,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          },
+          {
+            "kind": 0,
+            "amount": 5,
+            "sourceSlot": 5,
+            "destinationSlot": 0,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "precompact-leading-hole-before-append",
+        "amounts": [
+          0,
+          2,
+          3
+        ],
+        "types": [
+          31,
+          44,
+          55
+        ],
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          2,
+          3,
+          5
+        ],
+        "externalCount": 0,
+        "requests": [
+          {
+            "kind": 1,
+            "amount": 2,
+            "sourceSlot": 1,
+            "destinationSlot": 0,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          },
+          {
+            "kind": 1,
+            "amount": 3,
+            "sourceSlot": 2,
+            "destinationSlot": 1,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          },
+          {
+            "kind": 0,
+            "amount": 5,
+            "sourceSlot": 5,
+            "destinationSlot": 2,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "weight-limits-incoming-amount",
+        "amounts": [
+          60,
+          0,
+          0
+        ],
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          64,
+          0,
+          0
+        ],
+        "externalCount": 1,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 4,
+            "sourceSlot": 5,
+            "destinationSlot": 0,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "full-weight-rejects",
+        "amounts": [
+          64,
+          0,
+          0
+        ],
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          64,
+          0,
+          0
+        ],
+        "externalCount": 5,
+        "requests": []
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "max16-item-uses-four-weight-units",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "destinationType": 99,
+        "destinationMax": 16,
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          5,
+          0,
+          0
+        ],
+        "externalCount": 0,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 5,
+            "sourceSlot": 5,
+            "destinationSlot": 0,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "remaining-weight-divides-by-item-weight",
+        "amounts": [
+          60,
+          0,
+          0
+        ],
+        "types": [
+          44,
+          31,
+          31
+        ],
+        "destinationType": 99,
+        "destinationMax": 16,
+        "destinationCount": 2
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          60,
+          1,
+          0
+        ],
+        "externalCount": 1,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 1,
+            "sourceSlot": 5,
+            "destinationSlot": 1,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "explicit-two-clamps-snapshot",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "quantity": 258,
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          2,
+          0,
+          0
+        ],
+        "externalCount": 3,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 2,
+            "sourceSlot": 5,
+            "destinationSlot": 0,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "explicit-zero-rejects",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "quantity": 256,
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          0,
+          0,
+          0
+        ],
+        "externalCount": 5,
+        "requests": []
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "empty-source-rejects",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "destinationCount": 0
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          0,
+          0,
+          0
+        ],
+        "externalCount": 0,
+        "requests": []
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "physical-slots-full-rejects",
+        "amounts": [
+          1,
+          1,
+          1
+        ],
+        "types": [
+          31,
+          44,
+          55
+        ],
+        "destinationType": 99,
+        "destinationCount": 2
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          1,
+          1,
+          1
+        ],
+        "externalCount": 2,
+        "requests": []
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "insertion-rejects-after-existing-contents-cleanup",
+        "amounts": [
+          2,
+          0,
+          3
+        ],
+        "types": [
+          31,
+          31,
+          44
+        ],
+        "rejectIncoming": true,
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          2,
+          3,
+          0
+        ],
+        "externalCount": 5,
+        "requests": [
+          {
+            "kind": 1,
+            "amount": 3,
+            "sourceSlot": 2,
+            "destinationSlot": 1,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "remaining-weight-too-small-for-one-item",
+        "amounts": [
+          61,
+          0,
+          0
+        ],
+        "types": [
+          44,
+          31,
+          31
+        ],
+        "destinationType": 99,
+        "destinationMax": 16,
+        "destinationCount": 2
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          61,
+          0,
+          0
+        ],
+        "externalCount": 2,
+        "requests": []
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "cached-full-weight-rejects-empty-physical-contents",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "bundleWeight": 68,
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          0,
+          0,
+          0
+        ],
+        "externalCount": 5,
+        "requests": []
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "missing-identity-rejects-before-requests",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "identity": false,
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          0,
+          0,
+          0
+        ],
+        "externalCount": 5,
+        "requests": []
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "banned-matching-native-descriptor-rejects",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "banned": [
+          31
+        ],
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          0,
+          0,
+          0
+        ],
+        "externalCount": 5,
+        "requests": []
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "banned-distinct-native-descriptor-allows",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "banned": [
+          44
+        ],
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          5,
+          0,
+          0
+        ],
+        "externalCount": 0,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 5,
+            "sourceSlot": 5,
+            "destinationSlot": 0,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "allowed-list-without-match-rejects",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "allowed": [
+          44
+        ],
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          0,
+          0,
+          0
+        ],
+        "externalCount": 5,
+        "requests": []
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "allowed-list-match-allows",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "allowed": [
+          31
+        ],
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          5,
+          0,
+          0
+        ],
+        "externalCount": 0,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 5,
+            "sourceSlot": 5,
+            "destinationSlot": 0,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "banned-match-overrides-allowed-match",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "allowed": [
+          31
+        ],
+        "banned": [
+          31
+        ],
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          0,
+          0,
+          0
+        ],
+        "externalCount": 5,
+        "requests": []
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "empty-storage-item-counts-its-modifier",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "destinationType": 1002,
+        "destinationMax": 1,
+        "destinationCount": 1
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          1,
+          0,
+          0
+        ],
+        "externalCount": 0,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 1,
+            "sourceSlot": 5,
+            "destinationSlot": 0,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "empty-storage-modifier-exceeds-remaining-capacity",
+        "amounts": [
+          61,
+          0,
+          0
+        ],
+        "types": [
+          44,
+          31,
+          31
+        ],
+        "destinationType": 1002,
+        "destinationMax": 1,
+        "destinationCount": 1
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          61,
+          0,
+          0
+        ],
+        "externalCount": 1,
+        "requests": []
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "empty-storage-item-fits-beside-ordinary-contents",
+        "amounts": [
+          59,
+          0,
+          0
+        ],
+        "types": [
+          44,
+          31,
+          31
+        ],
+        "destinationType": 1002,
+        "destinationMax": 1,
+        "destinationCount": 1
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          59,
+          1,
+          0
+        ],
+        "externalCount": 0,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 1,
+            "sourceSlot": 5,
+            "destinationSlot": 1,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "nested-cached-weight-fits",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "destinationType": 1002,
+        "destinationMax": 1,
+        "destinationCount": 1,
+        "sourceTag": {
+          "bundle_id": 43,
+          "bundle_weight": 12
+        }
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          1,
+          0,
+          0
+        ],
+        "externalCount": 0,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 1,
+            "sourceSlot": 5,
+            "destinationSlot": 0,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "nested-cached-weight-exceeds-capacity",
+        "amounts": [
+          60,
+          0,
+          0
+        ],
+        "types": [
+          44,
+          31,
+          31
+        ],
+        "destinationType": 1002,
+        "destinationMax": 1,
+        "destinationCount": 1,
+        "sourceTag": {
+          "bundle_id": 43,
+          "bundle_weight": 12
+        }
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          60,
+          0,
+          0
+        ],
+        "externalCount": 1,
+        "requests": []
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "nested-storage-disabled-rejects",
+        "allowNested": false,
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "destinationType": 1002,
+        "destinationMax": 1,
+        "destinationCount": 1,
+        "sourceTag": {
+          "bundle_id": 43,
+          "bundle_weight": 12
+        }
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          0,
+          0,
+          0
+        ],
+        "externalCount": 1,
+        "requests": []
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "inserting-same-bundle-identity-rejects",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "destinationType": 1002,
+        "destinationMax": 1,
+        "destinationCount": 1,
+        "sourceTag": {
+          "bundle_id": 42,
+          "bundle_weight": 12
+        }
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          0,
+          0,
+          0
+        ],
+        "externalCount": 1,
+        "requests": []
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "premerge-interleaved-compatible-children",
+        "amounts": [
+          2,
+          3,
+          4
+        ],
+        "types": [
+          31,
+          44,
+          31
+        ],
+        "destinationType": 55,
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          6,
+          3,
+          5
+        ],
+        "externalCount": 0,
+        "requests": [
+          {
+            "kind": 1,
+            "amount": 4,
+            "sourceSlot": 2,
+            "destinationSlot": 0,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          },
+          {
+            "kind": 0,
+            "amount": 5,
+            "sourceSlot": 5,
+            "destinationSlot": 2,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "merged-entry-shifts-through-two-occupied-slots",
+        "amounts": [
+          2,
+          3,
+          4
+        ],
+        "types": [
+          31,
+          44,
+          55
+        ],
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          3,
+          4,
+          7
+        ],
+        "externalCount": 0,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 5,
+            "sourceSlot": 5,
+            "destinationSlot": 0,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          },
+          {
+            "kind": 2,
+            "amount": 0,
+            "sourceSlot": 0,
+            "destinationSlot": 1,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          },
+          {
+            "kind": 2,
+            "amount": 0,
+            "sourceSlot": 1,
+            "destinationSlot": 2,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "premerge-two-interleaved-groups",
+        "amounts": [
+          2,
+          3,
+          4,
+          5
+        ],
+        "types": [
+          31,
+          44,
+          31,
+          44
+        ],
+        "destinationType": 55,
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          6,
+          8,
+          5,
+          0
+        ],
+        "externalCount": 0,
+        "requests": [
+          {
+            "kind": 1,
+            "amount": 4,
+            "sourceSlot": 2,
+            "destinationSlot": 0,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          },
+          {
+            "kind": 1,
+            "amount": 5,
+            "sourceSlot": 3,
+            "destinationSlot": 1,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          },
+          {
+            "kind": 0,
+            "amount": 5,
+            "sourceSlot": 5,
+            "destinationSlot": 2,
+            "sourceContainer": 29,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "source-permission-rejection",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "canRemove": false,
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          0,
+          0,
+          0
+        ],
+        "externalCount": 5,
+        "requests": []
+      }
+    },
+    {
+      "operation": "insert",
+      "input": {
+        "name": "destination-permission-rejection",
+        "amounts": [
+          0,
+          0,
+          0
+        ],
+        "canPlace": 3,
+        "destinationCount": 5
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          0,
+          0,
+          0
+        ],
+        "externalCount": 5,
+        "requests": []
+      }
+    },
+    {
+      "operation": "extract",
+      "input": {
+        "name": "extract-and-compact-successors",
+        "amounts": [
+          2,
+          5,
+          3,
+          4
+        ]
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          2,
+          3,
+          4,
+          0
+        ],
+        "externalCount": 5,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 5,
+            "sourceSlot": 1,
+            "destinationSlot": 5,
+            "sourceContainer": 63,
+            "destinationContainer": 29
+          },
+          {
+            "kind": 0,
+            "amount": 3,
+            "sourceSlot": 2,
+            "destinationSlot": 1,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          },
+          {
+            "kind": 0,
+            "amount": 4,
+            "sourceSlot": 3,
+            "destinationSlot": 2,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "extract",
+      "input": {
+        "name": "distinct-physical-successors",
+        "types": [
+          31,
+          31,
+          44,
+          55
+        ],
+        "amounts": [
+          2,
+          5,
+          3,
+          4
+        ]
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          2,
+          3,
+          4,
+          0
+        ],
+        "externalCount": 5,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 5,
+            "sourceSlot": 1,
+            "destinationSlot": 5,
+            "sourceContainer": 63,
+            "destinationContainer": 29
+          },
+          {
+            "kind": 0,
+            "amount": 3,
+            "sourceSlot": 2,
+            "destinationSlot": 1,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          },
+          {
+            "kind": 0,
+            "amount": 4,
+            "sourceSlot": 3,
+            "destinationSlot": 2,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "extract",
+      "input": {
+        "name": "partial-extraction-retains-distinct-successor",
+        "types": [
+          31,
+          31,
+          44,
+          55
+        ],
+        "amounts": [
+          2,
+          5,
+          3,
+          4
+        ],
+        "destinationCount": 60
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          2,
+          1,
+          3,
+          4
+        ],
+        "externalCount": 64,
+        "requests": [
+          {
+            "kind": 1,
+            "amount": 4,
+            "sourceSlot": 1,
+            "destinationSlot": 5,
+            "sourceContainer": 63,
+            "destinationContainer": 29
+          }
+        ]
+      }
+    },
+    {
+      "operation": "extract",
+      "input": {
+        "name": "different-destination-type-rejects-transfer-and-distinct-compaction",
+        "types": [
+          31,
+          31,
+          44,
+          55
+        ],
+        "destinationType": 44,
+        "destinationCount": 2,
+        "amounts": [
+          2,
+          5,
+          3,
+          4
+        ]
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          2,
+          5,
+          3,
+          4
+        ],
+        "externalCount": 2,
+        "requests": []
+      }
+    },
+    {
+      "operation": "extract",
+      "input": {
+        "name": "physical-gap-stops-compaction",
+        "amounts": [
+          2,
+          5,
+          0,
+          4
+        ]
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          2,
+          0,
+          0,
+          4
+        ],
+        "externalCount": 5,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 5,
+            "sourceSlot": 1,
+            "destinationSlot": 5,
+            "sourceContainer": 63,
+            "destinationContainer": 29
+          }
+        ]
+      }
+    },
+    {
+      "operation": "extract",
+      "input": {
+        "name": "matching-destination-merges",
+        "amounts": [
+          2,
+          5,
+          3,
+          4
+        ],
+        "destinationCount": 3
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          2,
+          3,
+          4,
+          0
+        ],
+        "externalCount": 8,
+        "requests": [
+          {
+            "kind": 1,
+            "amount": 5,
+            "sourceSlot": 1,
+            "destinationSlot": 5,
+            "sourceContainer": 63,
+            "destinationContainer": 29
+          },
+          {
+            "kind": 0,
+            "amount": 3,
+            "sourceSlot": 2,
+            "destinationSlot": 1,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          },
+          {
+            "kind": 0,
+            "amount": 4,
+            "sourceSlot": 3,
+            "destinationSlot": 2,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "extract",
+      "input": {
+        "name": "partial-destination-retains-and-merges-physical-remainder",
+        "amounts": [
+          2,
+          5,
+          3,
+          4
+        ],
+        "destinationCount": 60
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          2,
+          4,
+          4,
+          0
+        ],
+        "externalCount": 64,
+        "requests": [
+          {
+            "kind": 1,
+            "amount": 4,
+            "sourceSlot": 1,
+            "destinationSlot": 5,
+            "sourceContainer": 63,
+            "destinationContainer": 29
+          },
+          {
+            "kind": 0,
+            "amount": 3,
+            "sourceSlot": 2,
+            "destinationSlot": 1,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          },
+          {
+            "kind": 0,
+            "amount": 4,
+            "sourceSlot": 3,
+            "destinationSlot": 2,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "extract",
+      "input": {
+        "name": "full-matching-destination-rejects-before-generic",
+        "amounts": [
+          2,
+          5,
+          3,
+          4
+        ],
+        "destinationCount": 64
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          2,
+          5,
+          3,
+          4
+        ],
+        "externalCount": 64,
+        "requests": []
+      }
+    },
+    {
+      "operation": "extract",
+      "input": {
+        "name": "empty-selected-child",
+        "amounts": [
+          2,
+          0,
+          3,
+          4
+        ]
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          2,
+          0,
+          3,
+          4
+        ],
+        "externalCount": 0,
+        "requests": []
+      }
+    },
+    {
+      "operation": "extract",
+      "input": {
+        "name": "missing-bundle-identity",
+        "identity": false,
+        "amounts": [
+          2,
+          5,
+          3,
+          4
+        ]
+      },
+      "expected": {
+        "successful": false,
+        "counts": [
+          2,
+          5,
+          3,
+          4
+        ],
+        "externalCount": 0,
+        "requests": []
+      }
+    },
+    {
+      "operation": "extract",
+      "input": {
+        "name": "initial-transfer-rejection-still-compacts",
+        "rejectSource": 1,
+        "amounts": [
+          2,
+          5,
+          3,
+          4
+        ]
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          2,
+          8,
+          4,
+          0
+        ],
+        "externalCount": 0,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 3,
+            "sourceSlot": 2,
+            "destinationSlot": 1,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          },
+          {
+            "kind": 0,
+            "amount": 4,
+            "sourceSlot": 3,
+            "destinationSlot": 2,
+            "sourceContainer": 63,
+            "destinationContainer": 63
+          }
+        ]
+      }
+    },
+    {
+      "operation": "extract",
+      "input": {
+        "name": "compaction-rejection-stops-at-physical-successor",
+        "rejectSource": 2,
+        "amounts": [
+          2,
+          5,
+          3,
+          4
+        ]
+      },
+      "expected": {
+        "successful": true,
+        "counts": [
+          2,
+          0,
+          3,
+          4
+        ],
+        "externalCount": 5,
+        "requests": [
+          {
+            "kind": 0,
+            "amount": 5,
+            "sourceSlot": 1,
+            "destinationSlot": 5,
+            "sourceContainer": 63,
+            "destinationContainer": 29
+          }
+        ]
+      }
+    }
+  ]
+}

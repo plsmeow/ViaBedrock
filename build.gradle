@@ -38,6 +38,7 @@ dependencies {
 }
 
 tasks.withType(Test).configureEach {
+    maxHeapSize = "1g"
     jvmArgumentProviders.add(new MockitoAgentArgumentProvider(
             objects.fileCollection().from(configurations.mockitoAgent)))
 }

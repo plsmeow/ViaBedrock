@@ -144,7 +144,7 @@ public class BundleContainer extends Container {
                 continue;
             }
 
-            final String itemTag = BedrockProtocol.MAPPINGS.getBedrockCustomItemTags().get(itemRewriter.getItems().inverse().get(item.identifier()));
+            final String itemTag = BedrockProtocol.MAPPINGS.getBedrockCustomItemTags().get(itemRewriter.itemIdentifier(item));
             if (!CustomItemTags.BUNDLE.equals(itemTag)) {
                 continue;
             }

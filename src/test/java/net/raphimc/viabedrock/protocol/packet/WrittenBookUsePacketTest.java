@@ -55,6 +55,7 @@ class WrittenBookUsePacketTest {
         final var identifiers = HashBiMap.<String, Integer>create();
         identifiers.put("minecraft:written_book", held.identifier());
         when(items.getItems()).thenReturn(identifiers);
+        when(items.itemIdentifier(org.mockito.ArgumentMatchers.any(BedrockItem.class))).thenAnswer(call -> identifiers.inverse().get(((BedrockItem) call.getArgument(0)).identifier()));
         stores.put(ItemRewriter.class, items);
         final var sent = new AtomicInteger();
         try (var wrappers = mockStatic(PacketWrapper.class)) {

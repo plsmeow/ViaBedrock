@@ -17,8 +17,6 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
-import com.google.common.collect.BiMap;
-import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.NumberTag;
@@ -39,24 +37,40 @@ import com.viaversion.viaversion.libs.fastutil.ints.IntSortedSet;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.NativeItemNames;
+import net.raphimc.viabedrock.api.model.NativeItemHoverText;
+import net.raphimc.viabedrock.protocol.model.NativeEquipmentHoverText;
+import net.raphimc.viabedrock.api.model.container.NativeItemStackMatcher;
+import net.raphimc.viabedrock.api.model.NativeItemStacking;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
+import net.raphimc.viabedrock.api.model.NativeItemStorageData;
+import net.raphimc.viabedrock.api.model.NativeBundleTooltipData;
+import net.raphimc.viabedrock.api.model.NativeBundleTooltipItems;
+import net.raphimc.viabedrock.api.model.NativeContainerMessage;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import com.viaversion.nbt.tag.ByteArrayTag;
 import net.raphimc.viabedrock.api.resourcepack.definition.ItemDefinitions;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomItemTags;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.ItemRegistry;
+import net.raphimc.viabedrock.protocol.model.ItemNameContext;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
+import net.raphimc.viabedrock.protocol.model.ItemStorageProperties;
+import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.model.ItemCooldown;
 import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
-import net.raphimc.viabedrock.protocol.model.ItemAirUseProperties;
 import net.raphimc.viabedrock.protocol.model.ItemArmorData;
 import net.raphimc.viabedrock.protocol.model.ItemUseModifiers;
 import net.raphimc.viabedrock.protocol.rewriter.item.BundleItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomAttachableResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomItemTextureResourceRewriter;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.MapTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -72,8 +86,10 @@ import java.util.logging.Level;
 
 public class ItemRewriter extends StoredObject {
 
+    private final ItemRegistry registry;
+    private int javaItemDepth;
+
     private final Map<String, ItemAnimationData> animationData = new HashMap<>();
-    private final Map<String, ItemAirUseProperties> airUseProperties = new HashMap<>();
     private final Map<String, ItemArmorData> armorData = new HashMap<>();
     private final Map<String, ItemUseModifiers> useModifiers = new HashMap<>();
 
@@ -84,7 +100,7 @@ public class ItemRewriter extends StoredObject {
 
     private static final Map<String, NbtRewriter> ITEM_NBT_REWRITERS = new HashMap<>();
 
-    private final BiMap<String, Integer> items;
+    private final Map<String, Integer> items;
     private final Set<String> componentItems;
     private final Int2ObjectMap<IntSortedSet> blockItemValidBlockStates;
     private final Type<BedrockItem> itemType;
@@ -103,12 +119,12 @@ public class ItemRewriter extends StoredObject {
         if (item.isEmpty()) {
             return ItemArmorData.NONE;
         }
-        final String identifier = this.items.inverse().get(item.identifier());
+        final String identifier = this.registry.identifier(item);
         return this.armorData.getOrDefault(identifier, ItemArmorData.vanilla(identifier));
     }
 
     public ItemUseModifiers useModifiers(final BedrockItem item) {
-        final String identifier = this.items.inverse().get(item.identifier());
+        final String identifier = this.registry.identifier(item);
         if ("minecraft:shield".equals(identifier)) {
             // Bedrock shields use sneaking rather than ItemInUse slowdown.
             return ItemUseModifiers.NONE;
@@ -124,12 +140,11 @@ public class ItemRewriter extends StoredObject {
     public ItemRewriter(final UserConnection user, final ItemEntry[] itemEntries) {
         super(user);
 
-        this.items = HashBiMap.create(itemEntries.length);
-        this.componentItems = new HashSet<>();
+        final BlockStateRewriter blockStateRewriter = this.user().get(BlockStateRewriter.class);
+        this.registry = new ItemRegistry(itemEntries, blockStateRewriter::registeredBlockIdentifier);
+        this.items = this.registry.ids();
+        this.componentItems = this.registry.componentItems();
         for (ItemEntry itemEntry : itemEntries) {
-            this.airUseProperties.put(itemEntry.identifier(), ItemAirUseProperties.fromRegistration(itemEntry));
-            this.items.inverse().remove(itemEntry.id());
-            this.items.put(itemEntry.identifier(), itemEntry.id());
             if (itemEntry.componentData() != null
                     && itemEntry.componentData().get("components") instanceof CompoundTag components) {
                 this.animationData.put(itemEntry.identifier(), ItemAnimationData.fromNetworkComponents(components));
@@ -140,15 +155,11 @@ public class ItemRewriter extends StoredObject {
                     this.cooldowns.put(itemEntry.identifier(), cooldown);
                 }
             }
-            if (itemEntry.version() == ItemVersion.DataDriven || (itemEntry.version() == ItemVersion.None && itemEntry.componentBased())) {
-                this.componentItems.add(itemEntry.identifier());
-            }
         }
         final Set<String> blockItems = new HashSet<>(BedrockProtocol.MAPPINGS.getBedrockBlockItems());
         blockItems.removeIf(identifier -> !this.items.containsKey(identifier));
 
         this.blockItemValidBlockStates = new Int2ObjectOpenHashMap<>(blockItems.size());
-        final BlockStateRewriter blockStateRewriter = this.user().get(BlockStateRewriter.class);
         for (String identifier : blockItems) {
             IntSortedSet validBlockStates = blockStateRewriter.validBlockStates(identifier);
             if (validBlockStates == null) {
@@ -173,11 +184,20 @@ public class ItemRewriter extends StoredObject {
     }
 
     public Item javaItem(final BedrockItem bedrockItem) {
+        this.javaItemDepth++;
+        try {
+            return this.convertJavaItem(bedrockItem);
+        } finally {
+            this.javaItemDepth--;
+        }
+    }
+
+    private Item convertJavaItem(final BedrockItem bedrockItem) {
         if (bedrockItem.isEmpty()) {
             return StructuredItem.empty();
         }
 
-        final String identifier = this.items.inverse().get(bedrockItem.identifier());
+        final String identifier = this.registry.identifier(bedrockItem);
         if (identifier == null) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing item identifier for id: " + bedrockItem.identifier());
             return StructuredItem.empty();
@@ -203,7 +223,8 @@ public class ItemRewriter extends StoredObject {
                 final Map<BlockState, BedrockMappingData.JavaItemMapping> newBlockItemMappings = BedrockProtocol.MAPPINGS.getBedrockToJavaBlockItems().get(newIdentifier);
                 if (newBlockItemMappings != null) {
                     final IntSortedSet validBlockStates = this.blockItemValidBlockStates.get(bedrockItem.identifier());
-                    javaItemMapping = newBlockItemMappings.get(this.user().get(BlockStateRewriter.class).blockState(validBlockStates.firstInt()));
+                    javaItemMapping = validBlockStates != null && !validBlockStates.isEmpty()
+                            ? newBlockItemMappings.get(this.user().get(BlockStateRewriter.class).blockState(validBlockStates.firstInt())) : null;
                 } else {
                     javaItemMapping = null;
                 }
@@ -225,13 +246,15 @@ public class ItemRewriter extends StoredObject {
             }
         }
 
+        final String ordinaryNameKey = this.registry.ordinaryNameKey(identifier, bedrockItem.data(), bedrockItem.tag(),
+                this.itemNameContext());
         final Item javaItem;
         if (javaItemMapping != null) {
             final StructuredDataContainer data = ProtocolConstants.createStructuredDataContainer();
             if (javaItemMapping.overrideTag() != null) {
                 ItemDataRewriter.applyJavaOverride(javaItemMapping.overrideTag(), data, BedrockProtocol.MAPPINGS.getJavaRegistries());
             }
-            if (javaItemMapping.name() != null) {
+            if (javaItemMapping.name() != null && ordinaryNameKey == null) {
                 final ResourcePackStorage resourcePackStorage = this.user().get(ResourcePackStorage.class);
                 data.set(StructuredDataKey.ITEM_NAME, TextUtil.stringToNbt(resourcePackStorage.getTexts().get(javaItemMapping.name())));
                 data.set(StructuredDataKey.LORE, new Tag[]{TextUtil.stringToNbt("§7[ViaBedrock] Mapped item: " + identifier)});
@@ -243,12 +266,14 @@ public class ItemRewriter extends StoredObject {
             final StructuredDataContainer data = ProtocolConstants.createStructuredDataContainer();
 
             if (itemDefinition != null) {
-                if (itemDefinition.displayNameComponent() != null) {
-                    data.set(StructuredDataKey.ITEM_NAME, TextUtil.stringToNbt(resourcePackStorage.getTexts().translate(itemDefinition.displayNameComponent())));
-                } else if (this.componentItems.contains(identifier)) {
-                    data.set(StructuredDataKey.ITEM_NAME, TextUtil.stringToNbt(resourcePackStorage.getTexts().get("item." + Key.stripMinecraftNamespace(identifier))));
-                } else {
-                    data.set(StructuredDataKey.ITEM_NAME, TextUtil.stringToNbt(resourcePackStorage.getTexts().get("item." + Key.stripMinecraftNamespace(identifier) + ".name")));
+                if (ordinaryNameKey == null) {
+                    if (itemDefinition.displayNameComponent() != null) {
+                        data.set(StructuredDataKey.ITEM_NAME, TextUtil.stringToNbt(resourcePackStorage.getTexts().translate(itemDefinition.displayNameComponent())));
+                    } else if (this.componentItems.contains(identifier)) {
+                        data.set(StructuredDataKey.ITEM_NAME, TextUtil.stringToNbt(resourcePackStorage.getTexts().get("item." + Key.stripMinecraftNamespace(identifier))));
+                    } else {
+                        data.set(StructuredDataKey.ITEM_NAME, TextUtil.stringToNbt(resourcePackStorage.getTexts().get("item." + Key.stripMinecraftNamespace(identifier) + ".name")));
+                    }
                 }
 
                 if (itemDefinition.iconComponent() != null && resourcePackStorage.isLoadedOnJavaClient()) {
@@ -257,11 +282,19 @@ public class ItemRewriter extends StoredObject {
                 } else {
                     data.set(StructuredDataKey.LORE, new Tag[]{TextUtil.stringToNbt("§7[ViaBedrock] Custom item: " + identifier)});
                 }
-            } else {
+            } else if (ordinaryNameKey == null) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing bedrock -> java item mapping for " + identifier);
                 data.set(StructuredDataKey.ITEM_NAME, TextUtil.stringToNbt("§cMissing item: " + identifier));
             }
             javaItem = new StructuredItem(BedrockProtocol.MAPPINGS.getJavaItems().get("minecraft:paper"), bedrockItem.amount(), data);
+        }
+
+        if (ordinaryNameKey != null) {
+            final var texts = this.user().get(ResourcePackStorage.class).getTexts();
+            final String ordinaryName = NativeItemNames.ordinary(bedrockItem.tag(), () -> texts.translate(ordinaryNameKey),
+                    texts::translate, (key, arguments) -> texts.translate(key, arguments.toArray()));
+            javaItem.dataContainer().set(StructuredDataKey.ITEM_NAME,
+                    TextUtil.stringToNbt(ordinaryName));
         }
 
         ItemCooldown cooldown = this.cooldowns.get(identifier);
@@ -280,10 +313,9 @@ public class ItemRewriter extends StoredObject {
             if (identifier.equals("minecraft:filled_map") && bedrockTag.get("map_uuid") instanceof NumberTag mapUuid) {
                 javaItem.dataContainer().set(StructuredDataKey.MAP_ID, this.user().get(MapTracker.class).itemJavaId(mapUuid.asLong()));
             }
-            if (bedrockTag.get("display") instanceof CompoundTag display) {
-                if (display.contains("Name")) { // Bedrock client defaults to empty string if the type is wrong
-                    javaItem.dataContainer().set(StructuredDataKey.CUSTOM_NAME, TextUtil.stringToNbt(display.getString("Name", "")));
-                }
+            final String customName = this.registry.customName(identifier, bedrockTag);
+            if (customName != null) {
+                javaItem.dataContainer().set(StructuredDataKey.CUSTOM_NAME, TextUtil.stringToNbt(customName));
             }
         }
 
@@ -300,8 +332,63 @@ public class ItemRewriter extends StoredObject {
         javaItem.dataContainer().set(StructuredDataKey.CUSTOM_DATA,
                 ItemDataRewriter.withBedrockItemData(javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA),
                         identifier, this.animationData.getOrDefault(identifier, ItemAnimationData.EMPTY), nativeStack,
-                        this.airUseProperties.getOrDefault(identifier, ItemAirUseProperties.NONE).retainsAirUse(),
-                        this.airUseProperties.getOrDefault(identifier, ItemAirUseProperties.NONE).releaseOnStop()));
+                        this.registry.airUseProperties(bedrockItem).retainsAirUse(),
+                        this.registry.airUseProperties(bedrockItem).releaseOnStop()));
+        javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).remove(NativeItemHoverText.RETAINED_TEXT_TAG);
+        final String hover = this.itemHoverText(bedrockItem);
+        if (hover != null) {
+            javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).putString(NativeItemHoverText.RETAINED_TEXT_TAG, hover);
+        }
+        if (this.registry.storageProperties(bedrockItem).storage()) {
+            final var storageSource = new NativeItemStorageData.Source() {
+                @Override
+                public ItemStorageProperties properties(final BedrockItem item) {
+                    return ItemRewriter.this.registry.storageProperties(item);
+                }
+
+                @Override
+                public BedrockItem[] contents(final int identity) {
+                    final var container = ItemRewriter.this.user().get(InventoryTracker.class).getDynamicContainer(
+                            new FullContainerName(
+                                    ContainerEnumName.DynamicContainer, identity));
+                    return container != null ? container.getItems() : null;
+                }
+
+                @Override
+                public int maximum(final BedrockItem item) {
+                    return ItemRewriter.this.maxStackSize(item);
+                }
+            };
+            final var storage = NativeItemStorageData.resolve(bedrockItem, storageSource);
+            javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).put(NativeItemStorageData.TAG,
+                    storage != null ? storage.toTag() : new CompoundTag());
+            final var tooltip = NativeBundleTooltipData.resolve(bedrockItem, this.registry.storageProperties(bedrockItem), storageSource::contents);
+            final var texts = this.user().get(ResourcePackStorage.class).getTexts();
+            final var tooltipTag = tooltip != null ? tooltip.withPresentation(this.itemPrimaryName(bedrockItem),
+                    NativeItemNames.bundleEmptyDescription(identifier, texts::translate)).toTag() : new CompoundTag();
+            final var channels = this.user().get(ChannelStorage.class);
+            if (tooltip != null && this.javaItemDepth == 1 && channels != null && channels.hasChannel(NativeContainerMessage.CHANNEL)) {
+                // Only outer stacks carry a physical table. Nested Java components and cell previews cannot recursively duplicate it.
+                try {
+                    final var contents = storageSource.contents(tooltip.identity());
+                    final Map<Integer, NativeBundleTooltipItems.Preview> previews = new HashMap<>();
+                    for (int slot = 0; slot < contents.length; slot++) {
+                        if (!contents[slot].isEmpty()) {
+                            previews.put(slot, new NativeBundleTooltipItems.Preview(this.itemPrimaryName(contents[slot]), this.javaItem(contents[slot])));
+                        }
+                    }
+                    final var preview = new NativeBundleTooltipItems(tooltip.identity(), contents.length, previews);
+                    if (!preview.matches(tooltip)) {
+                        throw new IllegalArgumentException("Native bundle previews differ from the source snapshot");
+                    }
+                    tooltipTag.put(NativeBundleTooltipItems.TAG, new ByteArrayTag(preview.encode()));
+                } catch (final IllegalArgumentException unsupported) {
+                    // Keep the source snapshot, but do not substitute incomplete Java bundle contents.
+                    tooltipTag.put(NativeBundleTooltipItems.TAG, new ByteArrayTag(new byte[0]));
+                }
+            }
+            javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).put(NativeBundleTooltipData.TAG, tooltipTag);
+        }
         return javaItem;
     }
 
@@ -349,6 +436,34 @@ public class ItemRewriter extends StoredObject {
         return this.javaItem(item);
     }
 
+    /** Resolve primary text through the selected definition and current language sources. */
+    public String itemPrimaryName(final BedrockItem item) {
+        return this.registry.primaryName(item, this.itemNameContext(),
+                (key, arguments) -> this.user().get(ResourcePackStorage.class).getTexts().translate(key, arguments.toArray()));
+    }
+
+    /** Resolve retained hover text once, before Java tooltip conversion changes its contents. */
+    public String itemHoverText(final BedrockItem item) {
+        if (item.isEmpty()) {
+            return "";
+        }
+        final String identifier = this.itemIdentifier(item);
+        if (identifier == null) {
+            return NativeItemHoverText.custom(false, item.tag());
+        }
+        if (this.componentItems.contains(identifier)) {
+            return NativeItemHoverText.custom(item.isEmpty(), item.tag());
+        }
+        return NativeEquipmentHoverText.describe(item.isEmpty(), identifier, item.tag(),
+                key -> this.user().get(ResourcePackStorage.class).getTexts().translate(key));
+    }
+
+    private ItemNameContext itemNameContext() {
+        return new ItemNameContext((block, metadata) -> this.user().get(BlockStateRewriter.class).blockItemNameKey(block, metadata),
+                key -> this.user().get(ResourcePackStorage.class).getTexts().translate(key),
+                () -> this.user().get(GameSessionStorage.class).getBedrockBaseGameVersion());
+    }
+
     public Item[] javaItems(final BedrockItem[] bedrockItems) {
         final Item[] javaItems = new Item[bedrockItems.length];
         for (int i = 0; i < bedrockItems.length; i++) {
@@ -369,12 +484,63 @@ public class ItemRewriter extends StoredObject {
         return bedrockItems;
     }
 
-    public BiMap<String, Integer> getItems() {
+    public Map<String, Integer> getItems() {
         return this.items;
+    }
+
+    public String itemIdentifier(final int id) {
+        return this.registry.identifier(id);
+    }
+
+    public String itemIdentifier(final BedrockItem item) {
+        return this.registry.identifier(item);
     }
 
     public Set<String> getComponentItems() {
         return this.componentItems;
+    }
+
+    /** Match network-loaded stack queries while their connection registry remains current. */
+    public boolean matchesStackQuery(final BedrockItem query, final BedrockItem candidate) {
+        if (!this.registry.sameItem(query, candidate)) {
+            return false;
+        }
+        final var blocks = this.user().get(BlockStateRewriter.class);
+        return NativeItemStackMatcher.matches(query, candidate, blocks::blockState, blocks::restrictionBlocks);
+    }
+
+    /** Catalog identity ignores root quantity; zero-quantity native group icons still have a definition. */
+    public boolean matchesStackIdentity(final BedrockItem query, final BedrockItem candidate) {
+        if (!this.registry.sameItem(query, candidate)) {
+            return false;
+        }
+        final var blocks = this.user().get(BlockStateRewriter.class);
+        return NativeItemStackMatcher.matchesIdentity(query, candidate, blocks::blockState, blocks::restrictionBlocks);
+    }
+
+    public boolean canMerge(final BedrockItem source, final BedrockItem destination) {
+        if (destination == null || destination.isEmpty() || !this.registry.sameDefinition(source, destination)) {
+            return false;
+        }
+        final var properties = this.registry.stackingProperties(destination);
+        return NativeItemStacking.canMerge(source, destination, properties,
+                this::stackingAuxiliary, this.user().get(BlockStateRewriter.class)::restrictionBlocks);
+    }
+
+    private Short stackingAuxiliary(final BedrockItem item) {
+        if (!item.hasBlockState() || item.data() == Short.MAX_VALUE) {
+            return item.data();
+        }
+        final var block = this.user().get(BlockStateRewriter.class).blockItemRecipeDescriptor(item.blockRuntimeId());
+        return block == null ? null : block.auxiliary();
+    }
+
+    public int maxStackSize(final BedrockItem item) {
+        if (item == null || item.isEmpty()) {
+            return 64;
+        }
+        final var properties = this.registry.stackingProperties(item);
+        return properties == null ? 0 : properties.maximum();
     }
 
     public Type<BedrockItem> itemType() {

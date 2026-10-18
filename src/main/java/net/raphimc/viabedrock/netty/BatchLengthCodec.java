@@ -36,14 +36,18 @@ public class BatchLengthCodec extends ByteToMessageCodec<ByteBuf> {
 
     @Override
     protected void decode(final ChannelHandlerContext ctx, final ByteBuf in, final List<Object> out) {
-        while (in.isReadable()) {
-            final int length = BedrockTypes.UNSIGNED_VAR_INT.readPrimitive(in);
-            if (in.isReadable(length)) {
-                out.add(in.readRetainedSlice(length));
-            } else { // Bedrock client drops the packet if the length is invalid
-                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Dropping packet with invalid length: " + length + " (readable bytes: " + in.readableBytes() + ")");
-                in.skipBytes(in.readableBytes());
-            }
+        // Emit one packet per call so each is handled before the next is split. A packet such as Disconnect
+        // can close the session, and the rest of its batch must not reach the application afterwards.
+        if (DisconnectHandler.isClosed(ctx)) {
+            in.skipBytes(in.readableBytes());
+            return;
+        }
+        final int length = BedrockTypes.UNSIGNED_VAR_INT.readPrimitive(in);
+        if (in.isReadable(length)) {
+            out.add(in.readRetainedSlice(length));
+        } else { // Bedrock client drops the packet if the length is invalid
+            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Dropping packet with invalid length: " + length + " (readable bytes: " + in.readableBytes() + ")");
+            in.skipBytes(in.readableBytes());
         }
     }
 

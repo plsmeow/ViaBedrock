@@ -18,17 +18,36 @@
 package net.raphimc.viabedrock.netty;
 
 import io.netty.channel.ChannelHandlerContext;
-import io.netty.channel.ChannelOutboundHandlerAdapter;
+import io.netty.channel.ChannelDuplexHandler;
 import io.netty.channel.ChannelPromise;
+import io.netty.util.ReferenceCountUtil;
 
-public class DisconnectHandler extends ChannelOutboundHandlerAdapter {
+public class DisconnectHandler extends ChannelDuplexHandler {
 
     public static final String NAME = "viabedrock-disconnect-handler";
 
     private boolean calledDisconnect = false;
+    private boolean closed = false;
+
+    /** Whether the session behind this pipeline was closed locally or by its transport. */
+    public static boolean isClosed(final ChannelHandlerContext ctx) {
+        final DisconnectHandler handler = ctx.pipeline().get(DisconnectHandler.class);
+        return !ctx.channel().isOpen() || handler != null && handler.closed;
+    }
+
+    @Override
+    public void channelRead(final ChannelHandlerContext ctx, final Object msg) throws Exception {
+        // Queued packets must not reach the application after it leaves the Bedrock session.
+        if (this.closed || !ctx.channel().isOpen()) {
+            ReferenceCountUtil.release(msg);
+            return;
+        }
+        super.channelRead(ctx, msg);
+    }
 
     @Override
     public void close(final ChannelHandlerContext ctx, final ChannelPromise promise) throws Exception {
+        this.closed = true;
         if (ctx.channel().isActive() && !this.calledDisconnect) {
             this.calledDisconnect = true;
             ctx.disconnect(promise); // Send disconnect notification to the server and close the channel

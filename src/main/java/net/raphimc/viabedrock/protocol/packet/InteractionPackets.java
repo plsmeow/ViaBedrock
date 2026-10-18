@@ -35,6 +35,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
 import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.PlayerActionPacketFactory;
@@ -65,17 +66,22 @@ public final class InteractionPackets {
         final InventoryContainer inventory = wrapper.user().get(InventoryTracker.class).getInventoryContainer();
 
         if (action == PlayerActionAction.RELEASE_USE_ITEM) {
+            final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
+            if (clientPlayer.isShieldBlocking()) {
+                clientPlayer.setShieldBlockingHand(null);
+                return true;
+            }
             final BedrockInventoryTransaction transaction = new BedrockInventoryTransaction(
                     0,
                     null,
                     null,
                     ComplexInventoryTransaction_Type.ItemReleaseTransaction,
                     new InventoryTransactionData.ReleaseItemTransactionData(
-                        ItemReleaseActionType.Release,
-                        inventory.getSelectedHotbarSlot(),
-                        inventory.getSelectedHotbarItem(),
-                        wrapper.user().get(EntityTracker.class).getClientPlayer().position(),
-                        HandSlot.Mainhand
+                            ItemReleaseActionType.Release,
+                            inventory.getSelectedHotbarSlot(),
+                            inventory.getSelectedHotbarItem(),
+                            clientPlayer.position(),
+                            HandSlot.Mainhand
                     )
             );
             final PacketWrapper transactionPacket = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
@@ -211,7 +217,6 @@ public final class InteractionPackets {
     }
 
     public static void register(final BedrockProtocol protocol) {
-        // TODO: Track when the player start using item and send the StartUsingItem input data to the server.
         protocol.registerServerbound(ServerboundPackets26_3.USE_ITEM, ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
             final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
@@ -229,24 +234,21 @@ public final class InteractionPackets {
                 return;
             }
             final InteractionHand hand = InteractionHand.values()[javaHand];
-            if (hand == InteractionHand.OFF_HAND) {
+            final BedrockItem usedItem = hand == InteractionHand.OFF_HAND
+                    ? inventoryTracker.getOffhandContainer().getItem(0)
+                    : inventoryContainer.getSelectedHotbarItem();
+            final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
+            final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
+            final String itemIdentifier = itemRewriter.getItems().inverse().get(usedItem.identifier());
+            final BedrockInventoryTransaction transaction = beginItemUse(clientPlayer, hand,
+                    inventoryContainer.getSelectedHotbarSlot(), usedItem, itemIdentifier);
+            if (transaction == null) {
                 wrapper.cancel();
-                PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventoryContainer);
+                if (hand == InteractionHand.OFF_HAND && !"minecraft:shield".equals(itemIdentifier)) {
+                    PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventoryContainer);
+                }
                 return;
             }
-            final BedrockItem usedItem = inventoryContainer.getSelectedHotbarItem();
-            if (usedItem.isEmpty()) {
-                wrapper.cancel();
-                return;
-            }
-            final BedrockInventoryTransaction transaction = new BedrockInventoryTransaction(
-                    0, null, null, ComplexInventoryTransaction_Type.ItemUseTransaction,
-                    new InventoryTransactionData.UseItemTransactionData(
-                            ItemUseActionType.Use, ItemUseTriggerType.Unknown,
-                            new BlockPosition(0, 0, 0), 255,
-                            inventoryContainer.getSelectedHotbarSlot(), HandSlot.Mainhand, usedItem,
-                            entityTracker.getClientPlayer().position(), Position3f.ZERO, 0,
-                            ItemUsePredictedResult.Failure, ItemUseClientCooldownState.Off));
             wrapper.write(inventoryTransactionRewriter.getInventoryTransactionType(), transaction);
         });
 
@@ -348,6 +350,29 @@ public final class InteractionPackets {
         for (Entity passenger : passengers) {
             wrapper.write(Types.VAR_INT, passenger.javaId()); // passenger id
         }
+    }
+
+    static BedrockInventoryTransaction beginItemUse(final ClientPlayerEntity player,
+            final InteractionHand hand, final int hotbarSlot, final BedrockItem item,
+            final String identifier) {
+        if (item.isEmpty()) {
+            return null;
+        }
+        if ("minecraft:shield".equals(identifier)) {
+            player.setShieldBlockingHand(hand);
+            return null;
+        }
+        if (hand == InteractionHand.OFF_HAND) {
+            return null;
+        }
+        player.setShieldBlockingHand(null);
+        return new BedrockInventoryTransaction(
+                0, null, null, ComplexInventoryTransaction_Type.ItemUseTransaction,
+                new InventoryTransactionData.UseItemTransactionData(
+                        ItemUseActionType.Use, ItemUseTriggerType.Unknown,
+                        new BlockPosition(0, 0, 0), 255, hotbarSlot, HandSlot.Mainhand, item,
+                        player.position(), Position3f.ZERO, 0,
+                        ItemUsePredictedResult.Failure, ItemUseClientCooldownState.Off));
     }
 
 }

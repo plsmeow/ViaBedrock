@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -74,6 +75,8 @@ public class ClientPlayerEntity extends PlayerEntity {
     private Set<InputFlag> prevInputFlags = EnumSet.noneOf(InputFlag.class);
     private boolean horizontalCollision;
     private boolean sneaking;
+    private boolean bedrockSneaking;
+    private InteractionHand shieldBlockingHand;
     private boolean sprinting;
     private boolean gliding;
 
@@ -375,6 +378,35 @@ public class ClientPlayerEntity extends PlayerEntity {
         final PacketWrapper playerPosition = PacketWrapper.create(ClientboundPackets26_3.PLAYER_POSITION, this.user);
         this.writePlayerPositionPacketToClient(playerPosition, Relative.union(Relative.ROTATION, Relative.VELOCITY), true);
         playerPosition.scheduleSend(BedrockProtocol.class);
+    }
+
+    public boolean isShieldBlocking() {
+        return this.shieldBlockingHand != null;
+    }
+
+    public InteractionHand shieldBlockingHand() {
+        return this.shieldBlockingHand;
+    }
+
+    public void setShieldBlockingHand(final InteractionHand hand) {
+        this.shieldBlockingHand = hand;
+    }
+
+    public boolean isBedrockSneaking() {
+        return this.bedrockSneaking;
+    }
+
+    public void updateBedrockSneakingInput() {
+        final boolean shouldSneak = this.sneaking || this.isShieldBlocking();
+        if (shouldSneak) {
+            this.addAuthInputData(PlayerAuthInputData.SneakDown, PlayerAuthInputData.Sneaking,
+                    PlayerAuthInputData.WantDown, PlayerAuthInputData.SneakCurrentRaw);
+        }
+        if (shouldSneak != this.bedrockSneaking) {
+            this.addAuthInputData(shouldSneak ? PlayerAuthInputData.SneakPressedRaw : PlayerAuthInputData.SneakReleasedRaw,
+                    shouldSneak ? PlayerAuthInputData.StartSneaking : PlayerAuthInputData.StopSneaking);
+            this.bedrockSneaking = shouldSneak;
+        }
     }
 
     public boolean isSprinting() {

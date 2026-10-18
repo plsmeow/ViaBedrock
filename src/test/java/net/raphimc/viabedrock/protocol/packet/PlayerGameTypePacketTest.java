@@ -256,7 +256,7 @@ final class PlayerGameTypePacketTest {
                     }
                     input.writeIntLE(0);
                     BedrockTypes.SKIN.write(input, new SkinData("", "", null, List.of(), null, "", "", "",
-                            false, false, false, false, "", "", "wide", "#FF000000", List.of(), List.of(), false));
+                            false, false, false, false, "", "", "wide", "#FF000000", List.of(), List.of(), false, "", ""));
                     input.writeBoolean(false).writeBoolean(false).writeBoolean(false).writeIntLE(0);
                 }
                 assertTrue(this.translate(ClientboundBedrockPackets.PLAYER_LIST, input).isCancelled());

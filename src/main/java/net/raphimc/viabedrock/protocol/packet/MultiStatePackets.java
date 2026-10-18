@@ -31,6 +31,8 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.CommandBlockEdit;
 import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
+import net.raphimc.viabedrock.api.model.NativeSkinChange;
+import net.raphimc.viabedrock.api.model.NativeSkinFragment;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.resourcepack.NativeResourcePayloadPack;
@@ -43,6 +45,8 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.DisconnectFa
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MinecraftPacketIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketViolationSeverity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketViolationType;
+import net.raphimc.viabedrock.protocol.storage.NativeSkinStorage;
+import net.raphimc.viabedrock.protocol.storage.SkinChangeStorage;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerWaypointTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
@@ -135,6 +139,17 @@ public final class MultiStatePackets {
     public static final PacketHandler CUSTOM_PAYLOAD_HANDLER = wrapper -> {
         wrapper.cancel();
         final String channel = Key.namespaced(wrapper.read(Types.STRING)); // channel
+        if (channel.equals(NativeSkinChange.CHANNEL)) {
+            final SkinChangeStorage changes = wrapper.user().get(SkinChangeStorage.class);
+            if (changes != null && SkinChangeStorage.enabled(wrapper.user())) {
+                try {
+                    changes.accept(wrapper.read(NativeSkinChange.TYPE));
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Invalid envelopes never enter the native skin decoder.
+                }
+            }
+            return;
+        }
         if (channel.equals(CommandBlockEdit.CHANNEL)) {
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
                 try {
@@ -146,6 +161,13 @@ public final class MultiStatePackets {
             }
             return;
         }
+        if (channel.equals("minecraft:unregister")) {
+            final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
+            wrapper.user().get(ChannelStorage.class).removeChannels(channels);
+            if (channels.contains(NativeSkinFragment.CHANNEL) || channels.contains(NativeSkinChange.Result.CHANNEL)) {
+                SkinChangeStorage.refreshCapability(wrapper.user());
+            }
+        }
         if (channel.equals("minecraft:register")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).addChannels(channels);
@@ -155,6 +177,10 @@ public final class MultiStatePackets {
             WorldPackets.sendNativeCommandCapability(wrapper.user());
             if (channels.contains(LocatorBarSnapshot.CHANNEL) && wrapper.user().has(PlayerWaypointTracker.class)) {
                 wrapper.user().get(PlayerWaypointTracker.class).sendSnapshot();
+            }
+            wrapper.user().get(NativeSkinStorage.class).flush();
+            if (channels.contains(NativeSkinFragment.CHANNEL) || channels.contains(NativeSkinChange.Result.CHANNEL)) {
+                SkinChangeStorage.refreshCapability(wrapper.user());
             }
             if (channels.contains(NativeBlockIdentifiers.CHANNEL)
                     && wrapper.user().has(ChunkTracker.class)) {

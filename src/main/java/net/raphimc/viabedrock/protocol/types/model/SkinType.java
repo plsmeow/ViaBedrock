@@ -24,10 +24,11 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.persona_Piec
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
-import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 
 public class SkinType extends Type<SkinData> {
 
@@ -35,14 +36,13 @@ public class SkinType extends Type<SkinData> {
         super(SkinData.class);
     }
 
-    // TODO
     @Override
     public SkinData read(final ByteBuf buffer) {
         final String skinId = BedrockTypes.STRING.read(buffer);
         final String skinResourcePatch = BedrockTypes.STRING.read(buffer);
         final BufferedImage skinData = BedrockTypes.IMAGE.read(buffer);
 
-        final int animationCount = BedrockTypes.UNSIGNED_VAR_INT.read(buffer);
+        final int animationCount = readCount(buffer, 15);
         final List<SkinData.AnimationData> animations = new ArrayList<>(animationCount);
         for (int i = 0; i < animationCount; i++) {
             final BufferedImage image = BedrockTypes.IMAGE.read(buffer);
@@ -60,9 +60,9 @@ public class SkinType extends Type<SkinData> {
         final String fullSkinId = BedrockTypes.STRING.read(buffer);
 
         final String armSize = persona_ArmSize_Type.getByValue(buffer.readUnsignedByte()).name();
-        final String skinColor = new Color(buffer.readIntLE(), true).toString();
+        final String skinColor = color(buffer.readIntLE());
 
-        final int piecesLength = BedrockTypes.UNSIGNED_VAR_INT.read(buffer);
+        final int piecesLength = readCount(buffer, 23);
         final List<SkinData.PersonaPieceData> personaPieces = new ArrayList<>(piecesLength);
         for (int i = 0; i < piecesLength; i++) {
             final String id = BedrockTypes.STRING.read(buffer);
@@ -73,13 +73,13 @@ public class SkinType extends Type<SkinData> {
             personaPieces.add(new SkinData.PersonaPieceData(id, type, packId, defaultPiece, productId));
         }
 
-        final int tintsLength = BedrockTypes.UNSIGNED_VAR_INT.read(buffer);
+        final int tintsLength = readCount(buffer, 17);
         final List<SkinData.PersonaPieceTintData> tintColors = new ArrayList<>(tintsLength);
         for (int i = 0; i < tintsLength; i++) {
             final String type = persona_PieceType.getByName(BedrockTypes.STRING.read(buffer)).name();
             final List<String> colors = new ArrayList<>(4);
             for (int i2 = 0; i2 < 4; i2++) {
-                colors.add(new Color(buffer.readIntLE(), true).toString());
+                colors.add(color(buffer.readIntLE()));
             }
             tintColors.add(new SkinData.PersonaPieceTintData(type, colors));
         }
@@ -90,24 +90,24 @@ public class SkinType extends Type<SkinData> {
         final boolean primaryUser = buffer.readBoolean();
         final boolean overridingPlayerAppearance = buffer.readBoolean();
 
-        "true".equalsIgnoreCase(BedrockTypes.STRING.read(buffer)); // trusted
-        BedrockTypes.STRING.read(buffer); // profile hash
+        final String trustedSkinFlag = BedrockTypes.STRING.read(buffer);
+        final String profileHash = BedrockTypes.STRING.read(buffer);
 
-        return new SkinData(skinId, skinResourcePatch, skinData, animations, capeData, geometryData, geometryDataEngineVersion, animationData, premium, persona, capeOnClassic, primaryUser, capeId, fullSkinId, armSize, skinColor, personaPieces, tintColors, overridingPlayerAppearance);
+        return new SkinData(skinId, skinResourcePatch, skinData, animations, capeData, geometryData, geometryDataEngineVersion, animationData, premium, persona, capeOnClassic, primaryUser, capeId, fullSkinId, armSize, skinColor, personaPieces, tintColors, overridingPlayerAppearance, trustedSkinFlag, profileHash);
     }
 
     @Override
-    public void write(final ByteBuf buffer, final SkinData value) { // TODO: I havent bothered updating this as it isnt used
+    public void write(final ByteBuf buffer, final SkinData value) {
         BedrockTypes.STRING.write(buffer, value.skinId());
         BedrockTypes.STRING.write(buffer, value.skinResourcePatch());
         BedrockTypes.IMAGE.write(buffer, value.skinData());
 
-        buffer.writeIntLE(value.animations().size());
+        BedrockTypes.UNSIGNED_VAR_INT.write(buffer, value.animations().size());
         for (SkinData.AnimationData animation : value.animations()) {
             BedrockTypes.IMAGE.write(buffer, animation.image());
-            buffer.writeIntLE(animation.type());
+            BedrockTypes.UNSIGNED_VAR_INT.write(buffer, animation.type());
             buffer.writeFloatLE(animation.frames());
-            buffer.writeIntLE(animation.expression());
+            BedrockTypes.UNSIGNED_VAR_INT.write(buffer, animation.expression());
         }
 
         BedrockTypes.IMAGE.write(buffer, value.capeData());
@@ -116,24 +116,26 @@ public class SkinType extends Type<SkinData> {
         BedrockTypes.STRING.write(buffer, value.animationData());
         BedrockTypes.STRING.write(buffer, value.capeId());
         BedrockTypes.STRING.write(buffer, value.fullSkinId());
-        BedrockTypes.STRING.write(buffer, value.armSize());
-        BedrockTypes.STRING.write(buffer, value.skinColor());
+        buffer.writeByte(persona_ArmSize_Type.getByName(value.armSize()).getValue());
+        buffer.writeIntLE(parseColor(value.skinColor()));
 
-        buffer.writeIntLE(value.personaPieces().size());
+        BedrockTypes.UNSIGNED_VAR_INT.write(buffer, value.personaPieces().size());
         for (SkinData.PersonaPieceData piece : value.personaPieces()) {
             BedrockTypes.STRING.write(buffer, piece.id());
-            BedrockTypes.STRING.write(buffer, piece.type());
-            BedrockTypes.STRING.write(buffer, piece.packId());
+            buffer.writeIntLE(persona_PieceType.getByName(piece.type()).getValue());
+            BedrockTypes.UUID.write(buffer, UUID.fromString(piece.packId()));
             buffer.writeBoolean(piece.defaultPiece());
             BedrockTypes.STRING.write(buffer, piece.productId());
         }
 
-        buffer.writeIntLE(value.tintColors().size());
+        BedrockTypes.UNSIGNED_VAR_INT.write(buffer, value.tintColors().size());
         for (SkinData.PersonaPieceTintData tint : value.tintColors()) {
             BedrockTypes.STRING.write(buffer, tint.type());
-            buffer.writeIntLE(tint.colors().size());
+            if (tint.colors().size() != 4) {
+                throw new IllegalArgumentException("Persona piece tint requires four colors");
+            }
             for (String color : tint.colors()) {
-                BedrockTypes.STRING.write(buffer, color);
+                buffer.writeIntLE(parseColor(color));
             }
         }
 
@@ -142,6 +144,27 @@ public class SkinType extends Type<SkinData> {
         buffer.writeBoolean(value.capeOnClassic());
         buffer.writeBoolean(value.primaryUser());
         buffer.writeBoolean(value.overridingPlayerAppearance());
+        BedrockTypes.STRING.write(buffer, value.trustedSkinFlag());
+        BedrockTypes.STRING.write(buffer, value.profileHash());
+    }
+
+    private static int readCount(final ByteBuf buffer, final int minimumEntryBytes) {
+        final int count = BedrockTypes.UNSIGNED_VAR_INT.read(buffer);
+        if (count < 0 || count > buffer.readableBytes() / minimumEntryBytes) {
+            throw new IllegalArgumentException("Skin entry count exceeds remaining data");
+        }
+        return count;
+    }
+
+    private static String color(final int value) {
+        return String.format(Locale.ROOT, "#%08x", value);
+    }
+
+    private static int parseColor(final String value) {
+        if (value == null || !value.matches("#[0-9a-fA-F]{1,8}")) {
+            throw new IllegalArgumentException("Invalid skin color: " + value);
+        }
+        return (int) Long.parseUnsignedLong(value.substring(1), 16);
     }
 
 }

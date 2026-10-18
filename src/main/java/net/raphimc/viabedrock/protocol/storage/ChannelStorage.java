@@ -31,6 +31,10 @@ public class ChannelStorage implements StorableObject {
         this.channels.addAll(channels);
     }
 
+    public void removeChannels(final Collection<String> channels) {
+        this.channels.removeAll(channels);
+    }
+
     public boolean hasChannel(final String channel) {
         return this.channels.contains(channel);
     }

@@ -539,8 +539,10 @@ public final class JoinPackets {
         joinGame.write(Types.BOOLEAN, false); // enforces secure chat
         joinGame.send(BedrockProtocol.class);
         user.get(PlayerWaypointTracker.class).markJoined();
+        user.get(NativeSkinStorage.class).markJoined();
 
         WorldPackets.sendNativeCommandCapability(user);
+        SkinChangeStorage.refreshCapability(user);
 
         clientPlayer.createTeam();
         clientPlayer.sendInitialEntityData();

@@ -150,6 +150,7 @@ public class BedrockProtocol extends StatelessTransitionProtocol<ClientboundBedr
         user.put(new BlobCache(user));
         user.put(new PacketSyncStorage(user));
         user.put(new ChannelStorage());
+        user.put(new NativeSkinStorage(user));
         user.put(new PlayerListStorage());
         user.put(new PlayerWaypointTracker(user));
         user.put(new ScoreboardTracker());
@@ -174,6 +175,10 @@ public class BedrockProtocol extends StatelessTransitionProtocol<ClientboundBedr
             if (packet == null) {
                 final ByteBuf content = ((PacketWrapperImpl) wrapper).getInputBuffer();
                 ViaBedrock.getPlatform().getLogger().warning("Received unknown packet " + wrapper.getId() + " in state " + serverState + " with content: " + ByteBufUtil.hexDump(content));
+                throw CancelException.generate();
+            }
+            if (serverState != State.PLAY && (packet == ClientboundBedrockPackets.PLAYER_LIST || packet == ClientboundBedrockPackets.PLAYER_SKIN)) {
+                wrapper.user().get(NativeSkinStorage.class).deferBeforeJoin(packet, ((PacketWrapperImpl) wrapper).getInputBuffer());
                 throw CancelException.generate();
             }
             if (serverState == State.LOGIN && !LOGIN_STATE_WHITELIST.contains(packet) && BEFORE_PLAY_STATE_WHITELIST.contains(packet)) { // Bedrock client can skip the login state

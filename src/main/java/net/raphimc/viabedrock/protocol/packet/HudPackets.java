@@ -99,9 +99,8 @@ public final class HudPackets {
                             new GameProfile.Property("is_subclient", String.valueOf(isSubClient))
                         }));
 
-                        Via.getManager().getProviders().get(SkinProvider.class).setSkin(wrapper.user(), uuid, skin);
-
                         final Pair<Long, String> entry = playerListStorage.addPlayer(uuid, entityUniqueId, name);
+                        Via.getManager().getProviders().get(SkinProvider.class).setSkin(wrapper.user(), uuid, skin);
                         if (entry != null) {
                             uuidsToRemoveSafe.add(uuid);
                         }

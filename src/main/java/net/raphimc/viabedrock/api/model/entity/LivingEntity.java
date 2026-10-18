@@ -120,7 +120,7 @@ public class LivingEntity extends Entity {
         javaEffect.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEffects().get(BedrockProtocol.MAPPINGS.getBedrockToJavaEffects().get(effect.identifier()))); // effect id
         javaEffect.write(Types.VAR_INT, effect.amplifier()); // amplifier
         javaEffect.write(Types.VAR_INT, effect.duration().get() != -1 ? Math.max(effect.duration().get(), 0) : -1); // duration
-        byte flags = 0;
+        byte flags = UpdateMobEffectFlag.SHOW_ICON.getBit();
         if (effect.ambient()) {
             flags |= UpdateMobEffectFlag.AMBIENT.getBit();
         }

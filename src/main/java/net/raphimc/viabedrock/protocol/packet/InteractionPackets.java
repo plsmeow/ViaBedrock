@@ -241,6 +241,15 @@ public final class InteractionPackets {
             final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
             final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
             final String itemIdentifier = itemRewriter.getItems().inverse().get(usedItem.identifier());
+            if (hand == InteractionHand.MAIN_HAND && !usedItem.isEmpty()
+                    && "minecraft:written_book".equals(itemIdentifier)) {
+                wrapper.cancel();
+                // Bedrock opens signed books locally; Java waits for its server to open the reading screen.
+                final PacketWrapper openBook = PacketWrapper.create(ClientboundPackets26_3.OPEN_BOOK, wrapper.user());
+                openBook.write(Types.VAR_INT, javaHand);
+                openBook.send(BedrockProtocol.class);
+                return;
+            }
             final BedrockInventoryTransaction transaction = beginItemUse(clientPlayer, hand,
                     inventoryContainer.getSelectedHotbarSlot(), usedItem, itemIdentifier);
             if (transaction == null) {

@@ -23,6 +23,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.api.resourcepack.http.BedrockPackDownloader;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -31,15 +32,20 @@ import net.raphimc.viabedrock.protocol.packet.ResourcePackClientResponse;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackProvider;
 
 import java.net.URL;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
+import java.util.function.Supplier;
+import java.util.function.BiConsumer;
 
 public class ResourcePackLoadStateTracker extends StoredObject {
 
     private final Map<ResourcePack.Key, Info> requests = new HashMap<>();
     private final Map<ResourcePack.Key, ResourcePack> resourcePacks = new ConcurrentHashMap<>();
+    private final Set<ResourcePack.Key> remoteResourcePacks = ConcurrentHashMap.newKeySet();
     private final AtomicInteger remainingResourcePackCount = new AtomicInteger();
     private final ExecutorService executor = new ForkJoinPool(Runtime.getRuntime().availableProcessors(), pool -> {
         final ForkJoinWorkerThread thread = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(pool);
@@ -47,7 +53,9 @@ public class ResourcePackLoadStateTracker extends StoredObject {
         return thread;
     }, null, true);
     private final CompletableFuture<Void> loadFuture = new CompletableFuture<>();
-    private boolean javaClientAccepted;
+    private volatile StackState stackState = StackState.PENDING;
+    private ResourcePackExecutor downloadPreparationExecutor;
+    private ResourcePackExecutor preparationExecutor;
 
     public ResourcePackLoadStateTracker(final UserConnection user, final ResourcePackLoadStateTracker.Info[] infos) {
         super(user);
@@ -62,12 +70,28 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     }
 
     public void addRemoteResourcePack(final ResourcePack resourcePack) {
-        try {
-            Via.getManager().getProviders().get(ResourcePackProvider.class).save(resourcePack);
-        } catch (final Throwable e) {
-            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to save resource pack: " + resourcePack.key(), e);
-        }
+        // Persist all downloads during stack preparation, away from the event loop.
+        this.remoteResourcePacks.add(resourcePack.key());
         this.addLocalResourcePack(resourcePack);
+    }
+
+    /** Preserve source-cache coverage for downloaded INFO packs even when STACK does not select them. */
+    public void saveRemoteResourcePacks() {
+        final List<ResourcePack> downloaded = this.remoteResourcePacks.stream().map(this.resourcePacks::get).filter(Objects::nonNull).toList();
+        saveRemoteResourcePacks(downloaded, this.requests, Via.getManager().getProviders().get(ResourcePackProvider.class),
+                (pack, error) -> ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to save resource pack: " + pack.key(), error));
+    }
+
+    static void saveRemoteResourcePacks(final Collection<ResourcePack> downloaded, final Map<ResourcePack.Key, Info> requests,
+                                        final ResourcePackProvider provider, final BiConsumer<ResourcePack, Throwable> failed) {
+        for (final ResourcePack pack : downloaded) {
+            try {
+                final Info info = requests.get(pack.key());
+                provider.save(pack, info != null ? info.cacheIdentity() : null);
+            } catch (final Throwable error) {
+                failed.accept(pack, error);
+            }
+        }
     }
 
     public void addLocalResourcePack(final ResourcePack resourcePack) {
@@ -83,15 +107,19 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     }
 
     public CompletableFuture<Void> loadRequestedResourcePacks() {
+        if (this.requests.isEmpty()) {
+            this.loadFuture.complete(null);
+            return this.loadFuture;
+        }
         final List<Callable<Void>> asyncTasks = new ArrayList<>();
         final List<ResourcePack.Key> downloadList = Collections.synchronizedList(new ArrayList<>());
         for (Info info : this.requests.values()) {
             if (BedrockProtocol.MAPPINGS.getBedrockResourcePacks().containsKey(info.key())) {
                 this.addLocalResourcePack(BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(info.key()));
-            } else if (Via.getManager().getProviders().get(ResourcePackProvider.class).has(info.key())) {
+            } else if (Via.getManager().getProviders().get(ResourcePackProvider.class).has(info.key(), info.cacheIdentity())) {
                 asyncTasks.add(() -> {
                     try {
-                        this.addLocalResourcePack(Via.getManager().getProviders().get(ResourcePackProvider.class).load(info.key()));
+                        this.addLocalResourcePack(Via.getManager().getProviders().get(ResourcePackProvider.class).load(info.key(), info.cacheIdentity()));
                     } catch (final Throwable e) {
                         if (!(e.getCause() instanceof InterruptedException)) {
                             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to load resource pack: " + info.key(), e);
@@ -128,6 +156,9 @@ public class ResourcePackLoadStateTracker extends StoredObject {
                 throw new RuntimeException(e);
             }
         }, this.executor).thenRun(() -> {
+            if (this.hasEmptyStack()) {
+                return;
+            }
             if (!downloadList.isEmpty()) {
                 ViaBedrock.getPlatform().getLogger().log(Level.INFO, "Downloading " + downloadList.size() + " resource packs over the game protocol");
                 final PacketWrapper resourcePackClientResponse = PacketWrapper.create(ServerboundBedrockPackets.RESOURCE_PACK_CLIENT_RESPONSE, this.user());
@@ -145,32 +176,88 @@ public class ResourcePackLoadStateTracker extends StoredObject {
 
     public void loadUnrequestedResourcePacks(final ResourcePack.Key[] keys) {
         for (ResourcePack.Key key : keys) {
+            if (this.resourcePacks.containsKey(key)) {
+                continue;
+            }
             if (BedrockProtocol.MAPPINGS.getBedrockResourcePacks().containsKey(key)) {
                 this.resourcePacks.put(key, BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(key));
-            } else if (Via.getManager().getProviders().get(ResourcePackProvider.class).has(key)) {
+            } else {
                 try {
-                    this.resourcePacks.put(key, Via.getManager().getProviders().get(ResourcePackProvider.class).load(key));
+                    this.resourcePacks.put(key, Via.getManager().getProviders().get(ResourcePackProvider.class).loadAny(key));
                 } catch (final Throwable e) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to load resource pack: " + key, e);
+                    ViaBedrock.getPlatform().getLogger().log(Level.FINE, "No cached resource pack for: " + key, e);
                 }
             }
         }
     }
 
+    public void failLoading(final Throwable error) {
+        this.loadFuture.completeExceptionally(error);
+    }
+
+    public CompletableFuture<Void> loadedFuture() {
+        return this.loadFuture;
+    }
+
+    public void markStackReceived(final boolean hasSelectedPacks) {
+        this.stackState = hasSelectedPacks ? StackState.SELECTED : StackState.EMPTY;
+        if (!hasSelectedPacks) {
+            this.loadFuture.complete(null);
+        }
+    }
+
+    public boolean hasReceivedStack() {
+        return this.stackState != StackState.PENDING;
+    }
+
+    public boolean hasEmptyStack() {
+        return this.stackState == StackState.EMPTY;
+    }
+
+    private enum StackState {
+        PENDING, SELECTED, EMPTY
+    }
+
+    /** Used when resource-pack translation has no HTTP server to own preparation workers. */
+    public CompletableFuture<ResourcePack> prepareDownload(final Supplier<ResourcePack> work) {
+        if (this.downloadPreparationExecutor == null) {
+            this.downloadPreparationExecutor = new ResourcePackExecutor(1, 1, "ViaBedrock Resource Pack Download Preparation");
+        }
+        return this.downloadPreparationExecutor.submit(work);
+    }
+
+    public <T> CompletableFuture<T> prepareStack(final Supplier<T> work) {
+        if (this.preparationExecutor == null) {
+            this.preparationExecutor = new ResourcePackExecutor(1, 1, "ViaBedrock Resource Pack Preparation");
+        }
+        return this.preparationExecutor.submit(work);
+    }
+
     @Override
     public void onRemove() {
         this.executor.shutdownNow();
-    }
-
-    public boolean hasJavaClientAccepted() {
-        return this.javaClientAccepted;
-    }
-
-    public void setJavaClientAccepted() {
-        this.javaClientAccepted = true;
+        if (this.downloadPreparationExecutor != null) {
+            this.downloadPreparationExecutor.stop();
+        }
+        if (this.preparationExecutor != null) {
+            this.preparationExecutor.stop();
+        }
     }
 
     public record Info(ResourcePack.Key key, byte[] contentKey, String contentId, URL httpUrl) {
+
+        public String cacheIdentity() {
+            if (this.contentId.isEmpty()) {
+                return null;
+            }
+            try {
+                final MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                return this.contentId + ':' + HexFormat.of().formatHex(digest.digest(this.contentKey));
+            } catch (final NoSuchAlgorithmException e) {
+                throw new IllegalStateException("SHA-256 is not available", e);
+            }
+        }
+
     }
 
 }

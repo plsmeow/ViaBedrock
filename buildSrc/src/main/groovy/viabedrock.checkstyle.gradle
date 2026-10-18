@@ -6,6 +6,8 @@ checkstyle {
     toolVersion = "14.1.0"
     configProperties = [
         javaVersion              : java.toolchain.languageVersion.get().asInt(),
+        // Upstream PR patches still compile on Java 17 and use named unused parameters.
+        requireUnnamedParameters : false,
         typeParameterNameFormat  : "^[A-Z0-9_]+\$",
         allowedAbbreviationLength: 0,
     ]
@@ -188,15 +190,15 @@ checkstyle {
                 <module name="UnnecessarySemicolonAfterTypeMemberDeclaration"/>
                 <module name="UnnecessarySemicolonInEnumeration"/>
                 <module name="UnnecessarySemicolonInTryWithResources"/>
-                ${configProperties.javaVersion >= 22 ? '<module name="UnusedCatchParameterShouldBeUnnamed"/>' : ''}
+                ${configProperties.javaVersion >= 22 && configProperties.requireUnnamedParameters ? '<module name="UnusedCatchParameterShouldBeUnnamed"/>' : ''}
                 <module name="UnusedImports"/>
-                ${configProperties.javaVersion >= 22 ? '<module name="UnusedLambdaParameterShouldBeUnnamed"/>' : ''}
+                ${configProperties.javaVersion >= 22 && configProperties.requireUnnamedParameters ? '<module name="UnusedLambdaParameterShouldBeUnnamed"/>' : ''}
                 <module name="UnusedLocalVariable">
                     <property name="allowUnnamedVariables" value="false"/>
                     <property name="jdkVersion" value="\${javaVersion}"/>
                 </module>
                 <module name="UnusedPrivateField"/>
-                ${configProperties.javaVersion >= 22 ? '<module name="UnusedTryResourceShouldBeUnnamed"/>' : ''}
+                ${configProperties.javaVersion >= 22 && configProperties.requireUnnamedParameters ? '<module name="UnusedTryResourceShouldBeUnnamed"/>' : ''}
                 <module name="UpperEll"/>
                 ${configProperties.javaVersion >= 14 ? '<module name="UseEnhancedSwitch"/>' : ''}
                 <module name="VisibilityModifier">

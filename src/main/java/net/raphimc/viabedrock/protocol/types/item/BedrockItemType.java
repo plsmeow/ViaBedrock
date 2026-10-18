@@ -61,7 +61,7 @@ public class BedrockItemType extends Type<BedrockItem> {
                 item.setBlockRuntimeId(validBlockStates.firstInt());
             }
         } else { // Meta item
-            item.setBlockRuntimeId(0);
+            item.setBlockRuntimeId(null);
         }
 
         final ByteBuf userData = buffer.readSlice(BedrockTypes.UNSIGNED_VAR_INT.read(buffer));

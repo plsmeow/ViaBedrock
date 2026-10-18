@@ -47,6 +47,8 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FireworkData;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
+import net.raphimc.viabedrock.api.model.NativeItemStackData;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -57,6 +59,13 @@ import java.util.function.Function;
 import java.util.logging.Level;
 
 public final class ItemDataRewriter {
+
+    public static final String BEDROCK_STACK_TAG = "viabedrock:item_stack";
+    public static final String BEDROCK_IDENTIFIER_TAG = "viabedrock:item_identifier";
+    public static final String BEDROCK_ANIMATION_TAG = "viabedrock:item_animation";
+    public static final String BEDROCK_USE_DURATION_TAG = "viabedrock:item_use_duration";
+    public static final String BEDROCK_AIR_USE_TAG = "viabedrock:item_air_use";
+    public static final String BEDROCK_USE_RELEASE_TAG = "viabedrock:item_use_release";
 
     private static final Set<String> DYED_LEATHER_ARMOR_ITEMS = Set.of(
             "minecraft:leather_helmet", "minecraft:leather_chestplate",
@@ -332,6 +341,37 @@ public final class ItemDataRewriter {
             }
 
         }
+    }
+
+    /** Retain native identity and animation context across Java mappings and proxy connections. */
+    static CompoundTag withBedrockItemData(final CompoundTag javaData, final String identifier, final ItemAnimationData animation, final NativeItemStackData nativeStack) {
+        return withBedrockItemData(javaData, identifier, animation, nativeStack, false);
+    }
+
+    static CompoundTag withBedrockItemData(final CompoundTag javaData, final String identifier, final ItemAnimationData animation,
+                                         final NativeItemStackData nativeStack, final boolean retainsAirUse) {
+        return withBedrockItemData(javaData, identifier, animation, nativeStack, retainsAirUse, false);
+    }
+
+    static CompoundTag withBedrockItemData(final CompoundTag javaData, final String identifier, final ItemAnimationData animation,
+                                         final NativeItemStackData nativeStack, final boolean retainsAirUse, final boolean releaseOnStop) {
+        final CompoundTag data = javaData == null ? new CompoundTag() : javaData.copy();
+        data.putString(BEDROCK_IDENTIFIER_TAG, identifier);
+        data.putBoolean(BEDROCK_AIR_USE_TAG, retainsAirUse);
+        data.putBoolean(BEDROCK_USE_RELEASE_TAG, releaseOnStop);
+        data.put(BEDROCK_STACK_TAG, nativeStack.toTag());
+        if (animation.useDurationTicks() != null) {
+            data.putInt(BEDROCK_USE_DURATION_TAG, animation.useDurationTicks());
+        } else {
+            data.remove(BEDROCK_USE_DURATION_TAG);
+        }
+        final CompoundTag renderData = animation.renderTag();
+        if (!renderData.isEmpty()) {
+            data.put(BEDROCK_ANIMATION_TAG, renderData);
+        } else {
+            data.remove(BEDROCK_ANIMATION_TAG);
+        }
+        return data;
     }
 
     private ItemDataRewriter() {

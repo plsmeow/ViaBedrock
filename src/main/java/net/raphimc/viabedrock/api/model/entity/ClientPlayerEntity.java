@@ -29,6 +29,7 @@ import net.raphimc.viabedrock.api.util.EnumUtil;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ActorSwingPacketFactory;
+import net.raphimc.viabedrock.protocol.data.generated.java.Attributes;
 import net.raphimc.viabedrock.protocol.PlayerActionPacketFactory;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
@@ -54,6 +55,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 
 public class ClientPlayerEntity extends PlayerEntity {
+
+    private static final float SPRINT_SPEED_BOOST = 0.3F;
 
     private final AtomicInteger teleportId = new AtomicInteger(1);
     private final GameSessionStorage gameSession;
@@ -483,7 +486,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         final List<EntityAttribute.Modifier> modifiers = new ArrayList<>(Arrays.asList(oldMovementAttribute.modifiers()));
         modifiers.removeIf(modifier -> modifier.id().equals("d208fc00-42aa-4aad-9276-d5446530de43") && modifier.name().equals("Sprinting speed boost") && modifier.operation() == AttributeModifierOperation.OPERATION_MULTIPLY_TOTAL);
         if (this.sprinting) {
-            modifiers.add(new EntityAttribute.Modifier("d208fc00-42aa-4aad-9276-d5446530de43", "Sprinting speed boost", 0.3F, AttributeModifierOperation.OPERATION_MULTIPLY_TOTAL, AttributeOperands.OPERAND_CURRENT, false));
+            modifiers.add(new EntityAttribute.Modifier("d208fc00-42aa-4aad-9276-d5446530de43", "Sprinting speed boost", SPRINT_SPEED_BOOST, AttributeModifierOperation.OPERATION_MULTIPLY_TOTAL, AttributeOperands.OPERAND_CURRENT, false));
         }
         final EntityAttribute newMovementAttribute = oldMovementAttribute.withModifiers(modifiers.toArray(new EntityAttribute.Modifier[0]));
         // Compute the current value, as the client only updates it when a modifier is changed by itself
@@ -564,6 +567,21 @@ public class ClientPlayerEntity extends PlayerEntity {
     @Override
     protected boolean translateAttribute(final EntityAttribute attribute, final PacketWrapper javaAttributes, final AtomicInteger attributeCount, final List<EntityData> javaEntityData) {
         return switch (attribute.name()) {
+            case "minecraft:movement" -> {
+                javaAttributes.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEntityAttributes().get(Attributes.MOVEMENT_SPEED)); // attribute id
+                // Preserve the effective Bedrock value, including its limits and server overrides.
+                // Java replaces its local sprint modifier by id when sprint is reapplied.
+                final double speed = attribute.computeClampedValue();
+                javaAttributes.write(Types.DOUBLE, this.sprinting ? speed / (1D + SPRINT_SPEED_BOOST) : speed); // base value
+                javaAttributes.write(Types.VAR_INT, this.sprinting ? 1 : 0); // modifier count
+                if (this.sprinting) {
+                    javaAttributes.write(Types.STRING, "minecraft:sprinting"); // modifier id
+                    javaAttributes.write(Types.DOUBLE, (double) SPRINT_SPEED_BOOST); // amount
+                    javaAttributes.write(Types.BYTE, (byte) 2); // add multiplied total
+                }
+                attributeCount.incrementAndGet();
+                yield true;
+            }
             case "minecraft:health", "minecraft:player.hunger", "minecraft:player.saturation" -> {
                 final EntityAttribute health = attribute.name().equals("minecraft:health") ? attribute : this.attributes.get("minecraft:health");
                 final EntityAttribute hunger = attribute.name().equals("minecraft:player.hunger") ? attribute : this.attributes.get("minecraft:player.hunger");

@@ -439,6 +439,8 @@ public final class ClientPlayerPackets {
                             new Position3f((float) location.x() + 0.5F, (float) location.y() + 0.5F, (float) location.z() + 0.5F),
                             false
                     );
+                } else {
+                    PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventoryContainer);
                 }
                 return;
             }

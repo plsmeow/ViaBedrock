@@ -143,6 +143,8 @@ public final class InteractionPackets {
         final InventoryTracker inventoryTracker = user.get(InventoryTracker.class);
         final ChunkTracker chunkTracker = user.get(ChunkTracker.class);
         final InventoryTransactionRewriter inventoryTransactionRewriter = user.get(InventoryTransactionRewriter.class);
+        final int slot = inventoryTracker.getInventoryContainer().getSelectedHotbarSlot();
+        final BedrockItem usedItem = inventoryTracker.getInventoryContainer().getSelectedHotbarItem();
 
         // The bedrock client will send a start item use on action to the server first.
         PlayerActionPacketFactory.sendBedrockPlayerAction(
@@ -157,7 +159,7 @@ public final class InteractionPackets {
         // This is the main packet that the bedrock client use to interact with block.The rest of the
         final PacketWrapper transactionPacket = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, user);
 
-        BedrockItem predictedToItem = inventoryTracker.getInventoryContainer().getSelectedHotbarItem().copy();
+        BedrockItem predictedToItem = usedItem.copy();
         // This is not entirely correct, but at least it's more accurate than not sending actions or sending the original item data.
         if (predictedToItem.blockRuntimeId() != 0 && clientPlayer.javaGameMode() != GameMode.CREATIVE) {
             predictedToItem.setAmount(predictedToItem.amount() - 1);
@@ -172,8 +174,8 @@ public final class InteractionPackets {
                 List.of(
                         new InventoryActionData(
                                 new InventorySource(InventorySourceType.Container_Inventory, ContainerID.CONTAINER_ID_INVENTORY.getValue(), InventorySourceFlags.No_Flag),
-                                inventoryTracker.getInventoryContainer().getSelectedHotbarSlot(),
-                                inventoryTracker.getInventoryContainer().getSelectedHotbarItem(),
+                                slot,
+                                usedItem,
                                 predictedToItem
                         )
                 ),
@@ -183,9 +185,9 @@ public final class InteractionPackets {
                         ItemUseTriggerType.Player_Input,
                         position,
                         faceInt,
-                        inventoryTracker.getInventoryContainer().getSelectedHotbarSlot(),
+                        slot,
                         HandSlot.Mainhand,
-                        inventoryTracker.getInventoryContainer().getSelectedHotbarItem(),
+                        usedItem,
                         clientPlayer.position(),
                         clickPosition,
                         chunkTracker.getBlockState(position),
@@ -212,42 +214,40 @@ public final class InteractionPackets {
         // TODO: Track when the player start using item and send the StartUsingItem input data to the server.
         protocol.registerServerbound(ServerboundPackets26_3.USE_ITEM, ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
-            final InventoryContainer inventoryContainer = wrapper.user().get(InventoryTracker.class).getInventoryContainer();
+            final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
+            final InventoryContainer inventoryContainer = inventoryTracker.getInventoryContainer();
             final InventoryTransactionRewriter inventoryTransactionRewriter = wrapper.user().get(InventoryTransactionRewriter.class);
 
-            final int hand = wrapper.read(Types.VAR_INT); // hand
+            final int javaHand = wrapper.read(Types.VAR_INT); // hand
             wrapper.read(Types.VAR_INT); // sequence
             wrapper.read(Types.FLOAT); // yaw
             wrapper.read(Types.FLOAT); // pitch
 
-            // Bedrock can't hold the majority of item in offhand and can't use any either.
             // TODO: We need to handle cases where the item changes, or it affect player movement (eg: eating/blocking/etc)
-            if (hand != InteractionHand.MAIN_HAND.ordinal()) {
+            if (javaHand < 0 || javaHand >= InteractionHand.values().length) {
                 wrapper.cancel();
                 return;
             }
-
-            final BedrockInventoryTransaction inventoryTransaction = new BedrockInventoryTransaction(
-                    0, // legacy request id
-                    null,
-                    null,
-                    ComplexInventoryTransaction_Type.ItemUseTransaction,
+            final InteractionHand hand = InteractionHand.values()[javaHand];
+            if (hand == InteractionHand.OFF_HAND) {
+                wrapper.cancel();
+                PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventoryContainer);
+                return;
+            }
+            final BedrockItem usedItem = inventoryContainer.getSelectedHotbarItem();
+            if (usedItem.isEmpty()) {
+                wrapper.cancel();
+                return;
+            }
+            final BedrockInventoryTransaction transaction = new BedrockInventoryTransaction(
+                    0, null, null, ComplexInventoryTransaction_Type.ItemUseTransaction,
                     new InventoryTransactionData.UseItemTransactionData(
-                            ItemUseActionType.Use,
-                            ItemUseTriggerType.Unknown,
-                            new BlockPosition(0, 0, 0), // block position
-                            255, // block face
-                            inventoryContainer.getSelectedHotbarSlot(),
-                            HandSlot.Mainhand,
-                            inventoryContainer.getSelectedHotbarItem(),
-                            entityTracker.getClientPlayer().position(),
-                            Position3f.ZERO, // click position
-                            0, // block runtime id
-                            ItemUsePredictedResult.Failure,
-                            ItemUseClientCooldownState.Off
-                    )
-            );
-            wrapper.write(inventoryTransactionRewriter.getInventoryTransactionType(), inventoryTransaction);
+                            ItemUseActionType.Use, ItemUseTriggerType.Unknown,
+                            new BlockPosition(0, 0, 0), 255,
+                            inventoryContainer.getSelectedHotbarSlot(), HandSlot.Mainhand, usedItem,
+                            entityTracker.getClientPlayer().position(), Position3f.ZERO, 0,
+                            ItemUsePredictedResult.Failure, ItemUseClientCooldownState.Off));
+            wrapper.write(inventoryTransactionRewriter.getInventoryTransactionType(), transaction);
         });
 
         protocol.registerServerbound(ServerboundPackets26_3.USE_ITEM_ON, null, wrapper -> {
@@ -265,14 +265,25 @@ public final class InteractionPackets {
             final boolean insideBlock = wrapper.read(Types.BOOLEAN); // inside block
             wrapper.read(Types.BOOLEAN); // world border, this doesn't exist on Bedrock.
 
-            // Send back block changed ack with the sequence, this will help with ghost blocks.
-            PacketFactory.sendJavaBlockChangedAck(wrapper.user(), wrapper.read(Types.VAR_INT));
-
-            // The player can only interact using the main hand on Bedrock!
-            if (hand != InteractionHand.MAIN_HAND) {
+            final int sequence = wrapper.read(Types.VAR_INT);
+            final Direction direction = Direction.getFromVerticalId(faceInt);
+            if (direction == null) {
+                PacketFactory.sendJavaBlockChangedAck(wrapper.user(), sequence);
                 return;
             }
-
+            if (hand == InteractionHand.OFF_HAND) {
+                final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
+                final BlockPosition placedPosition = insideBlock ? position : position.getRelative(direction.blockFace());
+                PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, chunkTracker.getJavaBlockState(position));
+                if (!placedPosition.equals(position)) {
+                    PacketFactory.sendJavaBlockUpdate(wrapper.user(), placedPosition, chunkTracker.getJavaBlockState(placedPosition));
+                }
+                PacketFactory.sendJavaContainerSetContent(wrapper.user(),
+                        wrapper.user().get(InventoryTracker.class).getInventoryContainer());
+                PacketFactory.sendJavaBlockChangedAck(wrapper.user(), sequence);
+                return;
+            }
+            PacketFactory.sendJavaBlockChangedAck(wrapper.user(), sequence);
             sendUseItemOnBlock(wrapper.user(), position, faceInt, clickPosition, insideBlock);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.INVENTORY_TRANSACTION, null, wrapper -> {

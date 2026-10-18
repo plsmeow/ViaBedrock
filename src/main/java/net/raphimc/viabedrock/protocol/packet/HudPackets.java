@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.Via;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.GameProfile;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
@@ -274,7 +275,6 @@ public final class HudPackets {
 
                 final String objectiveName;
                 final ScoreboardEntry entry;
-                boolean resetAll = false;
 
                 switch (action) {
                     case Remove -> {
@@ -282,7 +282,6 @@ public final class HudPackets {
                             objectiveName = wrapper.read(BedrockTypes.STRING);
                         } else {
                             objectiveName = null;
-                            resetAll = true;
                         }
                         entry = null;
                     }
@@ -302,9 +301,9 @@ public final class HudPackets {
                     default -> throw new IllegalStateException("Unhandled ScorePacketEntryAction: " + action);
                 }
 
-                if (resetAll) {
-                    // TODO
-                    return;
+                if (action == ScorePacketEntryAction.Remove) {
+                    removeScoreEntries(scoreboardTracker, wrapper.user(), scoreboardId, objectiveName);
+                    continue;
                 }
 
                 final ScoreboardObjective objective = scoreboardTracker.getObjective(objectiveName);
@@ -449,6 +448,21 @@ public final class HudPackets {
             gameSession.setDeathMessage(TextUtil.stringToTextComponent(BedrockTranslator.translate(message, translator, parameters)));
             PacketFactory.sendJavaDeathMessage(wrapper.user());
         });
+    }
+
+    static void removeScoreEntries(final ScoreboardTracker tracker, final UserConnection user, final long scoreboardId, final String objectiveName) {
+        if (objectiveName != null) {
+            final ScoreboardObjective objective = tracker.getObjective(objectiveName);
+            if (objective != null && objective.getEntry(scoreboardId) != null) {
+                objective.removeEntry(user, scoreboardId);
+            }
+            return;
+        }
+
+        Pair<ScoreboardObjective, ScoreboardEntry> entry;
+        while ((entry = tracker.getEntry(scoreboardId)) != null) {
+            entry.key().removeEntry(user, scoreboardId);
+        }
     }
 
     private HudPackets() {

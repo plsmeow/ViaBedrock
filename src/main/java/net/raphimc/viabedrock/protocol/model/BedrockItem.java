@@ -41,6 +41,7 @@ public class BedrockItem implements Item {
     private long blockingTicks;
     private Integer blockRuntimeId;
     private Integer netId;
+    private boolean wasPickedUp;
 
     public BedrockItem(final int id) {
         this(id, (short) 0, (byte) 1);
@@ -200,6 +201,14 @@ public class BedrockItem implements Item {
         this.blockRuntimeId = blockRuntimeId;
     }
 
+    public boolean wasPickedUp() {
+        return this.wasPickedUp;
+    }
+
+    public void setWasPickedUp(final boolean wasPickedUp) {
+        this.wasPickedUp = wasPickedUp;
+    }
+
     public Integer netId() {
         return this.netId;
     }
@@ -224,6 +233,7 @@ public class BedrockItem implements Item {
     public BedrockItem copy() {
         final BedrockItem copy = new BedrockItem(this.id, this.data, this.amount, this.tag != null ? this.tag.copy() : null, this.canPlace.clone(), this.canBreak.clone(), this.blockingTicks, this.blockRuntimeId, this.netId);
         copy.definition = this.definition;
+        copy.wasPickedUp = this.wasPickedUp;
         return copy;
     }
 
@@ -236,12 +246,12 @@ public class BedrockItem implements Item {
             return false;
         }
         final BedrockItem that = (BedrockItem) o;
-        return this.id == that.id && this.definition == that.definition && this.data == that.data && this.amount == that.amount && this.blockingTicks == that.blockingTicks && Objects.equals(this.blockRuntimeId, that.blockRuntimeId) && Objects.equals(this.tag, that.tag) && Objects.deepEquals(this.canPlace, that.canPlace) && Objects.deepEquals(this.canBreak, that.canBreak) && Objects.equals(this.netId, that.netId);
+        return this.id == that.id && this.definition == that.definition && this.data == that.data && this.amount == that.amount && this.blockingTicks == that.blockingTicks && this.wasPickedUp == that.wasPickedUp && Objects.equals(this.blockRuntimeId, that.blockRuntimeId) && Objects.equals(this.tag, that.tag) && Objects.deepEquals(this.canPlace, that.canPlace) && Objects.deepEquals(this.canBreak, that.canBreak) && Objects.equals(this.netId, that.netId);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(this.id, this.definition, this.data, this.amount, this.tag, Arrays.hashCode(this.canPlace), Arrays.hashCode(this.canBreak), this.blockingTicks, this.blockRuntimeId, this.netId);
+        return Objects.hash(this.id, this.definition, this.data, this.amount, this.tag, Arrays.hashCode(this.canPlace), Arrays.hashCode(this.canBreak), this.blockingTicks, this.blockRuntimeId, this.netId, this.wasPickedUp);
     }
 
     @Override

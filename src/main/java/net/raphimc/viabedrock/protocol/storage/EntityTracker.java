@@ -161,6 +161,10 @@ public class EntityTracker extends StoredObject {
         }
 
         this.entities.remove(entity.uniqueId());
+        final InventoryTracker inventory = this.user().get(InventoryTracker.class);
+        if (inventory != null) {
+            inventory.actorRemoved(entity.uniqueId());
+        }
         final NpcDialogueStorage npcDialogue = this.user().get(NpcDialogueStorage.class);
         final var conversation = npcDialogue == null ? null : npcDialogue.current();
         if (npcDialogue != null && npcDialogue.close(entity.uniqueId())) {

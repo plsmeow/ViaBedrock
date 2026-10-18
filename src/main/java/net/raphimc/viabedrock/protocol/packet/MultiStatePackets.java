@@ -17,18 +17,17 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
-import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-
-import net.raphimc.viabedrock.api.model.NativeContainerMessage;
-
-import net.raphimc.viabedrock.api.model.NativeContainerStatus;
-
-import net.raphimc.viabedrock.api.model.NativeContainerAction;
-
+import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
+import net.raphimc.viabedrock.protocol.storage.PlayerInventoryScreenTracker;
 import net.raphimc.viabedrock.protocol.storage.NativeContainerUiState;
-
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.NativeContainerAction;
+import net.raphimc.viabedrock.api.model.NativeContainerStatus;
+import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.base.ClientboundLoginPackets;
@@ -218,6 +217,17 @@ public final class MultiStatePackets {
             }
             return;
         }
+        if (channel.equals(PlayerInventoryScreenRequest.CHANNEL) || channel.equals(PlayerInventoryScreenRequest.DEFERRED_CHANNEL)) {
+            final var screens = wrapper.user().get(PlayerInventoryScreenTracker.class);
+            if (screens != null && screens.enabled()) {
+                try {
+                    screens.request(wrapper.read(PlayerInventoryScreenRequest.TYPE), channel.equals(PlayerInventoryScreenRequest.DEFERRED_CHANNEL));
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Invalid messages cannot own a native opening or close another screen.
+                }
+            }
+            return;
+        }
         if (channel.equals(CameraAimAssistActivation.Control.CHANNEL)) {
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
                 final var input = io.netty.buffer.Unpooled.wrappedBuffer(wrapper.read(Types.REMAINING_BYTES));
@@ -286,6 +296,9 @@ public final class MultiStatePackets {
         if (channel.equals("minecraft:unregister")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).removeChannels(channels);
+            if (channels.contains(Container.INCREMENTAL_DRAG_CHANNEL)) {
+                wrapper.user().get(InventoryTracker.class).cancelQuickCraft();
+            }
             if (channels.contains(PlayerBlockUse.CHANNEL) || channels.contains(BlockUsePrediction.CHANNEL)
                     || channels.contains(BlockUsePrediction.AIR_CHANNEL)
                     || channels.contains(PlayerInputPermissions.CHANNEL)) {
@@ -299,6 +312,10 @@ public final class MultiStatePackets {
             }
             if (channels.contains(EmoteProvider.CHANNEL) || channels.contains(EmoteAction.Policy.CHANNEL)) {
                 EmoteProvider.refreshActionCapability(wrapper.user());
+            }
+            final var screens = wrapper.user().get(PlayerInventoryScreenTracker.class);
+            if (screens != null) {
+                screens.refreshCapability();
             }
             if (channels.contains(PlayerInputPermissions.CHANNEL) && wrapper.user().has(PlayerInputStorage.class)) {
                 wrapper.user().get(PlayerInputStorage.class).withdrawRawInput();
@@ -402,7 +419,12 @@ public final class MultiStatePackets {
             if (channels.contains(EmoteProvider.CHANNEL) || channels.contains(EmoteAction.Policy.CHANNEL)) {
                 EmoteProvider.refreshActionCapability(wrapper.user());
             }
+            final var screens = wrapper.user().get(PlayerInventoryScreenTracker.class);
+            if (screens != null) {
+                screens.refreshCapability();
+            }
             WorldPackets.sendNativeCommandCapability(wrapper.user());
+            InventoryPackets.sendIncrementalDragCapability(wrapper.user());
             if (channels.contains(LocatorBarSnapshot.CHANNEL) && wrapper.user().has(PlayerWaypointTracker.class)) {
                 wrapper.user().get(PlayerWaypointTracker.class).sendSnapshot();
             }

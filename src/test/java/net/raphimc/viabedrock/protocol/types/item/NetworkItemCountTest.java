@@ -6,11 +6,8 @@
 package net.raphimc.viabedrock.protocol.types.item;
 
 import com.viaversion.viaversion.api.type.Type;
-import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 import com.viaversion.viaversion.libs.gson.JsonParser;
-import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
-import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -19,6 +16,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static net.raphimc.viabedrock.protocol.types.item.NetworkItemStackFixtures.decode;
 
 class NetworkItemCountTest {
 
@@ -53,35 +51,8 @@ class NetworkItemCountTest {
     }
 
     private static List<Type<BedrockItem>> codecs() {
-        return List.of(new BedrockItemType(0, new Int2ObjectOpenHashMap<>(), false),
-                new NetworkItemStackDescriptorType(0, new Int2ObjectOpenHashMap<>(), true));
-    }
-
-    private static BedrockItem decode(final Type<BedrockItem> codec, final int id, final int count,
-                                      final int auxiliary, final int runtimeId) {
-        final var buffer = Unpooled.buffer();
-        try {
-            if (codec instanceof BedrockItemType) {
-                BedrockTypes.VAR_INT.write(buffer, id);
-            } else {
-                buffer.writeShortLE(id);
-            }
-            buffer.writeShortLE(count);
-            BedrockTypes.UNSIGNED_VAR_INT.write(buffer, auxiliary);
-            if (codec instanceof BedrockItemType) {
-                BedrockTypes.VAR_INT.write(buffer, runtimeId);
-            } else {
-                buffer.writeBoolean(false);
-                BedrockTypes.UNSIGNED_VAR_INT.write(buffer, runtimeId);
-            }
-            BedrockTypes.UNSIGNED_VAR_INT.write(buffer, 2);
-            buffer.writeShortLE(0);
-            final BedrockItem item = codec.read(buffer);
-            assertFalse(buffer.isReadable());
-            return item;
-        } finally {
-            buffer.release();
-        }
+        return List.of(new BedrockItemType(0, false, NetworkItemStackFixtures.CONTEXT),
+                new NetworkItemStackDescriptorType(0, true, NetworkItemStackFixtures.CONTEXT));
     }
 
 }

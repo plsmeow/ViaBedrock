@@ -18,20 +18,57 @@
 package net.raphimc.viabedrock.api.model.container.player;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.FullContainerName;
 
 public class HudContainer extends InventoryRedirectContainer {
 
     public HudContainer(final UserConnection user) {
-        super(user, (byte) ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(), ContainerType.HUD, 57);
+        super(
+                user,
+                (byte) ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(),
+                ContainerType.HUD,
+                57);
+    }
+
+    @Override
+    public FullContainerName getFullContainerName(final int slot) {
+        final ContainerEnumName name =
+            switch (slot) {
+                case 0 -> ContainerEnumName.CursorContainer;
+                case 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40 ->
+                    ContainerEnumName.CraftingInputContainer;
+                case 50 -> ContainerEnumName.CreatedOutputContainer;
+                default ->
+                            throw new IllegalArgumentException(
+                                    "Unsupported player UI slot: " + slot);
+            };
+        return new FullContainerName(name, null);
+    }
+
+    @Override
+    public boolean ownsBedrockSlot(final FullContainerName name, final int slot) {
+        // Responses still reconcile grid slots that have no Java slot while no table is open.
+        try {
+            return name.equals(this.getFullContainerName(slot));
+        } catch (final IllegalArgumentException exception) {
+            return false;
+        }
+    }
+
+    @Override
+    public int bedrockSlot(final int javaSlot) {
+        return javaSlot == 0 ? 50 : javaSlot + 27;
     }
 
     @Override
     public boolean setItem(final int slot, final BedrockItem item) {
         if (super.setItem(slot, item)) {
-            return slot == 0 || (slot >= 28 && slot <= 31);
+            return slot == 0 || (slot >= 28 && slot <= 40) || slot == 50;
         } else {
             return false;
         }
@@ -41,6 +78,8 @@ public class HudContainer extends InventoryRedirectContainer {
     public int javaSlot(final int slot) {
         if (slot >= 28 && slot <= 31) {
             return slot - 27;
+        } else if (slot >= 32 && slot <= 40) {
+            return -1; // The workbench grid has no player menu slot; the open table owns it.
         } else {
             return super.javaSlot(slot);
         }

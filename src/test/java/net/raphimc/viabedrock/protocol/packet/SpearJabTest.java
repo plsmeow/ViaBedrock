@@ -9,10 +9,10 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackFixtures;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -31,7 +31,7 @@ class SpearJabTest {
     @Test
     void airAndEntityFacingJabsUseTheNativeAttackWireFields() throws Exception {
         for (final float pitch : new float[]{0F, 12F}) {
-            final var itemType = new NetworkItemStackDescriptorType(0, new Int2ObjectOpenHashMap<>(), false);
+            final var itemType = new NetworkItemStackDescriptorType(0, false, NetworkItemStackFixtures.CONTEXT);
             final Position3f position = new Position3f(0.5F, 66.62001F, 0.5F);
             final PacketWrapper wrapper = new PacketWrapperImpl(ServerboundBedrockPackets.INVENTORY_TRANSACTION, null, null);
             ClientPlayerPackets.writeSpearJabTransaction(wrapper, itemType, 7, new BedrockItem(858), position,
@@ -68,7 +68,7 @@ class SpearJabTest {
 
     @Test
     void jabEndpointRotatesWithTheCamera() {
-        final var itemType = new NetworkItemStackDescriptorType(0, new Int2ObjectOpenHashMap<>(), false);
+        final var itemType = new NetworkItemStackDescriptorType(0, false, NetworkItemStackFixtures.CONTEXT);
         final PacketWrapper wrapper = new PacketWrapperImpl(ServerboundBedrockPackets.INVENTORY_TRANSACTION, null, null);
         final Position3f position = new Position3f(3F, 64F, 5F);
         ClientPlayerPackets.writeSpearJabTransaction(wrapper, itemType, 0, new BedrockItem(858), position,

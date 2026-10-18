@@ -51,6 +51,8 @@ import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.container.block.BeaconContainer;
+import net.raphimc.viabedrock.api.model.container.block.LecternContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -535,6 +537,16 @@ public final class WorldPackets {
                     final BedrockBlockEntity bedrockBlockEntity = new BedrockBlockEntity(wrapper.get(Types.BLOCK_POSITION1_14, 0), (CompoundTag) tag);
                     final BedrockBlockEntity previousBlockEntity = chunkTracker.getBlockEntity(bedrockBlockEntity.position());
                     chunkTracker.addBlockEntity(bedrockBlockEntity);
+                    if (wrapper.user().get(InventoryTracker.class).getCurrentContainer()
+                            instanceof LecternContainer lectern
+                            && bedrockBlockEntity.position().equals(lectern.position())) {
+                        lectern.updateFromBlockEntity(bedrockBlockEntity.tag());
+                    }
+                    if (wrapper.user().get(InventoryTracker.class).getCurrentContainer()
+                            instanceof BeaconContainer beacon
+                            && bedrockBlockEntity.position().equals(beacon.position())) {
+                        beacon.refreshPowerLevel();
+                    }
                     wrapper.user().get(EntityTracker.class).updateItemFrame(bedrockBlockEntity.position(), bedrockBlockEntity);
 
                     final BlockEntity javaBlockEntity = BlockEntityRewriter.toJava(wrapper.user(), chunkTracker.getBlockState(bedrockBlockEntity.position()), bedrockBlockEntity);

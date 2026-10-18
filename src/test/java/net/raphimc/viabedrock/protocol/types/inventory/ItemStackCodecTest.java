@@ -9,10 +9,10 @@
  */
 package net.raphimc.viabedrock.protocol.types.inventory;
 
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackFixtures;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 
-import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySourceFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySourceType;
@@ -135,7 +135,7 @@ class ItemStackCodecTest {
     @Test
     void protocol2193CraftRequestWritesUnionIndexAndActionType() {
         final ItemStackRequestType type = new ItemStackRequestType(
-                new BedrockItemType(0, new Int2ObjectOpenHashMap<>(), false));
+                new BedrockItemType(0, false, NetworkItemStackFixtures.CONTEXT));
         final ByteBuf buffer = Unpooled.buffer();
         type.write(buffer, new ItemStackRequestInfo(-1,
                 List.of(new ItemStackRequestAction.CraftRecipeAction(42, 1)), List.of(),
@@ -147,7 +147,7 @@ class ItemStackCodecTest {
     @Test
     void protocol2193LoomCraftRetainsPatternAndUnsignedCount() {
         final ItemStackActionType type = new ItemStackActionType(
-                new BedrockItemType(0, new Int2ObjectOpenHashMap<>(), false));
+                new BedrockItemType(0, false, NetworkItemStackFixtures.CONTEXT));
         final ByteBuf buffer = Unpooled.buffer();
         try {
             type.write(buffer, new ItemStackRequestAction.CraftLoomAction("hh", 255));
@@ -160,7 +160,7 @@ class ItemStackCodecTest {
     @Test
     void protocol2193CreativeCraftRetainsPaletteIdAndRequestedCount() {
         final ItemStackActionType type = new ItemStackActionType(
-                new BedrockItemType(0, new Int2ObjectOpenHashMap<>(), false));
+                new BedrockItemType(0, false, NetworkItemStackFixtures.CONTEXT));
         final ByteBuf buffer = Unpooled.buffer();
         try {
             type.write(buffer, new ItemStackRequestAction.CraftCreativeAction(300, 4));
@@ -173,7 +173,7 @@ class ItemStackCodecTest {
     @Test
     void protocol2193OptionalCraftUsesLegacyActionByte() {
         final ItemStackActionType type = new ItemStackActionType(
-                new BedrockItemType(0, new Int2ObjectOpenHashMap<>(), false));
+                new BedrockItemType(0, false, NetworkItemStackFixtures.CONTEXT));
         final ByteBuf buffer = Unpooled.buffer();
         type.write(buffer, new ItemStackRequestAction.CraftRecipeOptionalAction(42, 3));
 
@@ -183,7 +183,7 @@ class ItemStackCodecTest {
     @Test
     void protocol2193TakeRequestUsesLiveSlotEncoding() {
         final ItemStackRequestType type = new ItemStackRequestType(
-                new BedrockItemType(0, new Int2ObjectOpenHashMap<>(), false));
+                new BedrockItemType(0, false, NetworkItemStackFixtures.CONTEXT));
         final ByteBuf buffer = Unpooled.buffer();
         final ItemStackRequestSlotInfo source = new ItemStackRequestSlotInfo(
                 new FullContainerName(ContainerEnumName.CombinedHotbarAndInventoryContainer, null),

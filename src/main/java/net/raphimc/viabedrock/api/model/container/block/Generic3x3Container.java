@@ -22,8 +22,10 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
+import net.raphimc.viabedrock.protocol.model.FullContainerName;
 
 public class Generic3x3Container extends Container {
 
@@ -42,6 +44,11 @@ public class Generic3x3Container extends Container {
                 9,
                 CustomBlockTags.DISPENSER,
                 CustomBlockTags.DROPPER);
+    }
+
+    @Override
+    public FullContainerName getFullContainerName(final int slot) {
+        return new FullContainerName(ContainerEnumName.LevelEntityContainer, null);
     }
 
 }

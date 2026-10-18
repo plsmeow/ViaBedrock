@@ -12,14 +12,20 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerActionType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -27,6 +33,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClientPlayerPacketsTest {
@@ -149,6 +156,29 @@ class ClientPlayerPacketsTest {
         player.setMountEntityRuntimeId(-1);
         player.setMountEntityRuntimeId(boat.runtimeId());
         assertEquals(Position3f.ZERO, player.vehiclePositionDelta(boat));
+    }
+
+    @Test
+    void openInventoryTargetsTheVehicleWhenMounted() {
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(),
+                new PlayerAbilities(1, (byte) 0, (byte) 0));
+        final PacketWrapper ownInventory = new PacketWrapperImpl(ServerboundBedrockPackets.INTERACT,
+                Unpooled.buffer(), user);
+        ClientPlayerPackets.writeOpenInventoryInteraction(ownInventory, player);
+
+        assertEquals(6,
+                ownInventory.get(Types.UNSIGNED_BYTE, 0).intValue());
+        assertEquals(player.runtimeId(), ownInventory.get(BedrockTypes.UNSIGNED_VAR_LONG, 0));
+        assertNull(ownInventory.get(BedrockTypes.OPTIONAL_POSITION_3F, 0));
+
+        player.setMountEntityRuntimeId(42);
+        final PacketWrapper vehicleInventory = new PacketWrapperImpl(ServerboundBedrockPackets.INTERACT,
+                Unpooled.buffer(), user);
+        ClientPlayerPackets.writeOpenInventoryInteraction(vehicleInventory, player);
+
+        assertEquals(42L, vehicleInventory.get(BedrockTypes.UNSIGNED_VAR_LONG, 0));
     }
 
     @Test

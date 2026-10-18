@@ -44,7 +44,7 @@ final class BuiltinItemRegistry {
                         final var kind = version == ItemVersion.DataDriven
                                 ? ItemDefinitionProperties.Kind.COMPONENT : ItemDefinitionProperties.Kind.LEGACY;
                         return new NativeItemDefinitions.Seed<>(name, name, identifier,
-                                new ItemDefinitionProperties(name, kind, null, null, false));
+                                new ItemDefinitionProperties(name, kind, null, null, false, BaseGameVersion.INVALID));
                     }
 
                     @Override
@@ -56,7 +56,16 @@ final class BuiltinItemRegistry {
                     @Override
                     public void complete(final NativeItemDefinitions<ItemDefinitionProperties>.Builder builder) {
                         for (final Block block : DATA.blocks()) {
-                            if (block.identifier().equals("minecraft:air") || builder.numeric(block.id()) != null) {
+                            if (block.identifier().equals("minecraft:air")) {
+                                continue;
+                            }
+                            final var numeric = builder.numeric(block.id());
+                            final var named = builder.exact(block.identifier());
+                            if (numeric != null) {
+                                final var tagOwner = named != null ? named : numeric;
+                                if (tagOwner.receiver().component()) {
+                                    tagOwner.receiver().addTags(block.tags());
+                                }
                                 continue;
                             }
                             String name = block.identifier();
@@ -67,6 +76,9 @@ final class BuiltinItemRegistry {
                                 }
                                 if (block.separateItem()) {
                                     builder.bindNumeric(block.id(), existing);
+                                    if (existing.receiver().component()) {
+                                        existing.receiver().addTags(block.tags());
+                                    }
                                     continue;
                                 }
                                 final int separator = name.indexOf(':');
@@ -78,8 +90,14 @@ final class BuiltinItemRegistry {
                             final var kind = block.slab() ? ItemDefinitionProperties.Kind.SLAB
                                     : block.separateItem() ? ItemDefinitionProperties.Kind.DOOR : ItemDefinitionProperties.Kind.BLOCK;
                             builder.construct(new NativeItemDefinitions.Seed<>(name, name, block.id(),
-                                    new ItemDefinitionProperties(name, kind, null, block.identifier(), false)), name);
+                                    new ItemDefinitionProperties(name, kind, null, block.identifier(), false, block.minimumBaseGameVersion())), name);
                         }
+                        BuiltinItemFactories.registeredTags().forEach((name, tags) -> {
+                            final var definition = builder.exact(name);
+                            if (definition != null) {
+                                definition.receiver().addTags(tags);
+                            }
+                        });
                     }
                 }, BuiltinItemAliases::rewrite);
     }
@@ -93,7 +111,7 @@ final class BuiltinItemRegistry {
                 "Missing constructor properties for " + registration.identifier());
         return new NativeItemDefinitions.Seed<>(registration.key(), registration.identifier(), registration.id(),
                 new ItemDefinitionProperties(registration.identifier(), ItemDefinitionProperties.Kind.BUILTIN, builtin,
-                        null, DATA.replacements().contains(registration.identifier())));
+                        null, DATA.replacements().contains(registration.identifier()), builtin.minimumBaseGameVersion()));
     }
 
     private static Data load() {
@@ -114,7 +132,11 @@ final class BuiltinItemRegistry {
                 if (!names.add(name)) {
                     throw new IllegalStateException("Duplicate native block factory: " + name);
                 }
-                blocks.add(new Block(name, block.get("id").getAsInt(), block.get("separateItem").getAsBoolean(), block.get("slab").getAsBoolean()));
+                final var tags = block.has("tags") ? block.getAsJsonArray("tags").asList().stream()
+                        .map(tag -> tag.getAsString()).toList() : List.<String>of();
+                blocks.add(new Block(name, block.get("id").getAsInt(), block.get("separateItem").getAsBoolean(),
+                        block.get("slab").getAsBoolean(), tags, block.has("minimumBaseGameVersion")
+                                ? BaseGameVersion.parse(block.get("minimumBaseGameVersion").getAsString()) : BaseGameVersion.INVALID));
             }
             final Set<String> replacements = new HashSet<>();
             data.getAsJsonArray("replacementBlockItems").forEach(value -> replacements.add(value.getAsString()));
@@ -140,7 +162,7 @@ final class BuiltinItemRegistry {
 
     private record Registration(String key, String identifier, int id) { }
 
-    private record Block(String identifier, int id, boolean separateItem, boolean slab) { }
+    private record Block(String identifier, int id, boolean separateItem, boolean slab, List<String> tags, BaseGameVersion minimumBaseGameVersion) { }
 
     private record Data(int counter, List<Registration> initial, List<Registration> staged,
                         List<Block> blocks, Set<String> replacements) { }

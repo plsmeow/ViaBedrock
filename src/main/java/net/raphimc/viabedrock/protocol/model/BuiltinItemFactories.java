@@ -5,6 +5,8 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
+import com.viaversion.viaversion.libs.gson.JsonArray;
+import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
@@ -13,18 +15,33 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Constructor-owned native factories, independent of advertised runtime-ID assignments. */
 final class BuiltinItemFactories {
 
-    private static final Map<String, Definition> FACTORIES = load();
+    private static final Data DATA = load();
 
-    static Definition get(final String identifier) {
-        return FACTORIES.get(identifier);
+    static boolean headBlock(final String identifier) {
+        return identifier != null && DATA.headBlocks().contains(identifier);
     }
 
-    private static Map<String, Definition> load() {
+    static Definition get(final String identifier) {
+        return DATA.factories().get(identifier);
+    }
+
+    static List<String> tags(final String identifier) {
+        return DATA.tags().getOrDefault(identifier, List.of());
+    }
+
+    static Map<String, List<String>> registeredTags() {
+        return DATA.registeredTags();
+    }
+
+    private static Data load() {
         final String path = "/assets/viabedrock/data/bedrock/item_factories.json";
         try (var stream = BuiltinItemFactories.class.getResourceAsStream(path)) {
             if (stream == null) {
@@ -34,6 +51,7 @@ final class BuiltinItemFactories {
             if (data.get("format").getAsInt() != 1 || data.get("protocol").getAsInt() != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
                 throw new IllegalStateException("Native item factories do not match the target protocol");
             }
+            final var minimumVersions = data.getAsJsonObject("minimumBaseGameVersions");
             final var componentDescriptions = data.getAsJsonObject("componentDescriptions");
             final var ordinaryNames = data.getAsJsonObject("ordinaryNames");
             final var secondaryDescriptions = data.getAsJsonObject("secondaryDescriptions");
@@ -56,6 +74,16 @@ final class BuiltinItemFactories {
                     names.put(entry.getKey(), new BuiltinItemName.Arrow(entry.getValue().getAsString())));
             data.getAsJsonArray("compoundNames").forEach(entry ->
                     names.put(entry.getAsString(), new BuiltinItemName.Compound()));
+            final var equipment = data.getAsJsonObject("equipment");
+            final var armorSlots = equipment.getAsJsonObject("armorSlots");
+            final Set<String> offhand = identifiers(equipment.getAsJsonArray("offhand"));
+            final Set<String> slotFour = identifiers(equipment.getAsJsonArray("slotFour"));
+            final Set<String> headBlocks = identifiers(equipment.getAsJsonArray("headBlocks"));
+            final var cooking = data.getAsJsonObject("cooking");
+            final Set<String> food = identifiers(cooking.getAsJsonArray("food"));
+            final Set<String> blocks = identifiers(cooking.getAsJsonArray("blocks"));
+            final Set<String> replacements = identifiers(cooking.getAsJsonArray("replacementBlockItems"));
+            final var blockAliases = cooking.getAsJsonObject("blockAliases");
             final Map<String, Definition> factories = new HashMap<>();
             for (final var element : data.getAsJsonArray("factories")) {
                 final var factory = element.getAsJsonObject();
@@ -72,16 +100,39 @@ final class BuiltinItemFactories {
                 for (final var name : factory.getAsJsonArray("identifiers")) {
                     final String identifier = name.getAsString();
                     final String description = componentDescriptions.has(identifier) ? componentDescriptions.get(identifier).getAsString() : null;
-                    if (factories.putIfAbsent(identifier, new Definition(version, stacking, description, names.get(identifier), secondaryDescriptions.has(identifier)
-                            ? SecondaryDescription.valueOf(secondaryDescriptions.get(identifier).getAsString()) : SecondaryDescription.COMMON, factory.get("creativeCategory").getAsInt())) != null) {
+                    final String block = blocks.contains(identifier) ? identifier
+                            : blockAliases.has(identifier) ? blockAliases.get(identifier).getAsString() : null;
+                    final var traits = new ItemCookingProperties(food.contains(identifier), block, replacements.contains(identifier));
+                    if (factories.putIfAbsent(identifier, new Definition(version, minimumVersions.has(identifier)
+                            ? BaseGameVersion.parse(minimumVersions.get(identifier).getAsString()) : BaseGameVersion.INVALID, stacking, description, names.get(identifier), secondaryDescriptions.has(identifier)
+                            ? SecondaryDescription.valueOf(secondaryDescriptions.get(identifier).getAsString()) : SecondaryDescription.COMMON, factory.get("creativeCategory").getAsInt(), traits,
+                            armorSlots.has(identifier) ? armorSlots.get(identifier).getAsInt() : null, slotFour.contains(identifier), offhand.contains(identifier))) != null) {
                         throw new IllegalStateException("Duplicate native item factory: " + identifier);
                     }
                 }
             }
-            return Map.copyOf(factories);
+            return new Data(Map.copyOf(factories), headBlocks, tags(data.getAsJsonObject("constructorTags")),
+                    tags(data.getAsJsonObject("registeredTags")));
         } catch (final IOException error) {
             throw new IllegalStateException("Failed to load native item factories", error);
         }
+    }
+
+    private static Set<String> identifiers(final JsonArray values) {
+        final Set<String> identifiers = new HashSet<>();
+        for (final var value : values) {
+            if (!identifiers.add(value.getAsString())) {
+                throw new IllegalStateException("Duplicate native item trait: " + value.getAsString());
+            }
+        }
+        return Set.copyOf(identifiers);
+    }
+
+    private static Map<String, List<String>> tags(final JsonObject values) {
+        final Map<String, List<String>> result = new HashMap<>();
+        values.entrySet().forEach(entry -> result.put(entry.getKey(),
+                entry.getValue().getAsJsonArray().asList().stream().map(value -> value.getAsString()).toList()));
+        return Map.copyOf(result);
     }
 
     enum SecondaryDescription {
@@ -90,6 +141,9 @@ final class BuiltinItemFactories {
 
     private BuiltinItemFactories() { }
 
-    record Definition(ItemVersion version, ItemStackingProperties stacking, String componentDescription, BuiltinItemName ordinaryName, SecondaryDescription secondaryDescription, int creativeCategory) { }
+    private record Data(Map<String, Definition> factories, Set<String> headBlocks, Map<String, List<String>> tags,
+                        Map<String, List<String>> registeredTags) { }
+
+    record Definition(ItemVersion version, BaseGameVersion minimumBaseGameVersion, ItemStackingProperties stacking, String componentDescription, BuiltinItemName ordinaryName, SecondaryDescription secondaryDescription, int creativeCategory, ItemCookingProperties cooking, Integer armorSlot, boolean slotFour, boolean offhand) { }
 
 }

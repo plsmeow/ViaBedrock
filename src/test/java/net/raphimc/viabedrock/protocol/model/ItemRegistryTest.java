@@ -7,13 +7,23 @@ package net.raphimc.viabedrock.protocol.model;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import io.netty.buffer.Unpooled;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
-import net.raphimc.viabedrock.protocol.types.BedrockTypes;
-import org.junit.jupiter.api.Test;
-
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
+import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
+import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeKey;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import net.raphimc.viabedrock.protocol.types.item.BedrockItemType;
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackContext;
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackDescriptorType;
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackFixtures;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -300,6 +310,214 @@ class ItemRegistryTest {
 
     private static ItemEntry entry(final String name, final int id, final ItemVersion version) {
         return new ItemEntry(name, id, false, version, null);
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_NAMED_MATCHING", matches = ".+")
+    void concreteRecipeKeysAgreeWithNativeBlockComparison() throws Exception {
+        final var registry = new ItemRegistry(new ItemEntry[]{
+                entry("test:block", 1, false, ItemVersion.Legacy),
+                entry("test:other", 2, false, ItemVersion.Legacy),
+                entry("test:ordinary", 321, false, ItemVersion.Legacy)});
+        final Object defaultBlock = new Object();
+        final Object variantBlock = new Object();
+        final var reference = JsonParser.parseString(Files.readString(Path.of(
+                System.getenv("STACKANVIL_NATIVE_NAMED_MATCHING")))).getAsJsonObject();
+        final var rows = reference.getAsJsonArray("rows");
+        assertFalse(rows.isEmpty());
+        for (final var entry : rows) {
+            final var row = entry.getAsJsonObject();
+            final String identifier = registry.identifier(row.get("identifier").getAsInt());
+            final var query = new NativeRecipeDescriptor.Ordinary(registry.definition(identifier),
+                    (short) Math.max(0, (short) row.get("queryAux").getAsInt())).key();
+            final var candidate = registry.recipeKey(new BedrockItem(row.get("candidateId").getAsInt(),
+                    (short) row.get("candidateAux").getAsInt(), (byte) 1), null);
+            assertEquals(row.get("matches").getAsBoolean(), query.matches(candidate,
+                    metadata -> row.get("associated").getAsBoolean() ? metadata == 3 ? variantBlock : defaultBlock : null), row::toString);
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_NETWORK_STACKS", matches = ".+")
+    void primitiveNetworkConstructionMatchesTheDeclaredEmptyAliasContext() throws Exception {
+        final var registry = new ItemRegistry(new ItemEntry[]{
+                entry("test:first", 1, false, ItemVersion.Legacy),
+                entry("test:second", 2, false, ItemVersion.Legacy),
+                entry("test:block", -303, false, ItemVersion.Legacy),
+                entry("test:other", 100, false, ItemVersion.Legacy),
+                entry("test:ordinary", 321, false, ItemVersion.Legacy)});
+        final var runtimeBlocks = Map.of(
+                1, new ItemStackHeader.Block(1, 1, (short) 0),
+                2, new ItemStackHeader.Block(2, 1, (short) 7),
+                3, new ItemStackHeader.Block(3, 2, (short) 4),
+                4, new ItemStackHeader.Block(4, 65233, Short.MIN_VALUE));
+        final var descriptors = Map.of(
+                1, new BlockItemDescriptor(1, (short) 0),
+                2, new BlockItemDescriptor(1, (short) 7),
+                3, new BlockItemDescriptor(2, (short) 4),
+                4, new BlockItemDescriptor(558, Short.MIN_VALUE));
+        final var reference = JsonParser.parseString(Files.readString(Path.of(
+                System.getenv("STACKANVIL_NATIVE_NETWORK_STACKS")))).getAsJsonObject();
+        final var rows = reference.getAsJsonArray("rows");
+        assertFalse(rows.isEmpty());
+        for (final var entry : rows) {
+            final var row = entry.getAsJsonObject();
+            final int id = row.get("inputId").getAsInt();
+            final int association = row.get("association").getAsInt();
+            final int associatedId = association == 1 ? id : 2;
+            final var associated = association == 0 ? null : new ItemStackHeader.Block(100, associatedId & 0xFFFF, (short) 11);
+            final var associatedDescriptor = new BlockItemDescriptor(
+                    associatedId >= 0 && associatedId <= 255 ? associatedId : (255 - associatedId) & 0xFFFF, (short) 11);
+            final NetworkItemStackContext constructor = new NetworkItemStackContext() {
+                @Override
+                public BedrockItem createNetworkItem(final int identifier, final short metadata, final byte amount, final int runtime) {
+                    // This original primitive control declares empty alias tables. Its supplied names retain their definitions.
+                    // Complete builtin registry construction and rewriting have a separate coupled control.
+                    final var header = ItemStackHeader.fromNetwork(identifier, metadata, amount, runtimeBlocks.get(runtime),
+                            (definition, auxiliary) -> associated, registry::definition, (definition, auxiliary) -> definition);
+                    if (header == null) {
+                        return BedrockItem.empty();
+                    }
+                    final var item = header.definition() != null ? new BedrockItem(header.definition(), header.metadata(), header.amount())
+                            : new BedrockItem(0, header.metadata(), header.amount());
+                    if (header.block() != null) {
+                        item.setBlockRuntimeId(header.block().runtimeId());
+                    }
+                    return item;
+                }
+
+                @Override
+                public ItemRecipeKey recipeKey(final BedrockItem item) {
+                    return registry.recipeKey(item, item.hasBlockState()
+                            ? item.blockRuntimeId() == 100 ? associatedDescriptor : descriptors.get(item.blockRuntimeId()) : null);
+                }
+            };
+            for (final var codec : List.of(new BedrockItemType(0, false, constructor),
+                    new NetworkItemStackDescriptorType(0, true, constructor))) {
+                final var item = NetworkItemStackFixtures.decode(codec, id, row.get("count").getAsInt(),
+                        row.get("inputAux").getAsInt(), row.get("runtimeId").getAsInt());
+                assertEquals(row.get("stackCount").getAsInt(), item.amount(), row::toString);
+                assertEquals(row.get("stackAux").getAsInt(), item.data(), row::toString);
+                assertEquals(!row.get("blockRuntimeId").isJsonNull(), item.hasBlockState(), row::toString);
+                if (row.get("resolvedId").isJsonNull()) {
+                    assertTrue(item.isEmpty(), row::toString);
+                } else {
+                    assertEquals(row.get("resolvedId").getAsInt(), item.identifier(), row::toString);
+                }
+                final var runtime = row.get("blockRuntimeId");
+                final BlockItemDescriptor block;
+                if (runtime.isJsonNull()) {
+                    block = null;
+                } else if (runtime.getAsString().equals("associated")) {
+                    assertEquals(100, item.blockRuntimeId(), row::toString);
+                    block = associatedDescriptor;
+                } else {
+                    assertEquals(runtime.getAsInt(), item.blockRuntimeId(), row::toString);
+                    block = descriptors.get(runtime.getAsInt());
+                }
+                final var actual = registry.recipeKey(item, block);
+                final var expected = row.get("recipeKey");
+                if (expected.isJsonNull()) {
+                    assertNull(actual, row::toString);
+                } else {
+                    final var key = expected.getAsJsonArray();
+                    assertEquals(new ItemRecipeKey(key.get(0).getAsInt(), key.get(1).getAsShort()), actual, row::toString);
+                }
+                assertEquals(row.get("recipeHash").getAsInt(), actual != null ? actual.descriptorHash() : 0, row::toString);
+            }
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_NETWORK_PRODUCER", matches = ".+")
+    void encodedHeadersMatchCompleteNativeDescriptorProduction() throws Exception {
+        final var registry = new ItemRegistry(new ItemEntry[]{
+                entry("test:block", 1, false, ItemVersion.Legacy),
+                entry("test:ordinary", 321, false, ItemVersion.Legacy)});
+        final var rows = JsonParser.parseString(Files.readString(Path.of(
+                System.getenv("STACKANVIL_NATIVE_NETWORK_PRODUCER")))).getAsJsonObject().getAsJsonArray("rows");
+        assertFalse(rows.isEmpty());
+        for (final var entry : rows) {
+            final var row = entry.getAsJsonObject();
+            final var source = new BedrockItem(row.get("item").getAsInt(), row.get("stackAux").getAsShort(), row.get("count").getAsByte());
+            final var block = new BlockItemDescriptor(1, row.get("blockAux").getAsShort());
+            if (row.get("hasBlock").getAsBoolean()) {
+                source.setBlockRuntimeId(row.get("runtimeId").getAsInt());
+            }
+            final NetworkItemStackContext context = new NetworkItemStackContext() {
+                @Override
+                public BedrockItem createNetworkItem(final int identifier, final short metadata, final byte amount, final int runtime) {
+                    throw new AssertionError("A descriptor producer does not construct an incoming stack");
+                }
+
+                @Override
+                public ItemRecipeKey recipeKey(final BedrockItem item) {
+                    return registry.recipeKey(item, item.hasBlockState() ? block : null);
+                }
+            };
+            for (final var codec : List.of(new BedrockItemType(0, false, context),
+                    new NetworkItemStackDescriptorType(0, false, context))) {
+                final var buffer = Unpooled.buffer();
+                try {
+                    codec.write(buffer, source);
+                    final int id = codec instanceof BedrockItemType ? BedrockTypes.VAR_INT.read(buffer) : buffer.readShortLE();
+                    assertEquals(row.getAsJsonArray("descriptor").get(0).getAsInt(), id & 0xFFFF, row::toString);
+                    assertEquals(row.get("outputCount").getAsInt(), buffer.readUnsignedShortLE(), row::toString);
+                    assertEquals(row.getAsJsonArray("descriptor").get(1).getAsInt(), BedrockTypes.UNSIGNED_VAR_INT.read(buffer), row::toString);
+                    assertFalse(buffer.readBoolean());
+                    final int runtime = codec instanceof BedrockItemType
+                            ? BedrockTypes.VAR_INT.read(buffer) : BedrockTypes.UNSIGNED_VAR_INT.read(buffer);
+                    assertEquals(row.get("outputRuntimeId").getAsInt(), runtime, row::toString);
+                    buffer.skipBytes(BedrockTypes.UNSIGNED_VAR_INT.read(buffer));
+                    assertFalse(buffer.isReadable());
+                } finally {
+                    buffer.release();
+                }
+            }
+        }
+    }
+
+    @Test
+    void recipeDescriptorsUseRegisteredUnsignedOwnershipAndSeparateNetworkConstruction() {
+        final var registry = new ItemRegistry(new ItemEntry[]{
+                entry("test:first", 1, false, ItemVersion.Legacy),
+                entry("test:second", 2, false, ItemVersion.Legacy),
+                entry("test:block", -303, false, ItemVersion.Legacy),
+                entry("test:ordinary", 321, true, ItemVersion.DataDriven)});
+        final var block = new ItemStackHeader.Block(43, 65233, (short) 0);
+        final var constructed = registry.createNetworkItem(1, (short) 3, (byte) 1,
+                new ItemStackHeader.Block(2, 2, (short) 0), (definition, auxiliary) -> block);
+        assertEquals(-303, constructed.identifier());
+        assertEquals(0, constructed.data());
+        assertEquals(43, constructed.blockRuntimeId());
+        final var runtime = registry.createNetworkItem(1, Short.MAX_VALUE, (byte) 1,
+                new ItemStackHeader.Block(4, 1, (short) 0), (definition, auxiliary) -> block);
+        assertEquals(0, runtime.data());
+        assertEquals(4, runtime.blockRuntimeId());
+        final var ordinary = registry.createNetworkItem(321, Short.MAX_VALUE, (byte) 1, null, (definition, auxiliary) -> block);
+        assertEquals(321, ordinary.identifier());
+        assertEquals(0, ordinary.data());
+        assertTrue(ordinary.hasBlockState());
+        assertEquals(new ItemRecipeKey(321, (short) 0), registry.recipeKey(ordinary, new BlockItemDescriptor(558, (short) 7)));
+        final var wildcard = new BedrockItem(321, Short.MAX_VALUE, (byte) 1);
+        assertEquals(new ItemRecipeKey(65233, Short.MAX_VALUE), registry.recipeKey(wildcard, new BlockItemDescriptor(558, (short) 7)));
+    }
+
+    @Test
+    void legacyRegistrationRetainsTheBuiltinBlockAndComponentConstructionReplacesIt() {
+        final var registry = new ItemRegistry(new ItemEntry[]{
+                entry("minecraft:stone", 20, false, ItemVersion.Legacy),
+                entry("minecraft:stone", 21, true, ItemVersion.DataDriven),
+                entry("minecraft:andesite", 22, false, ItemVersion.DataDriven),
+                entry("minecraft:item.camera", 23, false, ItemVersion.Legacy)});
+        final var cooking = registry.cookingProperties();
+        assertEquals(new ItemCookingProperties(false, "minecraft:stone", false), cooking.get("minecraft:stone"));
+        assertEquals(ItemCookingProperties.NONE, cooking.get("minecraft:andesite"));
+        assertEquals(ItemCookingProperties.NONE, cooking.get("minecraft:item.camera"));
+    }
+
+    private static ItemEntry entry(final String name, final int id, final boolean componentBased, final ItemVersion version) {
+        return new ItemEntry(name, id, componentBased, version, null);
     }
 
 }

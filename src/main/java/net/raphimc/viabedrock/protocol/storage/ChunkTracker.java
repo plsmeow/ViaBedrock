@@ -122,6 +122,7 @@ public class ChunkTracker extends StoredObject {
     private final Set<SubChunkPosition> queuedSubChunkRequests = new HashSet<>();
     private final Set<SubChunkPosition> pendingSubChunks = new HashSet<>();
     private final BlockPredictionQueue blockPredictions = new BlockPredictionQueue();
+    private final DeferredContainerOpens deferredContainerOpens = new DeferredContainerOpens();
 
     private int centerX = 0;
     private int centerZ = 0;
@@ -217,6 +218,7 @@ public class ChunkTracker extends StoredObject {
             && position.chunkZ == chunkPos.chunkZ());
         this.pendingSubChunks.removeIf(position -> position.chunkX == chunkPos.chunkX()
             && position.chunkZ == chunkPos.chunkZ());
+        this.deferredContainerOpens.forgetChunk(chunkPos.chunkX(), chunkPos.chunkZ());
         this.dirtyChunks.remove(chunkKey);
         this.javaBlockStateCache.remove(chunkKey);
         this.secondaryWaterCache.remove(chunkKey);
@@ -499,6 +501,8 @@ public class ChunkTracker extends StoredObject {
     }
 
     public void retrySubChunk(final int chunkX, final int subChunkY, final int chunkZ) {
+        // Native's subchunk callback erases a queued open whenever that subchunk is not loaded.
+        this.deferredContainerOpens.forgetSubChunk(chunkX, subChunkY, chunkZ);
         this.pendingSubChunks.remove(new SubChunkPosition(chunkX, subChunkY, chunkZ));
         this.requestSubChunk(chunkX, subChunkY, chunkZ);
     }
@@ -821,7 +825,36 @@ public class ChunkTracker extends StoredObject {
         return NativeBlockSection.create(index -> palette.idAt(index & 15, index >> 8, index >> 4 & 15));
     }
 
+    /**
+     * Holds a ContainerOpen packet until the subchunk at its position arrives.
+     * Bedrock 1.26.60.5 passes every open to 0x146b94140 with the packet position. It runs the open at once when
+     * the chunk is missing or its subchunk is loaded, and otherwise queues it until that subchunk loads
+     * (0x146b952c0, 0x146b8e0f0).
+     *
+     * @return whether the open waits for its subchunk
+     */
+    public boolean deferContainerOpen(final BlockPosition position, final byte[] packet) {
+        final BedrockChunkSection section = this.getChunkSection(position);
+        if (section == null || !section.hasPendingBlockUpdates()) {
+            return false;
+        }
+        this.deferredContainerOpens.defer(position.x() >> 4, position.y() >> 4, position.z() >> 4, packet);
+        return true;
+    }
+
+    private void replayDeferredContainerOpens(final int chunkX, final int chunkZ) {
+        final List<byte[]> loaded = this.deferredContainerOpens.takeLoaded(chunkX, chunkZ, subChunkY -> {
+            final BedrockChunkSection section = this.getChunkSection(chunkX, subChunkY, chunkZ);
+            return section != null && !section.hasPendingBlockUpdates();
+        });
+        for (final byte[] packet : loaded) {
+            PacketFactory.replayClientbound(PacketWrapper.create(ClientboundBedrockPackets.CONTAINER_OPEN, Unpooled.wrappedBuffer(packet), this.user()));
+        }
+    }
+
     public void sendChunkInNextTick(final int chunkX, final int chunkZ) {
+        // Every path that completes Bedrock sections ends here.
+        this.replayDeferredContainerOpens(chunkX, chunkZ);
         final BedrockChunk chunk = this.getChunk(chunkX, chunkZ);
         if (chunk == null || !isChunkFullyLoaded(chunk)) {
             return;

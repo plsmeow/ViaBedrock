@@ -32,7 +32,7 @@ import net.raphimc.viabedrock.protocol.storage.NativeContainerUiState;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackDescriptorType;
-import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
+import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackFixtures;
 import io.netty.buffer.Unpooled;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -112,8 +112,7 @@ final class NativeContainerLegacyActionsTest {
         final var itemRewriter = mock(ItemRewriter.class);
         when(fixture.user.get(ItemRewriter.class)).thenReturn(itemRewriter);
         when(itemRewriter.newItemType()).thenReturn(
-                new NetworkItemStackDescriptorType(0,
-                        new Int2ObjectOpenHashMap<>(), false));
+                new NetworkItemStackDescriptorType(0, false, NetworkItemStackFixtures.CONTEXT));
         final var codec = new InventoryTransactionRewriter(fixture.user)
                 .getInventoryTransactionType();
         final var sent = new AtomicReference<BedrockInventoryTransaction>();

@@ -104,42 +104,39 @@ public final class InteractionPackets {
             return true;
         }
 
-        final BedrockItem droppedItem = currentItem.copy();
-        if (action == PlayerActionAction.DROP_ITEM) {
-            droppedItem.setAmount(1);
-        }
-
-        BedrockItem remainingItem = currentItem.copy();
-        if (action == PlayerActionAction.DROP_ITEM && currentItem.amount() > 1) {
-            remainingItem.setAmount(currentItem.amount() - 1);
-        } else {
-            remainingItem = BedrockItem.empty();
-        }
-
-        final BedrockInventoryTransaction transaction = new BedrockInventoryTransaction(
-                0,
-                null,
-                List.of(
-                        new InventoryActionData(
-                                new InventorySource(InventorySourceType.World_Interaction, ContainerID.CONTAINER_ID_NONE.getValue(), InventorySourceFlags.No_Flag),
-                                0,
-                                BedrockItem.empty(),
-                                droppedItem
-                        ),
-                        new InventoryActionData(
-                                new InventorySource(InventorySourceType.Container_Inventory, ContainerID.CONTAINER_ID_INVENTORY.getValue(), InventorySourceFlags.No_Flag),
-                                inventory.getSelectedHotbarSlot(),
-                                currentItem,
-                                remainingItem
-                        )
-                ),
-                ComplexInventoryTransaction_Type.NormalTransaction,
-                new InventoryTransactionData.NormalTransactionData()
-        );
+        final BedrockInventoryTransaction transaction = dropTransaction(currentItem,
+                inventory.getSelectedHotbarSlot(), action == PlayerActionAction.DROP_ALL_ITEMS);
         final PacketWrapper transactionPacket = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
         transactionPacket.write(transactionRewriter.getInventoryTransactionType(), transaction);
         transactionPacket.sendToServer(BedrockProtocol.class);
         return true;
+    }
+
+    static BedrockInventoryTransaction dropTransaction(
+            final BedrockItem currentItem, final int hotbarSlot, final boolean dropAll) {
+        final BedrockItem droppedItem = currentItem.copy();
+        if (!dropAll) {
+            droppedItem.setAmount(1);
+        }
+        final BedrockItem remainingItem;
+        if (!dropAll && currentItem.amount() > 1) {
+            remainingItem = currentItem.copy();
+            remainingItem.setAmount(currentItem.amount() - 1);
+        } else {
+            remainingItem = BedrockItem.empty();
+        }
+        return new BedrockInventoryTransaction(
+                0, null, List.of(
+                        new InventoryActionData(
+                                new InventorySource(InventorySourceType.Container_Inventory,
+                                        ContainerID.CONTAINER_ID_INVENTORY.getValue(), InventorySourceFlags.No_Flag),
+                                hotbarSlot, currentItem, remainingItem),
+                        new InventoryActionData(
+                                new InventorySource(InventorySourceType.World_Interaction,
+                                        ContainerID.CONTAINER_ID_NONE.getValue(), InventorySourceFlags.No_Flag),
+                                0, BedrockItem.empty(), droppedItem)),
+                ComplexInventoryTransaction_Type.NormalTransaction,
+                new InventoryTransactionData.NormalTransactionData());
     }
 
     public static void sendUseItemOnBlock(final UserConnection user, final BlockPosition position, final int faceInt,
@@ -332,7 +329,7 @@ public final class InteractionPackets {
             final BlockPosition placedPosition = insideBlock ? position : position.getRelative(direction.blockFace());
             final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
             final BedrockItem usedItem = inventoryTracker.getInventoryContainer().getSelectedHotbarItem();
-            if (usedItem.blockRuntimeId() != 0) {
+            if (usedItem.hasBlockState()) {
                 wrapper.user().get(BlockInteractionSoundTracker.class).recordPlacement(position, placedPosition);
             }
             chunkTracker.trackBlockPrediction(sequence, position, placedPosition);

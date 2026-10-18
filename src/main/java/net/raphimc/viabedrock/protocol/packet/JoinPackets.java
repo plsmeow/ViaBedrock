@@ -443,7 +443,7 @@ public final class JoinPackets {
                     itemDefinitions.remove(entry.identifier());
                 }
             }
-            for (ItemEntry itemEntry : itemEntries) {
+            for (ItemEntry itemEntry : itemRewriter.getItemRegistry().registrations()) {
                 if (itemEntry.componentData() != null && itemEntry.version() == ItemVersion.DataDriven && itemRewriter.getComponentItems().contains(itemEntry.identifier())) {
                     itemDefinitions.addFromNetworkTag(itemEntry.identifier(), itemEntry.componentData());
                 }
@@ -632,6 +632,7 @@ public final class JoinPackets {
         user.get(CameraEffectsStorage.class).sendSnapshot();
 
         WorldPackets.sendNativeCommandCapability(user);
+        InventoryPackets.sendIncrementalDragCapability(user);
         SkinChangeStorage.refreshCapability(user);
 
         clientPlayer.createTeam();

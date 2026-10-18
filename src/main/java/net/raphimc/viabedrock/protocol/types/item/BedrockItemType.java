@@ -19,8 +19,6 @@ package net.raphimc.viabedrock.protocol.types.item;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.type.Type;
-import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectMap;
-import com.viaversion.viaversion.libs.fastutil.ints.IntSortedSet;
 import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -28,14 +26,14 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 public class BedrockItemType extends Type<BedrockItem> {
 
     private final int blockingId;
-    private final Int2ObjectMap<IntSortedSet> blockItemValidBlockStates;
+    private final NetworkItemStackContext context;
     private final boolean writeItemNetId;
 
-    public BedrockItemType(final int blockingId, final Int2ObjectMap<IntSortedSet> blockItemValidBlockStates, final boolean writeItemNetId) {
+    public BedrockItemType(final int blockingId, final boolean writeItemNetId, final NetworkItemStackContext context) {
         super(BedrockItem.class);
 
         this.blockingId = blockingId;
-        this.blockItemValidBlockStates = blockItemValidBlockStates;
+        this.context = context;
         this.writeItemNetId = writeItemNetId;
     }
 
@@ -46,58 +44,52 @@ public class BedrockItemType extends Type<BedrockItem> {
             return BedrockItem.empty();
         }
 
-        final BedrockItem item = new BedrockItem(id);
-        item.setAmount(Math.max(0, buffer.readShortLE()));
-        item.setData(BedrockTypes.UNSIGNED_VAR_INT.read(buffer));
-        /*if (buffer.readBoolean()) {
-         *     item.setNetId(BedrockTypes.VAR_INT.read(buffer));
-         * }*/
-        item.setBlockRuntimeId(BedrockTypes.VAR_INT.read(buffer));
-
-        final IntSortedSet validBlockStates = this.blockItemValidBlockStates.get(item.identifier());
-        if (validBlockStates != null) { // Block item
-            item.setData(0);
-            if (!validBlockStates.contains(item.blockRuntimeId())) {
-                item.setBlockRuntimeId(validBlockStates.firstInt());
-            }
-        } else { // Meta item
-            item.setBlockRuntimeId(null);
-        }
+        final byte amount = (byte) Math.max(0, buffer.readShortLE());
+        final short metadata = BedrockTypes.UNSIGNED_VAR_INT.read(buffer).shortValue();
+        final int runtimeId = BedrockTypes.VAR_INT.read(buffer);
+        final BedrockItem item = this.context.createNetworkItem(id, metadata, amount, runtimeId);
 
         final ByteBuf userData = buffer.readSlice(BedrockTypes.UNSIGNED_VAR_INT.read(buffer));
-        try {
-            final short marker = userData.readShortLE();
-            if (marker == 0) {
-                return item;
-            } else if (marker != -1) { // Bedrock client crashes if marker isn't -1
-                throw new IllegalStateException("Expected -1 marker but got " + marker);
-            }
-            final byte version = userData.readByte();
-            if (version == 1) {
-                item.setTag((CompoundTag) BedrockTypes.TAG_LE.read(userData));
-                item.setCanPlace(BedrockTypes.UTF8_STRING_ARRAY.read(userData));
-                item.setCanBreak(BedrockTypes.UTF8_STRING_ARRAY.read(userData));
-                if (item.identifier() == this.blockingId) {
-                    item.setBlockingTicks(userData.readLongLE());
-                }
-            }
-        } catch (final IndexOutOfBoundsException ignored) {
-            // Bedrock client stops reading at whatever point and loads whatever it has read successfully
+        if (!item.isEmpty()) {
+            readUserData(userData, item, this.blockingId);
         }
 
         return item;
     }
 
+    public static void readUserData(final ByteBuf userData, final BedrockItem item, final int blockingId) {
+        try {
+            final short marker = userData.readShortLE();
+            if (marker != 0) {
+                if (marker != -1) {
+                    throw new IllegalStateException("Expected -1 marker but got " + marker);
+                }
+                if (userData.readByte() != 1) {
+                    return;
+                }
+                item.setTag((CompoundTag) BedrockTypes.TAG_LE.read(userData));
+            }
+            item.setCanPlace(BedrockTypes.UTF8_STRING_ARRAY.read(userData));
+            item.setCanBreak(BedrockTypes.UTF8_STRING_ARRAY.read(userData));
+            if (item.identifier() == blockingId) {
+                item.setBlockingTicks(userData.readLongLE());
+            }
+        } catch (final IndexOutOfBoundsException ignored) {
+            // Bedrock client stops reading at whatever point and loads whatever it has read successfully
+        }
+    }
+
     @Override
     public void write(final ByteBuf buffer, final BedrockItem value) {
-        if (value.isEmpty()) {
+        final var descriptor = this.context.recipeKey(value);
+        if (descriptor == null) {
             BedrockTypes.VAR_INT.write(buffer, 0);
             return;
         }
 
-        BedrockTypes.VAR_INT.write(buffer, value.identifier());
+        BedrockTypes.VAR_INT.write(buffer, (int) (short) descriptor.identifier());
         buffer.writeShortLE(value.amount());
-        BedrockTypes.UNSIGNED_VAR_INT.write(buffer, (int) value.data());
+        BedrockTypes.UNSIGNED_VAR_INT.write(buffer, (int) descriptor.metadata());
         if (this.writeItemNetId) {
             buffer.writeBoolean(value.netId() != null);
             if (value.netId() != null) {

@@ -21,7 +21,7 @@ public final class NativeStorageContainers {
         // Their resolved provider, not that raw type alone, owns the five slots.
         return switch (container.type()) {
             case CONTAINER -> container.getClass() == ChestContainer.class
-                    && (container.size() == 27 || container.size() == 54)
+                    && (container.size() == 27 || container.size() == 54 || ((ChestContainer) container).logical())
                     || container.getClass() == HopperContainer.class && container.size() == 5;
             case MINECART_CHEST, CHEST_BOAT -> container.getClass() == ChestContainer.class && container.size() == 27;
             case HOPPER, MINECART_HOPPER -> container.getClass() == HopperContainer.class && container.size() == 5;
@@ -31,7 +31,14 @@ public final class NativeStorageContainers {
     }
 
     public static boolean matches(final Container container, final ContainerUi.Kind kind) {
-        if (!supported(container) || kind == null || container.size() != kind.containerSlots()) {
+        if (!supported(container) || kind == null) {
+            return false;
+        }
+        if (kind.logical() || container instanceof ChestContainer chest && chest.logical()) {
+            return kind.logical() && container instanceof ChestContainer chest && chest.logical()
+                    && container.type() == ContainerType.CONTAINER;
+        }
+        if (container.size() != kind.containerSlots()) {
             return false;
         }
         return switch (kind) {

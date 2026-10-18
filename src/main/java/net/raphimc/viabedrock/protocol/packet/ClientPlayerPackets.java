@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.BorderBlockAnimation;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.NativeActorAttack;
+import net.raphimc.viabedrock.api.model.container.player.OffhandContainer;
 import net.raphimc.viabedrock.api.model.entity.AbstractHorseEntity;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -74,9 +75,15 @@ import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.item.AdventureModeBlocks;
+import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
+import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
+import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
+import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
+import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -224,6 +231,18 @@ public final class ClientPlayerPackets {
 
         entityTracker.getClientPlayer().sendSwingPacketToServer();
         entityTracker.getClientPlayer().cancelNextSwingPacket();
+    }
+
+    static void writeOpenInventoryInteraction(final PacketWrapper wrapper, final ClientPlayerEntity clientPlayer) {
+        final long mountRuntimeId = clientPlayer.mountEntityRuntimeId();
+        writeOpenInventoryInteraction(wrapper,
+                mountRuntimeId >= 0 ? mountRuntimeId : clientPlayer.runtimeId());
+    }
+
+    static void writeOpenInventoryInteraction(final PacketWrapper wrapper, final long targetRuntimeId) {
+        wrapper.write(Types.UNSIGNED_BYTE, (short) InteractPacketPayload_Action.OpenInventory.getValue());
+        wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, targetRuntimeId);
+        wrapper.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
     }
 
     public static void register(final BedrockProtocol protocol) {
@@ -561,6 +580,11 @@ public final class ClientPlayerPackets {
                 case START_RIDING_JUMP, STOP_RIDING_JUMP -> {
                     // Native riding jumps send only the held jump input flags, which PLAYER_INPUT already carries.
                 }
+                case OPEN_INVENTORY -> {
+                    final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, wrapper.user());
+                    writeOpenInventoryInteraction(interact, clientPlayer);
+                    interact.sendToServer(BedrockProtocol.class);
+                }
                 default -> throw new IllegalStateException("Unhandled PlayerCommandAction: " + action);
             }
         });
@@ -624,8 +648,7 @@ public final class ClientPlayerPackets {
                     chunkTracker.handleBlockChange(position, 0, chunkTracker.bedrockAirId());
                     PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, ProtocolConstants.JAVA_AIR_ID);
                 }
-                case SWAP_ITEM_WITH_OFFHAND -> {
-                }
+                case SWAP_ITEM_WITH_OFFHAND -> swapOffhand(wrapper);
                 case STAB -> {
                     final InventoryContainer inventory = wrapper.user().get(InventoryTracker.class).getInventoryContainer();
                     final PacketWrapper jab = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
@@ -1043,6 +1066,39 @@ public final class ClientPlayerPackets {
         // Validate the vehicle itself while retaining the shared frame identity for the input clock.
         final VehiclePrediction mounted = vehicles != null ? vehicles.take(vehicle, frame) : null;
         return new CompletedPredictions(player, mounted, vehicle == null ? player : mounted != null ? frame : null);
+    }
+
+    private static void swapOffhand(final PacketWrapper wrapper) {
+        if (wrapper.user().get(GameSessionStorage.class).isInventoryServerAuthoritative()) {
+            InventoryPackets.swapOffhand(wrapper.user());
+            return;
+        }
+        final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
+        final InventoryContainer hotbar = inventory.getInventoryContainer();
+        final OffhandContainer offhand = inventory.getOffhandContainer();
+        final int slot = Byte.toUnsignedInt(hotbar.getSelectedHotbarSlot());
+        final BedrockItem held = hotbar.getItem(slot);
+        final BedrockItem equipped = offhand.getItem(0);
+        if (held.isEmpty() && equipped.isEmpty()) {
+            return;
+        }
+
+        final BedrockInventoryTransaction transaction = new BedrockInventoryTransaction(
+                0, null,
+                List.of(
+                        new InventoryActionData(
+                                new InventorySource(InventorySourceType.Container_Inventory, ContainerID.CONTAINER_ID_INVENTORY.getValue(), InventorySourceFlags.No_Flag),
+                                slot, held, equipped),
+                        new InventoryActionData(
+                                new InventorySource(InventorySourceType.Container_Inventory, ContainerID.CONTAINER_ID_OFFHAND.getValue(), InventorySourceFlags.No_Flag),
+                                0, equipped, held)),
+                ComplexInventoryTransaction_Type.NormalTransaction,
+                new InventoryTransactionData.NormalTransactionData());
+        final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
+        packet.write(wrapper.user().get(InventoryTransactionRewriter.class).getInventoryTransactionType(), transaction);
+        packet.sendToServer(BedrockProtocol.class);
+        hotbar.setItem(slot, equipped.copy());
+        offhand.setItem(0, held.copy());
     }
 
     private ClientPlayerPackets() {

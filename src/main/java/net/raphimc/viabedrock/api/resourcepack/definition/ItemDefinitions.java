@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.StringTag;
+import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
@@ -40,8 +41,13 @@ public class ItemDefinitions {
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
             for (String itemPath : pack.content().getFilesDeep("items/", ".json")) {
                 try {
-                    final JsonObject item = pack.content().getJson(itemPath).getAsJsonObject("minecraft:item");
-                    final String identifier = Key.namespaced(item.getAsJsonObject("description").get("identifier").getAsString());
+                    final JsonObject item =
+                            pack.content().getJson(itemPath).getAsJsonObject("minecraft:item");
+                    final String identifier =
+                            Key.namespaced(
+                                    item.getAsJsonObject("description")
+                                            .get("identifier")
+                                            .getAsString());
                     final ItemDefinition itemDefinition = new ItemDefinition(identifier);
                     if (item.has("components")) {
                         final JsonObject components = item.getAsJsonObject("components");
@@ -57,18 +63,56 @@ public class ItemDefinitions {
                                     cooldown.get("duration").getAsFloat());
                         }
                         if (components.has("minecraft:icon")) {
-                            itemDefinition.iconComponent = components.get("minecraft:icon").getAsString();
+                            itemDefinition.iconComponent =
+                                    icon(components.get("minecraft:icon"));
                         }
                         if (components.has("minecraft:display_name")) {
-                            itemDefinition.displayNameComponent = components.get("minecraft:display_name").getAsString();
+                            itemDefinition.displayNameComponent =
+                                    stringValue(components.get("minecraft:display_name"));
                         }
                     }
                     this.items.put(identifier, itemDefinition);
                 } catch (final Throwable e) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse item definition " + itemPath + " in pack " + pack.key(), e);
+                    ViaBedrock.getPlatform()
+                            .getLogger()
+                            .log(
+                                    Level.WARNING,
+                                    "Failed to parse item definition "
+                                            + itemPath
+                                            + " in pack "
+                                            + pack.key(),
+                                    e);
                 }
             }
         }
+    }
+
+    static String icon(final JsonElement component) {
+        if (component.isJsonPrimitive()) {
+            return component.getAsString();
+        }
+        if (component.isJsonObject()) {
+            final JsonObject icon = component.getAsJsonObject();
+            if (icon.has("textures") && icon.get("textures").isJsonObject()) {
+                final JsonElement texture = icon.getAsJsonObject("textures").get("default");
+                return texture != null && texture.isJsonPrimitive() ? texture.getAsString() : null;
+            }
+            if (icon.has("texture") && icon.get("texture").isJsonPrimitive()) {
+                return icon.get("texture").getAsString();
+            }
+        }
+        return null;
+    }
+
+    static String stringValue(final JsonElement component) {
+        if (component.isJsonPrimitive()) {
+            return component.getAsString();
+        }
+        if (component.isJsonObject()) {
+            final JsonElement value = component.getAsJsonObject().get("value");
+            return value != null && value.isJsonPrimitive() ? value.getAsString() : null;
+        }
+        return null;
     }
 
     public void addFromNetworkTag(final String identifier, final CompoundTag tag) {
@@ -118,7 +162,8 @@ public class ItemDefinitions {
         }
 
         public String displayNameComponent() {
-            return this.displayNameComponent;
+            // ComponentItem's native description getter ignores an empty override.
+            return this.displayNameComponent == null || this.displayNameComponent.isEmpty() ? null : this.displayNameComponent;
         }
 
         public ItemUseModifiers useModifiers() {

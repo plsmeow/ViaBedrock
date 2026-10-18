@@ -23,13 +23,19 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.generated.java.Attributes;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.ItemArmorData;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 
 import java.util.Arrays;
 
@@ -98,6 +104,47 @@ public class ArmorContainer extends InventorySubContainer {
         packet.write(Types.VAR_INT, 0);
         packet.send(BedrockProtocol.class);
         this.lastSent = totals;
+    }
+
+    @Override
+    public FullContainerName getFullContainerName(final int slot) {
+        return new FullContainerName(ContainerEnumName.ArmorContainer, null);
+    }
+
+    @Override
+    protected int maxStackSize(final int slot, final BedrockItem item) {
+        return 1;
+    }
+
+    @Override
+    public boolean canPlaceItem(final int slot, final BedrockItem item, final int amount) {
+        if (!super.canPlaceItem(slot, item, amount)) {
+            return false;
+        }
+        if (item.isEmpty()) {
+            return !this.getItem(slot).isEmpty() || amount <= 1;
+        }
+        final Integer armorSlot = this.user.get(ItemRewriter.class).getItemRegistry().armorSlot(item);
+        return amount == 1 && armorSlot != null && armorSlot == slot;
+    }
+
+    @Override
+    public boolean canTakeItem(final int slot, final int amount) {
+        if (!super.canTakeItem(slot, amount) || this.getItem(slot).itemLockMode() == 1) {
+            return false;
+        }
+        final EntityTracker entities = this.user.get(EntityTracker.class);
+        final var player = entities != null ? entities.getClientPlayer() : null;
+        final GameType mode = player != null ? player.gameType() : GameType.Undefined;
+        // Native armor inherits Default, but not Undefined, from the level mode.
+        return GameTypeRewriter.isCreativeMode(mode, mode == GameType.Default
+                ? this.user.get(GameSessionStorage.class).getLevelGameType() : GameType.Undefined)
+                || this.getItem(slot).enchantmentLevel(Enchant_Type.CurseOfBinding) <= 0;
+    }
+
+    @Override
+    public int bedrockSlot(final int javaSlot) {
+        return javaSlot - 5;
     }
 
     @Override

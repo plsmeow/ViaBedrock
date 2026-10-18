@@ -20,11 +20,17 @@ package net.raphimc.viabedrock.api.model.container.player;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.FullContainerName;
 
 public abstract class InventorySubContainer extends InventoryRedirectContainer {
 
     public InventorySubContainer(final UserConnection user, final byte containerId, final ContainerType type, final int size) {
         super(user, containerId, type, size);
+    }
+
+    @Override
+    public boolean ownsBedrockSlot(final FullContainerName name, final int slot) {
+        return slot >= 0 && slot < this.size() && name.equals(this.getFullContainerName(slot));
     }
 
     @Override

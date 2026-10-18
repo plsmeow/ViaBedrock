@@ -22,9 +22,17 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntity;
 import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntityImpl;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
+import net.raphimc.viabedrock.api.chunk.BlockEntityWithBlockState;
+import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.rewriter.BlockEntityRewriter;
 
+import java.util.Map;
+
 public class JukeboxBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
+
+    private static final int EMPTY_BLOCK_STATE = BedrockProtocol.MAPPINGS.getJavaBlockStates().get(new BlockState("jukebox", Map.of("has_record", "false")));
+    private static final int OCCUPIED_BLOCK_STATE = BedrockProtocol.MAPPINGS.getJavaBlockStates().get(new BlockState("jukebox", Map.of("has_record", "true")));
 
     @Override
     public BlockEntity toJava(final UserConnection user, final BedrockBlockEntity bedrockBlockEntity) {
@@ -33,7 +41,9 @@ public class JukeboxBlockEntityRewriter implements BlockEntityRewriter.Rewriter 
 
         this.copyItem(user, bedrockTag, javaTag, "RecordItem");
 
-        return new BlockEntityImpl(bedrockBlockEntity.packedXZ(), bedrockBlockEntity.y(), -1, javaTag);
+        final boolean hasRecord = javaTag.get("RecordItem") instanceof CompoundTag;
+        final BlockEntity javaBlockEntity = new BlockEntityImpl(bedrockBlockEntity.packedXZ(), bedrockBlockEntity.y(), -1, javaTag);
+        return new BlockEntityWithBlockState(javaBlockEntity, hasRecord ? OCCUPIED_BLOCK_STATE : EMPTY_BLOCK_STATE);
     }
 
 }

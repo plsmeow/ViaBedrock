@@ -48,6 +48,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ParticleType;
 import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
 import net.raphimc.viabedrock.protocol.data.enums.java.PositionSourceType;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.SoundSource;
+import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -60,6 +61,7 @@ import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.Map;
@@ -164,6 +166,17 @@ public final class WorldEffectPackets {
             wrapper.read(BedrockTypes.OPTIONAL_POSITION_3F); // fire at position
 
             final boolean globalSound = isGlobal || Float.isNaN(position.x()) || Float.isNaN(position.y()) || Float.isNaN(position.z());
+            if (soundEvent.startsWith("record.") && !globalSound) {
+                final String song = soundEvent.substring("record.".length());
+                final int songId = jukeboxSongId(wrapper.user().get(GameSessionStorage.class).getJavaRegistries().getCompoundTag(RegistryKeys.JUKEBOX_SONG), song);
+                if ("null".equals(song) || songId >= 0) {
+                    wrapper.setPacketType(ClientboundPackets26_3.LEVEL_EVENT);
+                    writeJukeboxEvent(wrapper, new BlockPosition(MathUtil.floor(position.x()), MathUtil.floor(position.y()), MathUtil.floor(position.z())),
+                            "null".equals(song) ? net.raphimc.viabedrock.protocol.data.enums.java.LevelEvent.SOUND_STOP_JUKEBOX_SONG.getValue()
+                                    : net.raphimc.viabedrock.protocol.data.enums.java.LevelEvent.SOUND_PLAY_JUKEBOX_SONG.getValue(), songId);
+                    return;
+                }
+            }
             final SoundDefinitions.ConfiguredSound configuredSound;
             switch (soundEvent) {
                 case "record.null" -> {
@@ -664,6 +677,34 @@ public final class WorldEffectPackets {
             }
             wrapper.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaBlocks().get(BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(blockStateRewriter.javaId(blockState)).namespacedIdentifier())); // block
         });
+    }
+
+    static int jukeboxSongId(final CompoundTag registry, final String song) {
+        if (registry == null) {
+            return -1;
+        }
+        final String key = Key.namespaced(song);
+        int id = 0;
+        for (String registeredSong : registry.keySet()) {
+            if (registeredSong.equals(key)) {
+                return id;
+            }
+            id++;
+        }
+        return -1;
+    }
+
+    static void writeJukeboxEvent(final PacketWrapper wrapper, final BlockPosition position, final int event, final int songId) {
+        wrapper.write(Types.INT, event);
+        wrapper.write(Types.BLOCK_POSITION1_14, position);
+        wrapper.write(Types.INT, songId);
+        wrapper.write(Types.BOOLEAN, false);
+    }
+
+    static void stopJukeboxSong(final UserConnection user, final BlockPosition position) {
+        final PacketWrapper wrapper = PacketWrapper.create(ClientboundPackets26_3.LEVEL_EVENT, user);
+        writeJukeboxEvent(wrapper, position, net.raphimc.viabedrock.protocol.data.enums.java.LevelEvent.SOUND_STOP_JUKEBOX_SONG.getValue(), 0);
+        wrapper.scheduleSend(BedrockProtocol.class);
     }
 
     private static SoundDefinitions.ConfiguredSound tryFindSound(final UserConnection user, final String soundEvent, final int data, final String entityIdentifier, final boolean isBabyMob) {

@@ -77,6 +77,19 @@ public final class EntityPackets {
         return new Position3f(hasX ? x : current.x(), hasY ? y : current.y(), hasZ ? z : current.z());
     }
 
+    private static void sendServerVehiclePosition(final PacketWrapper wrapper, final EntityTracker entityTracker, final Entity vehicle) {
+        if (!ClientPlayerPackets.isServerMovedVehicle(entityTracker, entityTracker.getClientPlayer(), vehicle)) {
+            return;
+        }
+        final PacketWrapper moveVehicle = PacketWrapper.create(ClientboundPackets26_3.MOVE_VEHICLE, wrapper.user());
+        moveVehicle.write(Types.DOUBLE, (double) vehicle.position().x()); // x
+        moveVehicle.write(Types.DOUBLE, (double) vehicle.javaPosition().y()); // y
+        moveVehicle.write(Types.DOUBLE, (double) vehicle.position().z()); // z
+        moveVehicle.write(Types.FLOAT, vehicle.javaRotation().y()); // yaw
+        moveVehicle.write(Types.FLOAT, vehicle.javaRotation().x()); // pitch
+        moveVehicle.send(BedrockProtocol.class);
+    }
+
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.ADD_ENTITY, ClientboundPackets26_3.ADD_ENTITY, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
@@ -133,12 +146,12 @@ public final class EntityPackets {
             wrapper.write(Types.UUID, entity.javaUuid()); // uuid
             wrapper.write(Types.VAR_INT, entity.javaType().getId()); // type id
             wrapper.write(Types.DOUBLE, (double) position.x()); // x
-            wrapper.write(Types.DOUBLE, (double) position.y()); // y
+            wrapper.write(Types.DOUBLE, (double) entity.javaPosition().y()); // y
             wrapper.write(Types.DOUBLE, (double) position.z()); // z
             wrapper.write(Types.LOW_PRECISION_VECTOR, new Vector3d(motion.x(), motion.y(), motion.z())); // velocity
-            wrapper.write(Types.BYTE, MathUtil.float2Byte(rotation.x())); // pitch
-            wrapper.write(Types.BYTE, MathUtil.float2Byte(rotation.y())); // yaw
-            wrapper.write(Types.BYTE, MathUtil.float2Byte(rotation.z())); // head yaw
+            wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().x())); // pitch
+            wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().y())); // yaw
+            wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().z())); // head yaw
             wrapper.write(Types.VAR_INT, 0); // data
             wrapper.send(BedrockProtocol.class);
             wrapper.cancel();
@@ -225,11 +238,11 @@ public final class EntityPackets {
                     wrapper.write(Types.VAR_INT, 1); // Stepped
                     wrapper.write(Types.VAR_INT, 1); // 1 step
                     wrapper.write(Types.DOUBLE, (double) entity.position().x()); // x
-                    wrapper.write(Types.DOUBLE, (double) entity.position().y() - entity.eyeOffset()); // y
+                    wrapper.write(Types.DOUBLE, (double) entity.javaPosition().y()); // y
                     wrapper.write(Types.DOUBLE, (double) entity.position().z()); // z
                     wrapper.write(Types.VAR_INT, INTERPOLATION_STEP_TICKS);
-                    wrapper.write(Types.FLOAT, entity.rotation().y()); // yaw
-                    wrapper.write(Types.FLOAT, entity.rotation().x()); // pitch
+                    wrapper.write(Types.FLOAT, entity.javaRotation().y()); // yaw
+                    wrapper.write(Types.FLOAT, entity.javaRotation().x()); // pitch
                     wrapper.write(Types.BOOLEAN, entity.isOnGround()); // on ground
                 }
                 return;
@@ -243,14 +256,15 @@ public final class EntityPackets {
             wrapper.write(Types.VAR_INT, 1); // Stepped
             wrapper.write(Types.VAR_INT, 1); // 1 step
             wrapper.write(Types.DOUBLE, (double) position.x()); // x
-            wrapper.write(Types.DOUBLE, (double) position.y() - entity.eyeOffset()); // y
+            wrapper.write(Types.DOUBLE, (double) entity.javaPosition().y()); // y
             wrapper.write(Types.DOUBLE, (double) position.z()); // z
             wrapper.write(Types.VAR_INT, INTERPOLATION_STEP_TICKS);
-            wrapper.write(Types.FLOAT, yaw); // yaw
+            wrapper.write(Types.FLOAT, entity.javaRotation().y()); // yaw
             wrapper.write(Types.FLOAT, pitch); // pitch
             wrapper.write(Types.BOOLEAN, entity.isOnGround()); // on ground
 
             PacketFactory.sendJavaRotateHead(wrapper.user(), entity);
+            sendServerVehiclePosition(wrapper, entityTracker, entity);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.MOVE_ENTITY_DELTA, ClientboundPackets26_3.ENTITY_POSITION_SYNC, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
@@ -305,11 +319,11 @@ public final class EntityPackets {
                     wrapper.write(Types.VAR_INT, 1); // Stepped
                     wrapper.write(Types.VAR_INT, 1); // 1 step
                     wrapper.write(Types.DOUBLE, (double) entity.position().x()); // x
-                    wrapper.write(Types.DOUBLE, (double) entity.position().y() - entity.eyeOffset()); // y
+                    wrapper.write(Types.DOUBLE, (double) entity.javaPosition().y()); // y
                     wrapper.write(Types.DOUBLE, (double) entity.position().z()); // z
                     wrapper.write(Types.VAR_INT, INTERPOLATION_STEP_TICKS);
-                    wrapper.write(Types.FLOAT, entity.rotation().y()); // yaw
-                    wrapper.write(Types.FLOAT, entity.rotation().x()); // pitch
+                    wrapper.write(Types.FLOAT, entity.javaRotation().y()); // yaw
+                    wrapper.write(Types.FLOAT, entity.javaRotation().x()); // pitch
                     wrapper.write(Types.BOOLEAN, entity.isOnGround()); // on ground
                 }
                 return;
@@ -326,12 +340,13 @@ public final class EntityPackets {
             wrapper.write(Types.VAR_INT, 1); // Stepped
             wrapper.write(Types.VAR_INT, 1); // 1 step
             wrapper.write(Types.DOUBLE, (double) entity.position().x()); // x
-            wrapper.write(Types.DOUBLE, (double) entity.position().y() - entity.eyeOffset()); // y
+            wrapper.write(Types.DOUBLE, (double) entity.javaPosition().y()); // y
             wrapper.write(Types.DOUBLE, (double) entity.position().z()); // z
             wrapper.write(Types.VAR_INT, INTERPOLATION_STEP_TICKS);
-            wrapper.write(Types.FLOAT, entity.rotation().y()); // yaw
-            wrapper.write(Types.FLOAT, entity.rotation().x()); // pitch
+            wrapper.write(Types.FLOAT, entity.javaRotation().y()); // yaw
+            wrapper.write(Types.FLOAT, entity.javaRotation().x()); // pitch
             wrapper.write(Types.BOOLEAN, entity.isOnGround()); // on ground
+            sendServerVehiclePosition(wrapper, entityTracker, entity);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_ENTITY_MOTION, ClientboundPackets26_3.SET_ENTITY_MOTION, wrapper -> {
             final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id

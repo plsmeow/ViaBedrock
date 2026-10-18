@@ -82,6 +82,10 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     // Riding
     private boolean requestedDismount = false;
+    private long predictedVehicleRuntimeId = -1;
+    private Position3f previousVehiclePosition;
+    private boolean paddlingLeft;
+    private boolean paddlingRight;
 
     // Misc data
     private GameType gameType;
@@ -368,7 +372,7 @@ public class ClientPlayerEntity extends PlayerEntity {
             return;
         }
 
-        final Position3f vehiclePosition = vehicle.position();
+        final Position3f vehiclePosition = vehicle.javaPosition();
         this.setPosition(vehiclePosition.add(0F, this.eyeOffset(), 0F));
         this.setMountEntityRuntimeId(-1);
         this.requestedDismount = false;
@@ -407,6 +411,46 @@ public class ClientPlayerEntity extends PlayerEntity {
                     shouldSneak ? PlayerAuthInputData.StartSneaking : PlayerAuthInputData.StopSneaking);
             this.bedrockSneaking = shouldSneak;
         }
+    }
+
+    public Position3f vehiclePositionDelta(final Entity vehicle) {
+        final Position3f delta = this.predictedVehicleRuntimeId == vehicle.runtimeId() && this.previousVehiclePosition != null
+                ? vehicle.position().subtract(this.previousVehiclePosition)
+                : Position3f.ZERO;
+        this.predictedVehicleRuntimeId = vehicle.runtimeId();
+        this.previousVehiclePosition = vehicle.position();
+        return delta;
+    }
+
+    public void resetPredictedVehicle() {
+        this.predictedVehicleRuntimeId = -1;
+        this.previousVehiclePosition = null;
+        this.paddlingLeft = false;
+        this.paddlingRight = false;
+    }
+
+    @Override
+    public void setMountEntityRuntimeId(final long runtimeId) {
+        if (this.mountRuntimeId != runtimeId) {
+            this.resetPredictedVehicle();
+        }
+        super.setMountEntityRuntimeId(runtimeId);
+    }
+
+    public void setPaddling(final boolean left, final boolean right) {
+        this.paddlingLeft = left;
+        this.paddlingRight = right;
+    }
+
+    public void addPaddlingInput() {
+        if (this.paddlingLeft) {
+            this.addAuthInputData(PlayerAuthInputData.PaddlingLeft);
+        }
+        if (this.paddlingRight) {
+            this.addAuthInputData(PlayerAuthInputData.PaddlingRight);
+        }
+        this.paddlingLeft = false;
+        this.paddlingRight = false;
     }
 
     public boolean isSprinting() {

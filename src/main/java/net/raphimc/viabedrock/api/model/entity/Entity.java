@@ -213,6 +213,14 @@ public class Entity {
         this.lastReceivedInterpolationTicks = interpolationTicks;
     }
 
+    public Position3f javaPosition() {
+        return this.position.subtract(0F, this.eyeOffset(), 0F);
+    }
+
+    public void setJavaPosition(final Position3f position) {
+        this.setPosition(position.add(0F, this.eyeOffset(), 0F));
+    }
+
     public void setPosition(final Position3f position) {
         if (this.lastReceivedPosition == null) {
             this.lastReceivedPosition = position;
@@ -222,6 +230,14 @@ public class Entity {
 
     public Position3f rotation() {
         return this.rotation;
+    }
+
+    public Position3f javaRotation() {
+        return this.rotation;
+    }
+
+    public void setJavaRotation(final Position3f rotation) {
+        this.setRotation(rotation);
     }
 
     public void setRotation(final Position3f rotation) {

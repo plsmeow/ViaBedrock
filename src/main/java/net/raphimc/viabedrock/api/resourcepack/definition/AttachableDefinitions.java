@@ -25,14 +25,15 @@ import org.cube.converter.data.bedrock.BedrockAttachableData;
 import org.cube.converter.parser.bedrock.data.impl.BedrockAttachableParser;
 
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.logging.Level;
+import java.util.function.Predicate;
 
 // https://wiki.bedrock.dev/items/attachables.html
 public class AttachableDefinitions {
 
-    private final Map<String, AttachableDefinition> attachables = new HashMap<>();
+    private final Map<String, AttachableDefinition> attachables = new LinkedHashMap<>();
 
     public AttachableDefinitions(final ResourcePackStorage resourcePackStorage) {
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
@@ -40,7 +41,15 @@ public class AttachableDefinitions {
                 try {
                     final BedrockAttachableData attachableData = BedrockAttachableParser.parse(pack.content().getString(attachablePath));
                     final String identifier = Key.namespaced(attachableData.getIdentifier());
-                    this.attachables.put(identifier, new AttachableDefinition(identifier, attachableData));
+                    final Map<String, String> items = new LinkedHashMap<>();
+                    final var description = pack.content().getJson(attachablePath).getAsJsonObject("minecraft:attachable").getAsJsonObject("description");
+                    if (description.has("item")) {
+                        for (final var entry : description.getAsJsonObject("item").entrySet()) {
+                            items.put(Key.namespaced(entry.getKey()), entry.getValue().getAsString());
+                        }
+                    }
+                    this.attachables.remove(identifier);
+                    this.attachables.put(identifier, new AttachableDefinition(identifier, attachableData, items));
                 } catch (final Throwable e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse attachable definition " + attachablePath + " in pack " + pack.key(), e);
                 }
@@ -52,7 +61,31 @@ public class AttachableDefinitions {
         return Collections.unmodifiableMap(this.attachables);
     }
 
-    public record AttachableDefinition(String identifier, BedrockAttachableData attachableData) {
+    /** Explicit item bindings take precedence over the legacy item-identifier definition. */
+    public AttachableDefinition selectItem(final String item, final Predicate<String> condition) {
+        final String identifier = Key.namespaced(item);
+        AttachableDefinition selected = null;
+        for (final AttachableDefinition definition : this.attachables.values()) {
+            final String expression = definition.itemCondition(identifier);
+            if (expression != null && condition.test(expression)) {
+                selected = definition;
+            }
+        }
+        if (selected != null) {
+            return selected;
+        }
+        final AttachableDefinition generic = this.attachables.get(identifier);
+        return generic != null && generic.itemBindings().isEmpty() ? generic : null;
+    }
+
+    public record AttachableDefinition(String identifier, BedrockAttachableData attachableData, Map<String, String> itemBindings) {
+        public AttachableDefinition {
+            itemBindings = Map.copyOf(itemBindings);
+        }
+
+        public String itemCondition(final String item) {
+            return this.itemBindings.get(Key.namespaced(item));
+        }
     }
 
 }

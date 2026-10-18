@@ -1,0 +1,20 @@
+{
+  "minecraft:black_bundle": "bundle_black",
+  "minecraft:blue_bundle": "bundle_blue",
+  "minecraft:brown_bundle": "bundle_brown",
+  "minecraft:cyan_bundle": "bundle_cyan",
+  "minecraft:golden_spear": "gold_spear",
+  "minecraft:gray_bundle": "bundle_gray",
+  "minecraft:green_bundle": "bundle_green",
+  "minecraft:light_blue_bundle": "bundle_light_blue",
+  "minecraft:light_gray_bundle": "bundle_light_gray",
+  "minecraft:lime_bundle": "bundle_lime",
+  "minecraft:magenta_bundle": "bundle_magenta",
+  "minecraft:orange_bundle": "bundle_orange",
+  "minecraft:pink_bundle": "bundle_pink",
+  "minecraft:purple_bundle": "bundle_purple",
+  "minecraft:red_bundle": "bundle_red",
+  "minecraft:white_bundle": "bundle_white",
+  "minecraft:wooden_spear": "wood_spear",
+  "minecraft:yellow_bundle": "bundle_yellow"
+}

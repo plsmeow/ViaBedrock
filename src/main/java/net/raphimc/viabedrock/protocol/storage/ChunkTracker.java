@@ -548,7 +548,8 @@ public class ChunkTracker extends StoredObject {
             entityTracker.removeItemFrame(blockPosition);
         }
 
-        if (prevBlockState != blockState) {
+        final boolean stateChanged = prevBlockState != blockState;
+        if (stateChanged) {
             if (layer <= 1 && this.nativeBlocksEnabled()) {
                 this.sendNativeBlocks(new NativeBlockIdentifiers.Update(this.dimension.ordinal(), blockPosition, layer, blockState));
             }
@@ -564,22 +565,24 @@ public class ChunkTracker extends StoredObject {
 
             if (CustomBlockTags.ITEM_FRAME.equals(tag)) {
                 entityTracker.spawnItemFrame(blockPosition, blockStateRewriter.blockState(blockState));
-            } else if (BlockEntityRewriter.isBlockEntity(tag)) {
-                final BedrockBlockEntity bedrockBlockEntity = this.getBlockEntity(blockPosition);
-                BlockEntity javaBlockEntity = null;
-                if (bedrockBlockEntity != null) {
-                    javaBlockEntity = BlockEntityRewriter.toJava(this.user(), blockState, bedrockBlockEntity);
-                    if (javaBlockEntity instanceof BlockEntityWithBlockState blockEntityWithBlockState) {
-                        remappedBlockState = blockEntityWithBlockState.blockState();
-                    }
-                } else if (BedrockProtocol.MAPPINGS.getJavaBlockEntities().containsKey(tag)) {
-                    final int javaType = BedrockProtocol.MAPPINGS.getJavaBlockEntities().get(tag);
-                    javaBlockEntity = new BlockEntityImpl(BlockEntity.pack(sectionX, sectionZ), (short) blockPosition.y(), javaType, new CompoundTag());
-                }
+            }
+        }
 
-                if (javaBlockEntity != null && javaBlockEntity.tag() != null) {
-                    return new IntObjectImmutablePair<>(remappedBlockState, javaBlockEntity);
+        if (BlockEntityRewriter.isBlockEntity(tag)) {
+            final BedrockBlockEntity bedrockBlockEntity = this.getBlockEntity(blockPosition);
+            BlockEntity javaBlockEntity = null;
+            if (bedrockBlockEntity != null) {
+                javaBlockEntity = BlockEntityRewriter.toJava(this.user(), blockState, bedrockBlockEntity);
+                if (javaBlockEntity instanceof BlockEntityWithBlockState blockEntityWithBlockState) {
+                    remappedBlockState = blockEntityWithBlockState.blockState();
                 }
+            } else if (stateChanged && BedrockProtocol.MAPPINGS.getJavaBlockEntities().containsKey(tag)) {
+                final int javaType = BedrockProtocol.MAPPINGS.getJavaBlockEntities().get(tag);
+                javaBlockEntity = new BlockEntityImpl(BlockEntity.pack(sectionX, sectionZ), (short) blockPosition.y(), javaType, new CompoundTag());
+            }
+
+            if (stateChanged && javaBlockEntity != null && javaBlockEntity.tag() != null) {
+                return new IntObjectImmutablePair<>(remappedBlockState, javaBlockEntity);
             }
         }
 

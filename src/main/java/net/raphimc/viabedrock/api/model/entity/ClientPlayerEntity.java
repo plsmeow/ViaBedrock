@@ -45,11 +45,14 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
+import net.raphimc.viabedrock.api.model.PlayerMiningInput;
 import net.raphimc.viabedrock.api.model.FlightMovementContext;
 import net.raphimc.viabedrock.api.model.LastDeathLocation;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.CommandsStorage;
@@ -91,6 +94,9 @@ public class ClientPlayerEntity extends PlayerEntity {
     private final Set<PlayerAuthInputData> authInputData = EnumSet.noneOf(PlayerAuthInputData.class);
     private final List<AuthInputBlockAction> authInputBlockActions = new ArrayList<>();
     private final FoodUseFeed foodUseFeed = new FoodUseFeed();
+    private final List<AuthInputBlockAction> nextAuthInputBlockActions = new ArrayList<>();
+    private ItemStackRequestInfo authInputItemStackRequest;
+    private BedrockInventoryTransaction authInputItemInteraction;
     private Set<InputFlag> inputFlags = EnumSet.noneOf(InputFlag.class);
     private Set<InputFlag> prevInputFlags = EnumSet.noneOf(InputFlag.class);
     private boolean horizontalCollision;
@@ -113,6 +119,10 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean cancelNextSwingPacket;
     private boolean flightLegacyFriction;
     private BlockBreakingInfo blockBreakingInfo;
+    private BlockBreakingInfo blockBreakingAfterClose;
+    private BlockBreakingInfo completedBlockBreaking;
+    private boolean nativeMiningInput;
+    private boolean closingCompletedBlockBreak;
 
     public ClientPlayerEntity(final UserConnection user, final long runtimeId, final UUID javaUuid, final PlayerAbilities abilities) {
         super(user, runtimeId, 1, javaUuid, abilities);
@@ -345,6 +355,95 @@ public class ClientPlayerEntity extends PlayerEntity {
     public void addAuthInputBlockAction(final AuthInputBlockAction blockAction) {
         this.authInputData.add(PlayerAuthInputData.PerformBlockActions);
         this.authInputBlockActions.add(blockAction);
+    }
+
+    public void addNextAuthInputBlockAction(final AuthInputBlockAction blockAction) {
+        this.nextAuthInputBlockActions.add(blockAction);
+    }
+
+    public boolean hasNativeMiningInput() {
+        final ChannelStorage channels = this.user.get(ChannelStorage.class);
+        return this.nativeMiningInput && this.javaGameMode == GameMode.SURVIVAL && this.gameSession != null
+                && this.gameSession.isBlockBreakingServerAuthoritative() && channels != null
+                && channels.hasChannel(PlayerInputPermissions.CHANNEL);
+    }
+
+    public void retainCompletedBlockBreaking(final BlockBreakingInfo completed) {
+        this.completedBlockBreaking = completed;
+    }
+
+    public boolean continueCompletedBlockBreaking(final BlockBreakingInfo next) {
+        if (!this.hasNativeMiningInput() || this.completedBlockBreaking == null) {
+            return false;
+        }
+        this.completedBlockBreaking = null;
+        this.setBlockBreakingInfo(next);
+        this.addAuthInputBlockAction(new AuthInputBlockAction(PlayerActionType.ContinueDestroyBlock,
+                next.position(), next.direction().ordinal()));
+        return true;
+    }
+
+    public void applyMiningInput(final PlayerMiningInput input) {
+        this.nativeMiningInput = true;
+        if (!input.continuing() || !this.hasNativeMiningInput()) {
+            this.cancelCompletedBlockBreaking();
+        }
+    }
+
+    public void disableNativeMiningInput() {
+        this.nativeMiningInput = false;
+        this.cancelCompletedBlockBreaking();
+    }
+
+    public void cancelCompletedBlockBreaking() {
+        if (this.completedBlockBreaking == null) {
+            return;
+        }
+        final BlockBreakingInfo completed = this.completedBlockBreaking;
+        this.completedBlockBreaking = null;
+        this.addAuthInputBlockAction(new AuthInputBlockAction(PlayerActionType.AbortDestroyBlock,
+                completed.position(), completed.direction().ordinal()));
+        // A fresh Start arriving in this input must follow the completed gesture's Abort.
+        this.closingCompletedBlockBreak = true;
+    }
+
+    public void discardCompletedBlockBreaking() {
+        this.completedBlockBreaking = null;
+    }
+
+    public boolean isClosingCompletedBlockBreak() {
+        return this.closingCompletedBlockBreak || this.nextAuthInputBlockActions.stream()
+                .anyMatch(action -> action.action() == PlayerActionType.AbortDestroyBlock);
+    }
+
+    public void startBlockBreakingAfterClose(final BlockBreakingInfo breaking) {
+        this.blockBreakingInfo = null;
+        this.blockBreakingAfterClose = breaking;
+    }
+
+    public void updateBlockBreakingAfterClose(final BlockPosition position, final Direction direction) {
+        if (this.blockBreakingAfterClose != null && this.blockBreakingAfterClose.position().equals(position)) {
+            this.blockBreakingAfterClose = new BlockBreakingInfo(position, direction);
+        }
+    }
+
+    public void completeAuthInputFrame() {
+        this.authInputData.clear();
+        this.authInputBlockActions.clear();
+        this.setAuthInputItemInteraction(null);
+        this.setAuthInputItemStackRequest(null);
+        this.closingCompletedBlockBreak = false;
+        for (final AuthInputBlockAction action : this.nextAuthInputBlockActions) {
+            this.addAuthInputBlockAction(action);
+            this.closingCompletedBlockBreak |= action.action() == PlayerActionType.AbortDestroyBlock;
+        }
+        this.nextAuthInputBlockActions.clear();
+        if (!this.closingCompletedBlockBreak && this.blockBreakingAfterClose != null) {
+            this.blockBreakingInfo = this.blockBreakingAfterClose;
+            this.blockBreakingAfterClose = null;
+            this.addAuthInputBlockAction(new AuthInputBlockAction(PlayerActionType.StartDestroyBlock,
+                    this.blockBreakingInfo.position(), this.blockBreakingInfo.direction().ordinal()));
+        }
     }
 
     @Override
@@ -694,11 +793,38 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void setBlockBreakingInfo(final BlockBreakingInfo blockBreakingInfo) {
+        this.blockBreakingAfterClose = null;
         this.blockBreakingInfo = blockBreakingInfo;
     }
 
     public FoodUseFeed foodUseFeed() {
         return this.foodUseFeed;
+    }
+
+    public ItemStackRequestInfo authInputItemStackRequest() {
+        return this.authInputItemStackRequest;
+    }
+
+    public void setAuthInputItemStackRequest(final ItemStackRequestInfo request) {
+        this.authInputItemStackRequest = request;
+        if (request != null) {
+            this.authInputData.add(PlayerAuthInputData.PerformItemStackRequest);
+        } else {
+            this.authInputData.remove(PlayerAuthInputData.PerformItemStackRequest);
+        }
+    }
+
+    public BedrockInventoryTransaction authInputItemInteraction() {
+        return this.authInputItemInteraction;
+    }
+
+    public void setAuthInputItemInteraction(final BedrockInventoryTransaction transaction) {
+        this.authInputItemInteraction = transaction;
+        if (transaction != null) {
+            this.authInputData.add(PlayerAuthInputData.PerformItemInteraction);
+        } else {
+            this.authInputData.remove(PlayerAuthInputData.PerformItemInteraction);
+        }
     }
 
     public void setRequestedDismount(final boolean requestedDismount) {

@@ -22,6 +22,7 @@ import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 
 import net.raphimc.viabedrock.ViaBedrock;
@@ -76,6 +77,7 @@ public class InventoryRequestTracker extends StoredObject {
     private TransferBatch transferBatch;
     private Set<Container> batchChanges;
     private DeferredDragClose deferredDragClose;
+    private MineBlockRequest mineBlockRequest;
 
     public InventoryRequestTracker(final UserConnection user) {
         super(user);
@@ -237,6 +239,19 @@ public class InventoryRequestTracker extends StoredObject {
 
     public void setPredictingClick(final boolean predictingClick) {
         this.predictingClick = predictingClick;
+    }
+
+    public boolean hasPendingMineBlockRequest() {
+        return this.mineBlockRequest != null;
+    }
+
+    public void addMineBlockRequest(final int requestId, final int hotbarSlot,
+                                    final int stackNetworkId) {
+        if (this.mineBlockRequest != null) {
+            throw new IllegalStateException("A mining request is already pending");
+        }
+        this.mineBlockRequest = new MineBlockRequest(
+                requestId, hotbarSlot, stackNetworkId, System.nanoTime());
     }
 
     public boolean queueClick(final Container container, final int revision, final short slot,
@@ -434,6 +449,11 @@ public class InventoryRequestTracker extends StoredObject {
             PacketFactory.sendJavaContainerSetContent(this.user(),
                     this.user().get(InventoryTracker.class).getInventoryContainer());
         }
+        if (this.mineBlockRequest != null
+                && System.nanoTime() - this.mineBlockRequest.sentAtNanos()
+                >= RESPONSE_TIMEOUT_NANOS) {
+            this.mineBlockRequest = null;
+        }
         if (!this.hasPending()) {
             return;
         }
@@ -513,6 +533,13 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     public void handleResponse(final ItemStackResponseInfo response) {
+        if (this.mineBlockRequest != null
+                && this.mineBlockRequest.requestId() == response.requestId()) {
+            final MineBlockRequest request = this.mineBlockRequest;
+            this.mineBlockRequest = null;
+            this.handleMineBlockResponse(request, response);
+            return;
+        }
         if (this.recovery.isActive() && this.requests.containsKey(response.requestId())) {
             // The original screen has been closed. Its response cannot restore a complete
             // player inventory or cursor, and its slot IDs may now refer to another screen.
@@ -764,6 +791,56 @@ public class InventoryRequestTracker extends StoredObject {
         return item;
     }
 
+    private void handleMineBlockResponse(final MineBlockRequest request,
+                                         final ItemStackResponseInfo response) {
+        if (response.result() != ItemStackNetResult.Success) {
+            return;
+        }
+        final InventoryContainer inventory = this.user().get(InventoryTracker.class)
+                .getInventoryContainer();
+        final BedrockItem current = inventory.getItem(request.hotbarSlot());
+        for (ItemStackResponseContainerInfo containerInfo : response.containers()) {
+            final ContainerEnumName name = containerInfo.containerName().name();
+            if (name != ContainerEnumName.CombinedHotbarAndInventoryContainer
+                    && name != ContainerEnumName.HotbarContainer
+                    && name != ContainerEnumName.InventoryContainer) {
+                continue;
+            }
+            for (ItemStackResponseSlotInfo slotInfo : containerInfo.slots()) {
+                if (Byte.toUnsignedInt(slotInfo.slot()) != request.hotbarSlot()) {
+                    continue;
+                }
+                final BedrockItem corrected = correctedMineBlockItem(
+                        current, request.stackNetworkId(), slotInfo);
+                if (corrected == null) {
+                    return;
+                }
+                inventory.setItem(request.hotbarSlot(), corrected);
+                PacketFactory.sendJavaContainerSetContent(this.user(), inventory);
+                return;
+            }
+        }
+    }
+
+    static BedrockItem correctedMineBlockItem(final BedrockItem current,
+                                              final int expectedNetId,
+                                              final ItemStackResponseSlotInfo slotInfo) {
+        if (current.isEmpty() || !java.util.Objects.equals(current.netId(), expectedNetId)) {
+            return null;
+        }
+        if (slotInfo.amount() == 0) {
+            return BedrockItem.empty();
+        }
+        final BedrockItem corrected = current.copy();
+        corrected.setAmount(Byte.toUnsignedInt(slotInfo.amount()));
+        corrected.setNetId(slotInfo.itemNetId());
+        final CompoundTag tag = corrected.tag() != null
+                ? corrected.tag() : new CompoundTag();
+        tag.put("Damage", new IntTag(slotInfo.durability()));
+        corrected.setTag(tag);
+        return corrected;
+    }
+
     void drainQueuedInteractions() {
         final InventoryTracker tracker = this.user().get(InventoryTracker.class);
         while (!this.hasPending() && tracker.getPendingCloseContainer() == null
@@ -786,6 +863,9 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     private record DeferredDragClose(Container container, long generation, Runnable close) { }
+
+    private record MineBlockRequest(int requestId, int hotbarSlot, int stackNetworkId,
+                                    long sentAtNanos) { }
 
     static final class PendingInventoryOpenClicks {
 

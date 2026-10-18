@@ -68,6 +68,10 @@ public final class ItemStackActionType extends Type<ItemStackRequestAction> {
         } else if (value instanceof ItemStackRequestAction.BeaconPaymentAction action) {
             BedrockTypes.VAR_INT.write(buffer, action.primaryEvent());
             BedrockTypes.VAR_INT.write(buffer, action.secondaryEvent());
+        } else if (value instanceof ItemStackRequestAction.MineBlockAction action) {
+            BedrockTypes.VAR_INT.write(buffer, action.hotbarSlot());
+            BedrockTypes.VAR_INT.write(buffer, action.predictedDurability());
+            BedrockTypes.INT_LE.write(buffer, action.stackNetworkId());
         } else if (value instanceof ItemStackRequestAction.CraftRecipeAction action) {
             BedrockTypes.UNSIGNED_VAR_INT.write(buffer, action.recipeNetworkId());
             buffer.writeByte(action.numberOfRequestedCrafts());

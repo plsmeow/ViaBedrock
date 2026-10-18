@@ -73,6 +73,7 @@ import net.raphimc.viabedrock.api.model.BlockUsePrediction;
 import net.raphimc.viabedrock.api.model.ItemUsePrediction;
 import net.raphimc.viabedrock.protocol.storage.BlockUseStorage;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
+import net.raphimc.viabedrock.api.model.PlayerMiningInput;
 import net.raphimc.viabedrock.api.model.VehiclePrediction;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.MovementEffect;
@@ -396,6 +397,12 @@ public final class MultiStatePackets {
         if (channel.equals("minecraft:unregister")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).removeChannels(channels);
+            if (channels.contains(PlayerMiningInput.CHANNEL) || channels.contains(PlayerInputPermissions.CHANNEL)) {
+                final EntityTracker entities = wrapper.user().get(EntityTracker.class);
+                if (entities != null && entities.getClientPlayer() != null) {
+                    entities.getClientPlayer().disableNativeMiningInput();
+                }
+            }
             if (channels.contains(Container.INCREMENTAL_DRAG_CHANNEL)) {
                 wrapper.user().get(InventoryTracker.class).cancelQuickCraft();
             }
@@ -458,6 +465,17 @@ public final class MultiStatePackets {
                     throw new IllegalArgumentException("Unexpected vehicle prediction fields");
                 }
                 vehicles.record(prediction);
+            }
+            return;
+        }
+        if (channel.equals(PlayerMiningInput.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerInputPermissions.CHANNEL)) {
+                final PlayerMiningInput input = wrapper.read(PlayerMiningInput.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    throw new IllegalArgumentException("Unexpected mining input fields");
+                }
+                wrapper.user().get(EntityTracker.class).getClientPlayer().applyMiningInput(input);
             }
             return;
         }

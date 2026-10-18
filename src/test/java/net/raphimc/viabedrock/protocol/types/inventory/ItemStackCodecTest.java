@@ -181,6 +181,16 @@ class ItemStackCodecTest {
     }
 
     @Test
+    void protocol2193MineBlockUsesHudActionAndLittleEndianNetId() {
+        final ItemStackActionType type = new ItemStackActionType(
+                new BedrockItemType(0, false, NetworkItemStackFixtures.CONTEXT));
+        final ByteBuf buffer = Unpooled.buffer();
+        type.write(buffer, new ItemStackRequestAction.MineBlockAction(4, 12, 0x12345678));
+
+        assertArrayEquals(new byte[]{9, 11, 8, 24, 0x78, 0x56, 0x34, 0x12}, bytes(buffer));
+    }
+
+    @Test
     void protocol2193TakeRequestUsesLiveSlotEncoding() {
         final ItemStackRequestType type = new ItemStackRequestType(
                 new BedrockItemType(0, false, NetworkItemStackFixtures.CONTEXT));

@@ -9,6 +9,8 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
@@ -22,14 +24,19 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerActionType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
 import java.util.UUID;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -37,6 +44,101 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClientPlayerPacketsTest {
+
+    @Test
+    void creativeMiningPredictsTheBreakWithoutQueuingCreativeAction() {
+        final BlockPosition position = new BlockPosition(3, 64, 5);
+        final ClientPlayerEntity creative = player();
+        ClientPlayerPackets.queueStartDestroyAction(creative, position, Direction.NORTH, true);
+        assertEquals(List.of(PlayerActionType.StartDestroyBlock, PlayerActionType.PredictDestroyBlock),
+                creative.authInputBlockActions().stream().map(ClientPlayerEntity.AuthInputBlockAction::action).toList());
+        assertNull(creative.blockBreakingInfo());
+
+        final ClientPlayerEntity survival = player();
+        ClientPlayerPackets.queueStartDestroyAction(survival, position, Direction.NORTH, false);
+        assertEquals(PlayerActionType.StartDestroyBlock,
+                survival.authInputBlockActions().get(0).action());
+        assertEquals(position, survival.blockBreakingInfo().position());
+    }
+
+    @Test
+    void completedMiningClosesInTheFollowingInputBeforeStartingAgain() {
+        final ClientPlayerEntity player = player();
+        final BlockPosition completed = new BlockPosition(3, 64, 5);
+        final BlockPosition next = new BlockPosition(4, 64, 5);
+        ClientPlayerPackets.queueCompletedDestroyActions(player, completed, Direction.NORTH);
+        assertEquals(List.of(PlayerActionType.ContinueDestroyBlock, PlayerActionType.PredictDestroyBlock),
+                player.authInputBlockActions().stream().map(ClientPlayerEntity.AuthInputBlockAction::action).toList());
+
+        player.completeAuthInputFrame();
+        ClientPlayerPackets.queueStartDestroyAction(player, next, Direction.EAST, false);
+        ClientPlayerPackets.updateDestroyDirection(player, next, Direction.SOUTH, true);
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.PerformBlockActions));
+        assertEquals(List.of(PlayerActionType.AbortDestroyBlock),
+                player.authInputBlockActions().stream().map(ClientPlayerEntity.AuthInputBlockAction::action).toList());
+        assertEquals(completed, player.authInputBlockActions().getFirst().position());
+        assertNull(player.blockBreakingInfo());
+
+        player.completeAuthInputFrame();
+        assertEquals(List.of(PlayerActionType.StartDestroyBlock),
+                player.authInputBlockActions().stream().map(ClientPlayerEntity.AuthInputBlockAction::action).toList());
+        assertEquals(next, player.authInputBlockActions().getFirst().position());
+        assertEquals(next, player.blockBreakingInfo().position());
+        assertEquals(Direction.SOUTH.ordinal(), player.authInputBlockActions().getFirst().direction());
+        player.completeAuthInputFrame();
+        assertTrue(player.authInputBlockActions().isEmpty());
+        assertFalse(player.authInputData().contains(PlayerAuthInputData.PerformBlockActions));
+    }
+
+    @Test
+    void releaseCancelsPendingStartAfterCompletion() {
+        final ClientPlayerEntity player = player();
+        final BlockPosition position = new BlockPosition(3, 64, 5);
+        ClientPlayerPackets.queueCompletedDestroyActions(player, position, Direction.NORTH);
+        ClientPlayerPackets.queueStartDestroyAction(player, position, Direction.NORTH, false);
+        player.completeAuthInputFrame();
+        player.setBlockBreakingInfo(null);
+        player.completeAuthInputFrame();
+        assertTrue(player.authInputBlockActions().isEmpty());
+        assertNull(player.blockBreakingInfo());
+    }
+
+    @Test
+    void miningPredictionDamagesHeldToolCopy() {
+        final CompoundTag tag = new CompoundTag();
+        tag.put("Damage", new IntTag(9));
+        final BedrockItem held = new BedrockItem(1, (short) 0, (byte) 1, tag);
+
+        final BedrockItem predicted = ClientPlayerPackets.predictedMinedItem(held, true);
+
+        assertEquals(9, held.tag().getIntTag("Damage").asInt());
+        assertEquals(10, predicted.tag().getIntTag("Damage").asInt());
+        assertNull(ClientPlayerPackets.predictedMinedItem(new BedrockItem(2), false));
+    }
+
+    @Test
+    void pristineDurableToolStartsAtOneDamage() {
+        final BedrockItem pristine = new BedrockItem(1);
+
+        final BedrockItem predicted = ClientPlayerPackets.predictedMinedItem(pristine, true);
+
+        assertNull(pristine.tag());
+        assertEquals(1, predicted.tag().getIntTag("Damage").asInt());
+    }
+
+    @Test
+    void miningRequestSetsAndClearsTheAuthInputPresenceFlag() {
+        final ClientPlayerEntity player = player();
+        final ItemStackRequestInfo request = new ItemStackRequestInfo(-3,
+                List.of(new ItemStackRequestAction.MineBlockAction(0, 1, 12)),
+                List.of(), TextProcessingEventOrigin.unknown);
+
+        player.setAuthInputItemStackRequest(request);
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.PerformItemStackRequest));
+
+        player.setAuthInputItemStackRequest(null);
+        assertFalse(player.authInputData().contains(PlayerAuthInputData.PerformItemStackRequest));
+    }
 
     @Test
     void changingDestroyFaceUpdatesActiveMiningAndForwardsServerAuthoritativeInput() {

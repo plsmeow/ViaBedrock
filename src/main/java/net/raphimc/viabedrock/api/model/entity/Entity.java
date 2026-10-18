@@ -100,10 +100,12 @@ public class Entity {
     protected String name;
     protected int age;
     protected boolean hasBossBar;
+    protected boolean hasNectar;
 
     // Mounting
     protected List<Long> passengers = new ArrayList<>();
     protected long mountRuntimeId = -1;
+    private boolean offhandShield;
 
     public Entity(final UserConnection user, final long uniqueId, final long runtimeId, final String type, final int javaId, final UUID javaUuid, final EntityTypes26_3 javaType) {
         this.user = user;
@@ -119,6 +121,23 @@ public class Entity {
     public final float scale() {
         final EntityData scaleData = this.entityData.get(ActorDataIds.RESERVED_038);
         return scaleData == null ? 1F : ((Number) scaleData.value()).floatValue();
+    }
+
+    /** Native collision-box metadata stores base dimensions; the AABB applies actor scale. */
+    public final BoundingBoxDimensions boundingBoxDimensions() {
+        return new BoundingBoxDimensions(this.boundingBoxDimension(ActorDataIds.RESERVED_053), this.boundingBoxDimension(ActorDataIds.RESERVED_054));
+    }
+
+    private Optional<Float> boundingBoxDimension(final ActorDataIds id) {
+        final EntityData data = this.entityData.get(id);
+        if (data == null || !(data.value() instanceof Number number)) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(NativeActorBoundsMessage.scaledDimension(number.floatValue(), this.scale()));
+        } catch (final IllegalArgumentException unavailableDimensions) {
+            return Optional.empty();
+        }
     }
 
     public final Map<String, Object> entityProperties() {
@@ -167,6 +186,18 @@ public class Entity {
         setEntityData.write(Types.VAR_INT, this.javaId); // entity id
         setEntityData.write(VersionedTypes.V26_3.entityDataList, javaEntityData); // entity data
         setEntityData.send(BedrockProtocol.class);
+    }
+
+    public final void updateEntityData(final EntityData[] entityData, final EntityProperties properties) {
+        final List<EntityData> javaEntityData = new ArrayList<>();
+        this.updateEntityData(entityData, javaEntityData);
+        this.translateEntityProperties(properties, javaEntityData);
+        if (!javaEntityData.isEmpty()) {
+            final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_DATA, this.user);
+            setEntityData.write(Types.VAR_INT, this.javaId); // entity id
+            setEntityData.write(VersionedTypes.V26_3.entityDataList, javaEntityData); // entity data
+            setEntityData.send(BedrockProtocol.class);
+        }
     }
 
     public final void updateEntityData(final EntityData[] entityData, final List<EntityData> javaEntityData) {
@@ -273,6 +304,14 @@ public class Entity {
 
     public EntityTypes26_3 javaType() {
         return this.javaType;
+    }
+
+    public boolean hasNectar() {
+        return this.hasNectar;
+    }
+
+    public void setHasNectar(final boolean hasNectar) {
+        this.hasNectar = hasNectar;
     }
 
     public Position3f position() {
@@ -463,6 +502,14 @@ public class Entity {
         return this.mountRuntimeId;
     }
 
+    public void setOffhandShield(final boolean offhandShield) {
+        this.offhandShield = offhandShield;
+    }
+
+    public boolean isOffhandShield() {
+        return this.offhandShield;
+    }
+
     public final int getJavaEntityDataIndex(final String fieldName) {
         final int index = BedrockProtocol.MAPPINGS.getJavaEntityDataFields().get(this.javaType).indexOf(fieldName);
         if (index == -1) {
@@ -633,6 +680,9 @@ public class Entity {
         payload.write(Types.STRING, channel);
         payload.write(NativeActorMessage.type(channel), message);
         payload.send(BedrockProtocol.class);
+    }
+
+    public record BoundingBoxDimensions(Optional<Float> width, Optional<Float> height) {
     }
 
 }

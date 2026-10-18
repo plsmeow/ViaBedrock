@@ -17,14 +17,24 @@
  */
 package net.raphimc.viabedrock.api.model.entity.properties;
 
-public interface EntityProperty {
+import java.util.List;
 
-    record BooleanProperty(String identifier) implements EntityProperty { }
+public sealed interface EntityProperty permits EntityProperty.BooleanProperty, EntityProperty.IntProperty, EntityProperty.FloatProperty, EntityProperty.EnumProperty {
 
-    record IntProperty(String identifier, int minValue, int maxValue) implements EntityProperty { }
+    record BooleanProperty(String identifier) implements EntityProperty {
+    }
 
-    record FloatProperty(String identifier, float minValue, float maxValue) implements EntityProperty { }
+    record IntProperty(String identifier, int minValue, int maxValue) implements EntityProperty {
+    }
 
-    record EnumProperty(String identifier, String[] possibleValues) implements EntityProperty { }
+    record FloatProperty(String identifier, float minValue, float maxValue) implements EntityProperty {
+    }
+
+    record EnumProperty(String identifier, List<String> possibleValues) implements EntityProperty {
+
+        public EnumProperty {
+            possibleValues = List.copyOf(possibleValues);
+        }
+    }
 
 }

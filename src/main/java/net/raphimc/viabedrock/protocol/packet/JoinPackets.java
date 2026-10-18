@@ -301,7 +301,7 @@ public final class JoinPackets {
                 wrapper.read(BedrockTypes.STRING); // multiplayer correlation id
                 final boolean inventoryServerAuthoritative = wrapper.read(Types.BOOLEAN); // server authoritative inventories
                 final String serverEngine = wrapper.read(BedrockTypes.STRING); // server engine
-                wrapper.read(BedrockTypes.NETWORK_TAG); // player property data
+                wrapper.user().get(EntityPropertyTracker.class).addFromTag(wrapper.read(BedrockTypes.NETWORK_TAG), "minecraft:player"); // player property data
                 wrapper.read(BedrockTypes.LONG_LE); // block registry checksum
                 wrapper.read(BedrockTypes.UUID); // world template id
                 wrapper.read(Types.BOOLEAN); // client side generation

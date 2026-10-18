@@ -17,14 +17,17 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.libs.fastutil.objects.Object2ObjectOpenHashMap;
+import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.api.model.entity.properties.EntityPropertyList;
 
 public class EntityPropertyTracker extends StoredObject {
 
-    Object2ObjectOpenHashMap<String, EntityPropertyList> entities = new Object2ObjectOpenHashMap<>();
+    private final Object2ObjectOpenHashMap<String, EntityPropertyList> entities = new Object2ObjectOpenHashMap<>();
 
     public EntityPropertyTracker(final UserConnection user) {
         super(user);
@@ -32,6 +35,23 @@ public class EntityPropertyTracker extends StoredObject {
 
     public void addEntity(final String entityId, final EntityPropertyList properties) {
         this.entities.put(entityId, properties);
+    }
+
+    public boolean addFromTag(final Tag tag, final String fallbackType) {
+        if (!(tag instanceof CompoundTag definitions)) {
+            return false;
+        }
+        final String declaredType = definitions.getString("type");
+        final String type = declaredType != null ? declaredType : fallbackType;
+        if (type == null || type.isBlank()) {
+            return false;
+        }
+        final EntityPropertyList properties = EntityPropertyList.fromTag(definitions).orElse(null);
+        if (properties == null) {
+            return false;
+        }
+        this.addEntity(Key.namespaced(type), properties);
+        return true;
     }
 
     public EntityPropertyList getEntityProperties(final String entityId) {

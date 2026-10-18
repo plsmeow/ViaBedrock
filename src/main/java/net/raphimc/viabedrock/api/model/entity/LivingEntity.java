@@ -72,11 +72,11 @@ public class LivingEntity extends Entity {
     public final void sendAttribute(final String name) {
         final EntityAttribute attribute = this.attributes.get(name);
         if (attribute != null) {
-            this.updateAttributes(new EntityAttribute[]{attribute});
+            this.updateAttributes(attribute);
         }
     }
 
-    public final void updateAttributes(final EntityAttribute[] attributes) {
+    public final void updateAttributes(final EntityAttribute... attributes) {
         final PacketWrapper updateAttributes = PacketWrapper.create(ClientboundPackets26_3.UPDATE_ATTRIBUTES, this.user);
         this.updateAttributes(attributes, updateAttributes);
         updateAttributes.send(BedrockProtocol.class);

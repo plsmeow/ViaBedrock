@@ -83,6 +83,7 @@ public class BedrockProtocol
         ClientboundBedrockPackets.AVAILABLE_COMMANDS,
         ClientboundBedrockPackets.SYNC_WORLD_CLOCKS,
         ClientboundBedrockPackets.VOXEL_SHAPES,
+        ClientboundBedrockPackets.SYNC_ENTITY_PROPERTY,
         ClientboundBedrockPackets.START_GAME
     );
 

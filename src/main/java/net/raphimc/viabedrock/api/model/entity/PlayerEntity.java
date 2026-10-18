@@ -27,6 +27,8 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.java.PlayerTeamMethod;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.TeamCollisionRule;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.TeamVisibility;
@@ -43,6 +45,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class PlayerEntity extends LivingEntity {
 
     protected PlayerAbilities abilities;
+
+    private boolean crawling;
 
     public PlayerEntity(final UserConnection user, final long runtimeId, final int javaId, final UUID javaUuid, final PlayerAbilities abilities) {
         super(user, abilities.entityUniqueId(), runtimeId, "minecraft:player", javaId, javaUuid, EntityTypes26_3.PLAYER);
@@ -67,14 +71,19 @@ public class PlayerEntity extends LivingEntity {
 
     public final void updateName(final String name) {
         this.setName(name);
+        this.updateNameTag();
+    }
 
+    private void updateNameTag() {
+        final EntityData metadata = this.entityData.get(ActorDataIds.NAME);
+        final String displayName = metadata == null ? this.name : metadata.value();
         final PacketWrapper setPlayerTeam = PacketWrapper.create(ClientboundPackets26_3.SET_PLAYER_TEAM, this.user);
         setPlayerTeam.write(Types.STRING, "vb_" + this.javaId); // team name
         setPlayerTeam.write(Types.BYTE, (byte) PlayerTeamMethod.CHANGE.ordinal()); // mode
         setPlayerTeam.write(Types.TAG, TextUtil.stringToNbt("vb_" + this.javaId)); // display name
-        setPlayerTeam.write(Types.TAG, TextUtil.stringToNbt(name, this.user)); // prefix
+        setPlayerTeam.write(Types.TAG, TextUtil.stringToNbt(displayName, this.user)); // prefix
         setPlayerTeam.write(Types.TAG, TextUtil.stringToNbt("")); // suffix
-        setPlayerTeam.write(Types.VAR_INT, TeamVisibility.ALWAYS.ordinal()); // name tag visibility
+        setPlayerTeam.write(Types.VAR_INT, (displayName.isEmpty() ? TeamVisibility.NEVER : TeamVisibility.ALWAYS).ordinal()); // name tag visibility
         setPlayerTeam.write(Types.VAR_INT, TeamCollisionRule.NEVER.ordinal()); // collision rule
         setPlayerTeam.write(Types.BOOL_OPTIONAL_VAR_INT, null); // color
         setPlayerTeam.write(Types.BYTE, (byte) 3); // flags
@@ -112,6 +121,36 @@ public class PlayerEntity extends LivingEntity {
 
     public void setAbilities(final PlayerAbilities abilities) {
         this.abilities = abilities;
+    }
+
+    @Override
+    protected boolean translateEntityData(final ActorDataIds id, final EntityData entityData, final List<EntityData> javaEntityData) {
+        final boolean translated = super.translateEntityData(id, entityData, javaEntityData);
+        if (id == ActorDataIds.NAME) {
+            this.updateNameTag();
+        }
+        return translated;
+    }
+
+    @Override
+    protected void finishEntityDataUpdate(final List<EntityData> javaEntityData) {
+        final var flags = this.entityFlags();
+        final boolean crawling = flags.contains(ActorFlags.CRAWLING);
+        final boolean nativeFlagsKnown = this.entityData.containsKey(ActorDataIds.RESERVED_0)
+                || this.entityData.containsKey(ActorDataIds.RESERVED_092);
+        if (!(this instanceof ClientPlayerEntity) && nativeFlagsKnown || crawling || this.crawling) {
+            // Remote avatars do not derive their pose from Java's shared flags.
+            // Java uses pose 3 for the short crawling body. Its swimming flag still
+            // comes only from native SWIMMING, which controls different physics.
+            final int pose = crawling || flags.contains(ActorFlags.SWIMMING) ? 3
+                    : flags.contains(ActorFlags.GLIDING) ? 1
+                    : flags.contains(ActorFlags.SLEEPING) ? 2
+                    : flags.contains(ActorFlags.SNEAKING) ? 5 : 0;
+            final int index = this.getJavaEntityDataIndex(EntityDataFields.POSE);
+            javaEntityData.removeIf(data -> data.id() == index);
+            javaEntityData.add(new EntityData(index, VersionedTypes.V26_3.entityDataTypes().poseType, pose));
+        }
+        this.crawling = crawling;
     }
 
     @Override

@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StorableObject;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackStack;
 import net.raphimc.viabedrock.api.resourcepack.definition.*;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 
@@ -47,13 +48,14 @@ public class ResourcePackStorage implements StorableObject {
     private final RenderControllerDefinitions renderControllers;
 
     public ResourcePackStorage(final List<ResourcePack> resourcePacksTopToBottom) {
+        final List<ResourcePack> orderedPacks = ResourcePackStack.orderTopToBottom(resourcePacksTopToBottom);
         if (BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks() != null) { // null if ran from ResourcePackConverterTest
             this.packStackBottomToTop.addAll(BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks());
         }
-        for (int i = resourcePacksTopToBottom.size() - 1; i >= 0; i--) {
-            this.packStackBottomToTop.add(resourcePacksTopToBottom.get(i));
+        for (int i = orderedPacks.size() - 1; i >= 0; i--) {
+            this.packStackBottomToTop.add(orderedPacks.get(i));
         }
-        this.packStackTopToBottom.addAll(resourcePacksTopToBottom);
+        this.packStackTopToBottom.addAll(orderedPacks);
         if (BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks() != null) { // null if ran from ResourcePackConverterTest
             for (int i = BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks().size() - 1; i >= 0; i--) {
                 this.packStackTopToBottom.add(BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks().get(i));

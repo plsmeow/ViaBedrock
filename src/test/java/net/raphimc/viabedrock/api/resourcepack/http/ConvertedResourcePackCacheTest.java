@@ -166,6 +166,17 @@ class ConvertedResourcePackCacheTest {
     }
 
     @Test
+    void selectedSubpackChangesCacheIdentity() {
+        final InMemoryContent content = new InMemoryContent();
+        content.putString("manifest.json", "{\"format_version\":3,\"header\":{\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":\"1.0.0\",\"name\":\"test\"},\"subpacks\":[{\"folder_name\":\"a\"},{\"folder_name\":\"b\"}]}");
+        content.put("subpacks/a/assets/example", new byte[]{1});
+        content.put("subpacks/b/assets/example", new byte[]{2});
+        final ResourcePack source = new ResourcePack(content);
+
+        assertNotEquals(ConvertedResourcePackCache.fingerprint(List.of(source.selectSubpack("a"))), ConvertedResourcePackCache.fingerprint(List.of(source.selectSubpack("b"))));
+    }
+
+    @Test
     void sourceCacheDoesNotReuseAnotherAdvertisedContentIdentity() throws Exception {
         final UUID id = UUID.randomUUID();
         final InMemoryResourcePackProvider provider = new InMemoryResourcePackProvider();

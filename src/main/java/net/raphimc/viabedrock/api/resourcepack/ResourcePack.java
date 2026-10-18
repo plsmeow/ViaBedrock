@@ -22,6 +22,7 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.content.SubpackContent;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 
 import javax.crypto.Cipher;
@@ -38,8 +39,6 @@ import java.util.logging.Level;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
-// TODO: dependencies handling
-// TODO: subpack handling
 public class ResourcePack {
 
     private static final byte[] CONTENTS_JSON_ENCRYPTION_VERSION = new byte[]{(byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x00};
@@ -49,6 +48,8 @@ public class ResourcePack {
     private final Key key;
     private final String name;
     private final Content content;
+    private final List<Key> dependencies;
+    private final Set<String> subpacks;
 
     public ResourcePack(Content content) {
         try {
@@ -69,14 +70,11 @@ public class ResourcePack {
             }
             final JsonObject headerObj = manifestJson.getAsJsonObject("header");
             final UUID id = UUID.fromString(headerObj.get("uuid").getAsString());
-            final String version;
-            if (formatVersion >= 3) {
-                version = headerObj.get("version").getAsString();
-            } else {
-                version = StreamSupport.stream(headerObj.getAsJsonArray("version").spliterator(), false).map(JsonElement::getAsString).collect(Collectors.joining("."));
-            }
+            final String version = versionString(headerObj.get("version"));
             this.key = new Key(id, version);
             this.name = headerObj.get("name").getAsString();
+            this.dependencies = parseDependencies(manifestJson);
+            this.subpacks = parseSubpacks(manifestJson);
             /*if (formatVersion >= 2) { // Technically needed, but not feasible to implement currently
              *     final Semver minEngineVersion;
              *     if (formatVersion >= 3) {
@@ -92,6 +90,70 @@ public class ResourcePack {
         } catch (final Throwable e) {
             throw new RuntimeException("Failed to parse resource pack", e);
         }
+    }
+
+    private ResourcePack(final ResourcePack source, final Content content) {
+        this.key = source.key;
+        this.name = source.name;
+        this.dependencies = source.dependencies;
+        this.subpacks = source.subpacks;
+        this.content = content;
+    }
+
+    private static List<Key> parseDependencies(final JsonObject manifestJson) {
+        if (!manifestJson.has("dependencies")) {
+            return List.of();
+        }
+        return StreamSupport.stream(manifestJson.getAsJsonArray("dependencies").spliterator(), false)
+            .map(JsonElement::getAsJsonObject)
+            .filter(dependency -> dependency.has("uuid") && dependency.has("version")) // Script module dependencies have no UUID.
+            .map(dependency -> new Key(UUID.fromString(dependency.get("uuid").getAsString()), versionString(dependency.get("version"))))
+            .toList();
+    }
+
+    private static Set<String> parseSubpacks(final JsonObject manifestJson) {
+        if (!manifestJson.has("subpacks")) {
+            return Set.of();
+        }
+        return StreamSupport.stream(manifestJson.getAsJsonArray("subpacks").spliterator(), false)
+            .map(JsonElement::getAsJsonObject)
+            .map(subpack -> subpack.get("folder_name").getAsString())
+            .collect(Collectors.toUnmodifiableSet());
+    }
+
+    private static String versionString(final JsonElement version) {
+        if (version.isJsonArray()) {
+            return StreamSupport.stream(version.getAsJsonArray().spliterator(), false).map(JsonElement::getAsString).collect(Collectors.joining("."));
+        }
+        if (version.isJsonObject()) {
+            final JsonObject semver = version.getAsJsonObject();
+            final StringBuilder result = new StringBuilder()
+                .append(semver.get("major").getAsInt()).append('.')
+                .append(semver.get("minor").getAsInt()).append('.')
+                .append(semver.get("patch").getAsInt());
+            if (semver.has("preRelease")) {
+                result.append('-').append(semver.get("preRelease").getAsString());
+            }
+            if (semver.has("buildMeta")) {
+                result.append('+').append(semver.get("buildMeta").getAsString());
+            }
+            return result.toString();
+        }
+        return version.getAsString();
+    }
+
+    /** The empty name selects the root pack. Other names must match a manifest subpack's folder_name. */
+    public boolean hasSubpack(final String subpackName) {
+        return subpackName.isEmpty() || this.subpacks.contains(subpackName);
+    }
+
+    public boolean hasSubpacks() {
+        return !this.subpacks.isEmpty();
+    }
+
+    /** A name the manifest does not declare selects the root pack, so a server's stale selection cannot block the join. */
+    public ResourcePack selectSubpack(final String subpackName) {
+        return new ResourcePack(this, new SubpackContent(this.content, this.hasSubpack(subpackName) ? subpackName : ""));
     }
 
     public void decryptContent(final byte[] contentKey, final String expectedContentId) {
@@ -183,6 +245,10 @@ public class ResourcePack {
 
     public Content content() {
         return this.content;
+    }
+
+    public List<Key> dependencies() {
+        return this.dependencies;
     }
 
     public record Key(UUID id, String version) {

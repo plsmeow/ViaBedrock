@@ -52,6 +52,7 @@ import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import net.raphimc.viabedrock.protocol.model.ItemCooldown;
 import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
 import net.raphimc.viabedrock.protocol.model.ItemAirUseProperties;
+import net.raphimc.viabedrock.protocol.model.ItemArmorData;
 import net.raphimc.viabedrock.protocol.rewriter.item.BundleItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomAttachableResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomItemTextureResourceRewriter;
@@ -72,6 +73,7 @@ public class ItemRewriter extends StoredObject {
 
     private final Map<String, ItemAnimationData> animationData = new HashMap<>();
     private final Map<String, ItemAirUseProperties> airUseProperties = new HashMap<>();
+    private final Map<String, ItemArmorData> armorData = new HashMap<>();
 
     private final Map<String, ItemCooldown> cooldowns = new HashMap<>(Map.of(
             "minecraft:ender_pearl", new ItemCooldown("ender_pearl", 1F),
@@ -95,6 +97,14 @@ public class ItemRewriter extends StoredObject {
         ITEM_NBT_REWRITERS.put(CustomItemTags.BUNDLE, new BundleItemRewriter());
     }
 
+    public ItemArmorData armorData(final BedrockItem item) {
+        if (item.isEmpty()) {
+            return ItemArmorData.NONE;
+        }
+        final String identifier = this.items.inverse().get(item.identifier());
+        return this.armorData.getOrDefault(identifier, ItemArmorData.vanilla(identifier));
+    }
+
     public ItemRewriter(final UserConnection user, final ItemEntry[] itemEntries) {
         super(user);
 
@@ -107,6 +117,7 @@ public class ItemRewriter extends StoredObject {
             if (itemEntry.componentData() != null
                     && itemEntry.componentData().get("components") instanceof CompoundTag components) {
                 this.animationData.put(itemEntry.identifier(), ItemAnimationData.fromNetworkComponents(components));
+                this.armorData.put(itemEntry.identifier(), ItemArmorData.fromNetworkComponents(components));
                 final ItemCooldown cooldown = ItemCooldown.fromNetworkComponents(components);
                 if (cooldown != null) {
                     this.cooldowns.put(itemEntry.identifier(), cooldown);

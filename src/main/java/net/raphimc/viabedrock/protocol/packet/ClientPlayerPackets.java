@@ -163,6 +163,7 @@ public final class ClientPlayerPackets {
                         wrapper.write(Types.VAR_INT, 64); // sea level
                         wrapper.write(Types.BYTE, (byte) (RespawnKeepFlag.ATTRIBUTE_MODIFIERS.getBit() | RespawnKeepFlag.ENTITY_DATA.getBit())); // keep data mask
                         wrapper.send(BedrockProtocol.class);
+                        inventoryTracker.getArmorContainer().sendAttributes();
                         clientPlayer.sendAttribute("minecraft:health"); // Ensure health is synced
                         clientPlayer.setAbilities(clientPlayer.abilities()); // Java client always resets abilities on respawn. Resend them
                         PacketFactory.sendJavaGameEvent(wrapper.user(), GameEventType.LEVEL_CHUNKS_LOAD_START, 0F);

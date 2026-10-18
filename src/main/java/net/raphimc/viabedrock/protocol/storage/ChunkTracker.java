@@ -384,7 +384,9 @@ public class ChunkTracker extends StoredObject {
         }
 
         if (prevBlockState != blockState) {
-            if (BlockEntityRewriter.isBlockEntity(tag)) {
+            if (CustomBlockTags.ITEM_FRAME.equals(tag)) {
+                entityTracker.spawnItemFrame(blockPosition, blockStateRewriter.blockState(blockState));
+            } else if (BlockEntityRewriter.isBlockEntity(tag)) {
                 final BedrockBlockEntity bedrockBlockEntity = this.getBlockEntity(blockPosition);
                 BlockEntity javaBlockEntity = null;
                 if (bedrockBlockEntity != null) {
@@ -400,8 +402,6 @@ public class ChunkTracker extends StoredObject {
                 if (javaBlockEntity != null && javaBlockEntity.tag() != null) {
                     return new IntObjectImmutablePair<>(remappedBlockState, javaBlockEntity);
                 }
-            } else if (CustomBlockTags.ITEM_FRAME.equals(tag)) {
-                entityTracker.spawnItemFrame(blockPosition, blockStateRewriter.blockState(blockState));
             }
         }
 
@@ -525,9 +525,9 @@ public class ChunkTracker extends StoredObject {
                     this.transferPaletteData(layer0, remappedBlockPalette);
                 }
 
-                final String[] paletteIndexBlockStateTags = new String[remappedBlockPalette.size()];
-                for (int i = 0; i < remappedBlockPalette.size(); i++) {
-                    paletteIndexBlockStateTags[i] = blockStateRewriter.tag(remappedBlockPalette.idByIndex(i));
+                final String[] paletteIndexBlockStateTags = new String[layer0.size()];
+                for (int i = 0; i < layer0.size(); i++) {
+                    paletteIndexBlockStateTags[i] = blockStateRewriter.tag(layer0.idByIndex(i));
                 }
                 remappedBlockPalette.replaceIds(bedrockBlockState -> {
                     final int javaBlockState = blockStateRewriter.javaId(bedrockBlockState);
@@ -542,9 +542,12 @@ public class ChunkTracker extends StoredObject {
                 for (int y = 0; y < 16; y++) {
                     for (int z = 0; z < 16; z++) {
                         for (int x = 0; x < 16; x++) {
-                            final String tag = paletteIndexBlockStateTags[remappedBlockPalette.paletteIndexAt(remappedBlockPalette.index(x, y, z))];
+                            final String tag = paletteIndexBlockStateTags[layer0.paletteIndexAt(layer0.index(x, y, z))];
                             if (tag != null) {
-                                if (BlockEntityRewriter.isBlockEntity(tag)) {
+                                if (tag.equals(CustomBlockTags.ITEM_FRAME)) {
+                                    final BlockPosition position = new BlockPosition((chunk.getX() << 4) + x, this.minY + (idx << 4) + y, (chunk.getZ() << 4) + z);
+                                    this.user().get(EntityTracker.class).spawnItemFrame(position, blockStateRewriter.blockState(layer0.idAt(x, y, z)));
+                                } else if (BlockEntityRewriter.isBlockEntity(tag)) {
                                     final int absY = this.minY + (idx << 4) + y;
                                     final BlockPosition position = new BlockPosition((chunk.getX() << 4) + x, absY, (chunk.getZ() << 4) + z);
                                     final BedrockBlockEntity bedrockBlockEntity = chunk.getBlockEntityAt(position);
@@ -561,9 +564,6 @@ public class ChunkTracker extends StoredObject {
                                         final BlockEntity javaBlockEntity = new BlockEntityImpl(BlockEntity.pack(x, z), (short) absY, javaType, new CompoundTag());
                                         remappedChunk.blockEntities().add(javaBlockEntity);
                                     }
-                                } else if (tag.equals(CustomBlockTags.ITEM_FRAME)) {
-                                    final BlockPosition position = new BlockPosition((chunk.getX() << 4) + x, this.minY + (idx << 4) + y, (chunk.getZ() << 4) + z);
-                                    this.user().get(EntityTracker.class).spawnItemFrame(position, blockStateRewriter.blockState(layer0.idAt(x, y, z)));
                                 }
                             }
                         }

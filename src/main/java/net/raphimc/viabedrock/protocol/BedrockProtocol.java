@@ -37,6 +37,7 @@ import io.netty.buffer.ByteBufUtil;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.protocol.StatelessTransitionProtocol;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.packet.MapPackets;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayStatus;
@@ -96,6 +97,7 @@ public class BedrockProtocol extends StatelessTransitionProtocol<ClientboundBedr
         ClientPlayerPackets.register(this);
         OtherPlayerPackets.register(this);
         WorldPackets.register(this);
+        MapPackets.register(this);
         EntityPackets.register(this);
         HudPackets.register(this);
         InventoryPackets.register(this);

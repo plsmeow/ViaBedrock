@@ -28,7 +28,6 @@ import net.raphimc.viabedrock.api.util.RegistryUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
-import net.raphimc.viabedrock.protocol.storage.MapTracker;
 
 import java.util.logging.Level;
 
@@ -41,10 +40,6 @@ public final class ItemDataRewriter {
 
             if (bedrockTag.get("Damage") instanceof NumberTag durability) {
                 javaItem.dataContainer().set(StructuredDataKey.DAMAGE, durability.asInt());
-            }
-
-            if (bedrockTag.get("map_uuid") instanceof NumberTag uuidTag) {
-                javaItem.dataContainer().set(StructuredDataKey.MAP_ID, user.get(MapTracker.class).getJavaId(uuidTag.asLong()));
             }
 
             if (bedrockTag.get("ench") instanceof ListTag<?> enchantments) {

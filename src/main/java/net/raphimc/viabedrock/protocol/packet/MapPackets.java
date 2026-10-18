@@ -28,6 +28,8 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.MapTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.api.model.container.block.CartographyContainer;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayList;
@@ -133,6 +135,9 @@ public final class MapPackets {
                 icons.write(Types.STRING, MapDecorationsMessage.CHANNEL);
                 icons.write(MapDecorationsMessage.TYPE, new MapDecorationsMessage(maps.javaId(bedrockId), nativeDecorations));
                 icons.send(BedrockProtocol.class);
+            }
+            if (wrapper.user().get(InventoryTracker.class).getCurrentContainer() instanceof CartographyContainer cartography) {
+                cartography.refresh();
             }
             wrapper.write(Types.VAR_INT, maps.javaId(bedrockId));
             wrapper.write(Types.BYTE, mapData.javaScale());

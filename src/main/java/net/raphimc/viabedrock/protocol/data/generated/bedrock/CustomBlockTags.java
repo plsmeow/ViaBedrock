@@ -22,6 +22,7 @@ public class CustomBlockTags {
     public static final String COMPARATOR = "comparator";
     public static final String CONDUIT = "conduit";
     public static final String COPPER_GOLEM_STATUE = "copper_golem_statue";
+    public static final String CARTOGRAPHY_TABLE = "cartography_table";
     public static final String CRAFTER = "crafter";
     public static final String CREAKING_HEART = "creaking_heart";
     public static final String DAYLIGHT_DETECTOR = "daylight_detector";

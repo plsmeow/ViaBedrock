@@ -87,6 +87,7 @@ import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTextUtils;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.protocol.storage.CommandBlockSession;
 import net.raphimc.viabedrock.api.model.CommandBlockOpen;
+import net.raphimc.viabedrock.api.model.CartographyState;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.NativeStorageContainers;
@@ -323,6 +324,9 @@ public final class InventoryPackets {
         }
         final var screens = wrapper.user().get(PlayerInventoryScreenTracker.class);
         final boolean correlatedClose = container instanceof InventoryContainer && screens != null && screens.ownsClose();
+        if (container instanceof CartographyContainer cartography) {
+            cartography.closeNameDialog();
+        }
         inventoryTracker.setCurrentContainerClosed(serverInitiated);
         // A client-initiated close already dismissed its Java screen. Its acknowledgment
         // cannot close a later screen, but must still retire native state above.
@@ -649,6 +653,7 @@ public final class InventoryPackets {
                         container =
                                         new SmithingContainer(
                                                 wrapper.user(), containerId, title, containerPosition);
+                        case CARTOGRAPHY -> container = new CartographyContainer(wrapper.user(), containerId, title, containerPosition);
                         case LOOM -> container = new LoomContainer(wrapper.user(), containerId, title, containerPosition);
                         case STONECUTTER ->
                         container =
@@ -718,6 +723,13 @@ public final class InventoryPackets {
                     }
                     container.resolveBlockBinding();
                     inventoryTracker.setCurrentContainer(container, openContext);
+                    if (container instanceof CartographyContainer cartography) {
+                        cartography.sendState();
+                        if (!wrapper.user().get(ChannelStorage.class).hasChannel(CartographyState.CHANNEL)) {
+                            PacketFactory.sendJavaSystemChat(wrapper.user(), TextUtil.textComponentToNbt(
+                                    TextUtil.stringToTextComponent("Shift-right-click the cartography output slot to edit the map name.")));
+                        }
+                    }
 
                     wrapper.write(Types.VAR_INT, (int) containerId); // container id
                     final int javaMenuId = screenType == ContainerType.CONTAINER && container.javaSize() != 27
@@ -776,6 +788,13 @@ public final class InventoryPackets {
                     }
                     if (container != null && container.setItems(items)) {
                         container.markServerUpdate();
+                        if (container == inventoryTracker.getHudContainer()
+                                && inventoryTracker.getCurrentContainer() instanceof CartographyContainer cartography
+                                && items.length > 13) {
+                            cartography.setItems(new BedrockItem[]{items[12], items[13], BedrockItem.empty()});
+                            cartography.markServerUpdate();
+                            PacketFactory.sendJavaContainerSetContent(wrapper.user(), cartography);
+                        }
                         wrapper.user().get(InventoryRequestTracker.class)
                                 .handleAuthoritativeContent(container);
                         wrapper.user().get(InventoryRequestTracker.class)
@@ -957,6 +976,9 @@ public final class InventoryPackets {
                             .refreshCraftingOutput();
                     tracker.sendJavaUpdateRecipes(wrapper.user());
                     NativeCookingUiState.sendUpdate(wrapper.user());
+                    if (wrapper.user().get(InventoryTracker.class).getCurrentContainer() instanceof CartographyContainer cartography) {
+                        cartography.refresh();
+                    }
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.UNLOCKED_RECIPES,
@@ -1301,6 +1323,9 @@ public final class InventoryPackets {
                     if (wrapper.user().get(InventoryTracker.class).getCurrentContainer()
                             instanceof AnvilContainer anvil) {
                         anvil.setRenameText(name);
+                    } else if (wrapper.user().get(InventoryTracker.class).getCurrentContainer()
+                            instanceof CartographyContainer cartography) {
+                        cartography.setRenameText(name);
                     }
                 });
         protocol.registerServerbound(
@@ -1335,6 +1360,13 @@ public final class InventoryPackets {
                     final String id = wrapper.read(Types.STRING); // id
                     final CompoundTag payload =
                             (CompoundTag) wrapper.read(Types.CUSTOM_CLICK_ACTION_TAG); // payload
+                    if (id.startsWith(CartographyContainer.NAME_RESPONSE_PREFIX)) {
+                        wrapper.cancel();
+                        if (wrapper.user().get(InventoryTracker.class).getCurrentContainer() instanceof CartographyContainer cartography) {
+                            cartography.handleNameResponse(id, payload);
+                        }
+                        return;
+                    }
                     if (NpcDialoguePackets.handleResponse(wrapper, id, payload)) {
                         return;
                     }

@@ -125,6 +125,8 @@ public class ChunkTracker extends StoredObject {
     private int centerZ = 0;
     private int radius;
 
+    private final ChunkMappingDiagnostics mappingDiagnostics = new ChunkMappingDiagnostics(ViaBedrock.getPlatform().getLogger());
+
     public ChunkTracker(final UserConnection user, final Dimension dimension) {
         super(user);
         this.dimension = dimension;
@@ -340,7 +342,7 @@ public class ChunkTracker extends StoredObject {
         final int blockState0 = blockPalettes.get(0).idAt(sectionX, sectionY, sectionZ);
         int remappedBlockState = blockStateRewriter.javaId(blockState0);
         if (remappedBlockState == -1) {
-            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing block state: " + blockState0);
+            this.mappingDiagnostics.missingBlock(blockState0);
             remappedBlockState = ProtocolConstants.JAVA_AIR_ID;
         }
 
@@ -357,10 +359,10 @@ public class ChunkTracker extends StoredObject {
                     if (waterloggedBlockState != -1) {
                         remappedBlockState = waterloggedBlockState;
                     } else {
-                        ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing waterlogged block state: " + blockState0);
+                        this.mappingDiagnostics.missingWaterloggedBlock(blockState0);
                     }
                 } else {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Invalid layer 2 block state. L1: " + blockState0 + ", L2: " + blockState1);
+                    this.mappingDiagnostics.invalidSecondaryLayer(blockState0, blockState1);
                 }
             }
         }
@@ -1418,7 +1420,7 @@ public class ChunkTracker extends StoredObject {
                     if (javaBlockState != -1) {
                         return javaBlockState;
                     } else {
-                        ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing block state: " + bedrockBlockState);
+                        this.mappingDiagnostics.missingBlock(bedrockBlockState);
                         return ProtocolConstants.JAVA_AIR_ID;
                     }
                 });
@@ -1478,10 +1480,10 @@ public class ChunkTracker extends StoredObject {
                                         if (waterloggedBlockState != -1) {
                                             remappedBlockPalette.setIdAt(x, y, z, waterloggedBlockState);
                                         } else {
-                                            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing waterlogged block state: " + blockState0);
+                                            this.mappingDiagnostics.missingWaterloggedBlock(blockState0);
                                         }
                                     } else {
-                                        ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Invalid layer 2 block state. L1: " + blockState0 + ", L2: " + blockState1);
+                                        this.mappingDiagnostics.invalidSecondaryLayer(blockState0, blockState1);
                                     }
                                 }
                             }

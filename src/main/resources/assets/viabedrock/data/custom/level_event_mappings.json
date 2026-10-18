@@ -148,7 +148,7 @@
   "ParticlesBreakingEgg": "PARTICLES_EGG_CRACK",
   "ParticleDestroyEgg": "PARTICLES_WATER_EVAPORATING",
   "ParticlesEvaporateWater": "PARTICLES_WATER_EVAPORATING",
-  "ParticlesDestroyBlockNoSound": "PARTICLES_AND_SOUND_BRUSH_BLOCK_COMPLETE",
+  "ParticlesDestroyBlockNoSound": "PARTICLES_DESTROY_BLOCK_NO_SOUND",
   "ParticlesKnockbackRoar": {
     "particle": "minecraft:poof",
     "speed": 0.25,

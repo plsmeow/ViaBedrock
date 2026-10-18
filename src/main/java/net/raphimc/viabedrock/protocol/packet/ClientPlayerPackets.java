@@ -399,6 +399,7 @@ public final class ClientPlayerPackets {
 
             switch (action) {
                 case START_DESTROY_BLOCK -> {
+                    wrapper.user().get(BlockInteractionSoundTracker.class).startMining(position);
                     clientPlayer.sendSwingPacketToServer();
                     clientPlayer.cancelNextSwingPacket();
                     clientPlayer.setBlockBreakingInfo(new ClientPlayerEntity.BlockBreakingInfo(position, direction));
@@ -410,10 +411,12 @@ public final class ClientPlayerPackets {
                 }
                 case CHANGE_DESTROY_DIRECTION -> updateDestroyDirection(clientPlayer, position, direction, gameSession.isBlockBreakingServerAuthoritative());
                 case ABORT_DESTROY_BLOCK -> {
+                    wrapper.user().get(BlockInteractionSoundTracker.class).stopMining(position);
                     clientPlayer.setBlockBreakingInfo(null);
                     clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, 0/*TODO: Figure this value out*/));
                 }
                 case STOP_DESTROY_BLOCK -> {
+                    wrapper.user().get(BlockInteractionSoundTracker.class).stopMining(position);
                     clientPlayer.cancelNextSwingPacket();
                     clientPlayer.setBlockBreakingInfo(null);
 

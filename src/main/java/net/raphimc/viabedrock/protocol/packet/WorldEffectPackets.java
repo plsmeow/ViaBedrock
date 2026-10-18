@@ -31,6 +31,7 @@ import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.SoundPlaybackMessage;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.resourcepack.definition.SoundDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
@@ -56,6 +57,8 @@ import net.raphimc.viabedrock.protocol.model.PlaySound;
 import net.raphimc.viabedrock.protocol.model.SoundUpdate;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker;
+import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker.BreakSoundSource;
 import net.raphimc.viabedrock.protocol.storage.BreakingTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
@@ -162,8 +165,17 @@ public final class WorldEffectPackets {
             final String entityIdentifier = wrapper.read(BedrockTypes.STRING); // entity identifier
             final boolean isBabyMob = wrapper.read(Types.BOOLEAN); // is baby mob
             final boolean isGlobal = wrapper.read(Types.BOOLEAN); // is global sound
-            wrapper.read(BedrockTypes.LONG_LE); // entity unique id
+            final long actorUniqueId = wrapper.read(BedrockTypes.LONG_LE); // entity unique id
             wrapper.read(BedrockTypes.OPTIONAL_POSITION_3F); // fire at position
+
+            final BlockInteractionSoundTracker soundTracker = wrapper.user().get(BlockInteractionSoundTracker.class);
+            final ClientPlayerEntity localPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
+            if (!isGlobal && (soundTracker.consumeLocallyPlayed(soundEvent, position)
+                    || localPlayer != null && soundTracker.isLocallyPlayedMiningSound(soundEvent, position,
+                    actorUniqueId, localPlayer.uniqueId()))) {
+                wrapper.cancel();
+                return;
+            }
 
             final boolean globalSound = isGlobal || Float.isNaN(position.x()) || Float.isNaN(position.y()) || Float.isNaN(position.z());
             if (soundEvent.startsWith("record.") && !globalSound) {
@@ -192,23 +204,8 @@ public final class WorldEffectPackets {
                     final float pitch = (float) Math.pow(2D, (double) (key - 12) / 12);
                     configuredSound = new SoundDefinitions.ConfiguredSound(noteBlockSound, 1F, 1F, pitch, pitch);
                 }
-                case "place" -> {
-                    // TODO: Mixin in VFP and a setting, Block place sounds are sent by the server
-                    wrapper.cancel();
-                    return;
-                }
-                // TODO: I suspect block break sounds are sent by the server as well
                 default -> {
                     configuredSound = tryFindSound(wrapper.user(), soundEvent, data, entityIdentifier, isBabyMob);
-                    if (configuredSound == null) { // Fallback for some special handled sounds
-                        /*switch (soundEvent) {
-                         *     case AmbientBaby, MobWarningBaby, HurtBaby, DeathBaby, StepBaby -> {
-                         *         final SharedTypes_Legacy_LevelSoundEvent soundEventAdult = EnumUtil.getEnumConstantOrNull(SharedTypes_Legacy_LevelSoundEvent.class, soundEvent.name().replace("Baby", ""));
-                         *         configuredSound = tryFindSound(wrapper.user(), soundEventAdult, data, entityIdentifier, true);
-                         *     }
-                         *     case AmbientInWater, AmbientInAir -> configuredSound = tryFindSound(wrapper.user(), SharedTypes_Legacy_LevelSoundEvent.Ambient, data, entityIdentifier, isBabyMob);
-                         * }*/
-                    }
                     if (configuredSound == null) {
                         if (LEVEL_SOUND_DEBUG_LOG) {
                             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing level sound event mapping for " + soundEvent + " with entity identifier '" + entityIdentifier + "' and data " + data);
@@ -221,6 +218,11 @@ public final class WorldEffectPackets {
             final BedrockMappingData.JavaSound javaSound = BedrockProtocol.MAPPINGS.getBedrockToJavaSounds().get(configuredSound.sound());
             if (javaSound == null) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock sound: " + configuredSound.sound());
+                wrapper.cancel();
+                return;
+            }
+            if (!globalSound && "break".equals(soundEvent)
+                    && soundTracker.isDuplicateBreakSound(position, data, BreakSoundSource.LEVEL_SOUND_EVENT)) {
                 wrapper.cancel();
                 return;
             }
@@ -306,6 +308,11 @@ public final class WorldEffectPackets {
                 wrapper.cancel();
                 return;
             }
+            if (levelEvent == LevelEvent.SoundOpenDoor
+                    && wrapper.user().get(BlockInteractionSoundTracker.class).consumeLocallyPlayedDoorEvent(position)) {
+                wrapper.cancel();
+                return;
+            }
             switch (levelEvent) {
                 case ParticleSoundGuardianGhost -> {
                     PacketFactory.sendJavaGameEvent(wrapper.user(), GameEventType.GUARDIAN_ELDER_EFFECT, 1F);
@@ -364,7 +371,12 @@ public final class WorldEffectPackets {
                         }
                     }
                     if (levelEventMapping instanceof BedrockMappingData.JavaLevelEvent javaLevelEvent) {
-                        wrapper.write(Types.INT, javaLevelEvent.levelEvent().getValue()); // event id
+                        final boolean duplicateBreakSound = levelEvent == LevelEvent.ParticlesDestroyBlock
+                                && wrapper.user().get(BlockInteractionSoundTracker.class)
+                                .isDuplicateBreakSound(position, data, BreakSoundSource.LEVEL_EVENT);
+                        wrapper.write(Types.INT, duplicateBreakSound
+                                ? net.raphimc.viabedrock.protocol.data.enums.java.LevelEvent.PARTICLES_DESTROY_BLOCK_NO_SOUND.getValue()
+                                : javaLevelEvent.levelEvent().getValue()); // event id
                         wrapper.write(Types.BLOCK_POSITION1_14, new BlockPosition(MathUtil.floor(position.x()), MathUtil.floor(position.y()), MathUtil.floor(position.z()))); // position
                         wrapper.write(Types.INT, switch (levelEvent) {
                             case ParticlesShoot, ParticlesShootWhiteSmoke -> switch (data % 9) {

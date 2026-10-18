@@ -48,6 +48,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.PlayerActionAction;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -285,8 +286,16 @@ public final class InteractionPackets {
                 PacketFactory.sendJavaBlockChangedAck(wrapper.user(), sequence);
                 return;
             }
+            final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
+            wrapper.user().get(BlockInteractionSoundTracker.class).recordInteraction(position,
+                    BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(chunkTracker.getJavaBlockState(position)));
             final BlockPosition placedPosition = insideBlock ? position : position.getRelative(direction.blockFace());
-            wrapper.user().get(ChunkTracker.class).trackBlockPrediction(sequence, position, placedPosition);
+            final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
+            final BedrockItem usedItem = inventoryTracker.getInventoryContainer().getSelectedHotbarItem();
+            if (usedItem.blockRuntimeId() != 0) {
+                wrapper.user().get(BlockInteractionSoundTracker.class).recordPlacement(position, placedPosition);
+            }
+            chunkTracker.trackBlockPrediction(sequence, position, placedPosition);
             sendUseItemOnBlock(wrapper.user(), position, faceInt, clickPosition, insideBlock);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.INVENTORY_TRANSACTION, null, wrapper -> {

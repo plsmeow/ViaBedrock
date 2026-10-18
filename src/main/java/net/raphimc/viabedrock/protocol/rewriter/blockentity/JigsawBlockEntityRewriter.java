@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.rewriter.blockentity;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntity;
@@ -37,6 +38,8 @@ public class JigsawBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
         this.copy(bedrockTag, javaTag, "target_pool", "pool", StringTag.class);
         this.copy(bedrockTag, javaTag, "final_state", StringTag.class);
         this.copy(bedrockTag, javaTag, "joint", StringTag.class);
+        this.copy(bedrockTag, javaTag, "selection_priority", IntTag.class);
+        this.copy(bedrockTag, javaTag, "placement_priority", IntTag.class);
 
         return new BlockEntityImpl(bedrockBlockEntity.packedXZ(), bedrockBlockEntity.y(), -1, javaTag);
     }

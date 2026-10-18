@@ -157,7 +157,8 @@ public class ItemRewriter extends StoredObject {
                 final Map<Integer, BedrockMappingData.JavaItemMapping> metaItemMappings = BedrockProtocol.MAPPINGS.getBedrockToJavaMetaItems().get(identifier);
                 if (metaItemMappings != null) {
                     if (!metaItemMappings.containsKey(meta)) {
-                        if (metaItemMappings.size() != 1 || meta != 0) {
+                        if ((metaItemMappings.size() != 1 || meta != 0)
+                                && !ItemDataRewriter.hasNativeAuxiliaryValue(identifier, meta)) {
                             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing meta: " + meta + " for item: " + identifier);
                         }
                         javaItemMapping = metaItemMappings.get(null);
@@ -174,8 +175,7 @@ public class ItemRewriter extends StoredObject {
         if (javaItemMapping != null) {
             final StructuredDataContainer data = ProtocolConstants.createStructuredDataContainer();
             if (javaItemMapping.overrideTag() != null) {
-                // javaTag.setValue(this.overrideTag.copy().getValue());
-                // TODO: Update: Fix this
+                ItemDataRewriter.applyJavaOverride(javaItemMapping.overrideTag(), data, BedrockProtocol.MAPPINGS.getJavaRegistries());
             }
             if (javaItemMapping.name() != null) {
                 final ResourcePackStorage resourcePackStorage = this.user().get(ResourcePackStorage.class);
@@ -225,7 +225,7 @@ public class ItemRewriter extends StoredObject {
             }
         }
 
-        ItemDataRewriter.handleItem(this.user(), bedrockItem, bedrockTag, javaItem);
+        ItemDataRewriter.handleItem(this.user(), identifier, bedrockItem, bedrockTag, javaItem);
 
         final String tag = BedrockProtocol.MAPPINGS.getBedrockCustomItemTags().get(identifier);
         if (ITEM_NBT_REWRITERS.containsKey(tag)) {

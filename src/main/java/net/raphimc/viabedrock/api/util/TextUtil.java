@@ -22,12 +22,15 @@ import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.libs.gson.JsonElement;
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.mcstructs.text.Style;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.TextFormatting;
 import com.viaversion.viaversion.libs.mcstructs.text.serializer.LegacyStringDeserializer;
 import com.viaversion.viaversion.libs.mcstructs.text.utils.TextUtils;
 import net.lenni0451.mcstructs_bedrock.text.BedrockTextFormatting;
+import net.lenni0451.mcstructs_bedrock.text.components.TranslationBedrockComponent;
+import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerializer;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 import java.util.EnumSet;
@@ -54,6 +57,28 @@ public final class TextUtil {
             throw new IllegalArgumentException("Unhandled BedrockTextFormatting: " + f);
         }
     }).orElse(null);
+
+    /** Resolve item rawtext while keeping ordinary and malformed text literal. */
+    public static String resolveRawText(final String value, final Function<String, String> translator) {
+        if (!value.stripLeading().startsWith("{")) {
+            return value;
+        }
+        try {
+            final var parsed = JsonParser.parseString(value);
+            if (!parsed.isJsonObject() || !parsed.getAsJsonObject().has("rawtext")) {
+                return value;
+            }
+            final var root = BedrockComponentSerializer.deserialize(value);
+            root.forEach(component -> {
+                if (component instanceof TranslationBedrockComponent translation) {
+                    translation.setTranslator(translator);
+                }
+            });
+            return root.asString();
+        } catch (final RuntimeException malformed) {
+            return value;
+        }
+    }
 
     public static String stringToJson(final String text) {
         return textComponentToJson(stringToTextComponent(text));

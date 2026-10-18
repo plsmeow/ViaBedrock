@@ -313,6 +313,10 @@ public final class MultiStatePackets {
             if (channels.contains(ViaBedrockUtilityInterface.CONFIRM_CHANNEL)) {
                 ViaBedrockUtilityInterface.confirmPresence(wrapper.user());
             }
+            if (channels.contains(net.raphimc.viabedrock.api.model.NativeProjectileOwnerMessage.CHANNEL)
+                    && wrapper.user().has(net.raphimc.viabedrock.protocol.storage.EntityTracker.class)) {
+                wrapper.user().get(net.raphimc.viabedrock.protocol.storage.EntityTracker.class).references().sendProjectileSnapshots(wrapper.user());
+            }
         }
     };
 

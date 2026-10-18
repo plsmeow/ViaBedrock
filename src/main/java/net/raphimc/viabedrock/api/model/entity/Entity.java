@@ -51,6 +51,7 @@ import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import java.math.BigInteger;
 import java.util.*;
 import java.util.logging.Level;
+import static net.raphimc.viabedrock.protocol.storage.EntityTracker.removeEntityReferences;
 
 public class Entity {
 
@@ -150,6 +151,7 @@ public class Entity {
             bossEvent.write(Types.VAR_INT, BossEventOperationType.REMOVE.ordinal()); // operation
             bossEvent.send(BedrockProtocol.class);
         }
+        removeEntityReferences(this.user, this);
     }
 
     public final void updateEntityData(final EntityData[] entityData) {

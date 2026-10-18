@@ -143,6 +143,7 @@ public final class OtherPlayerPackets {
             wrapper.write(Types.VAR_INT, 0); // data
             wrapper.send(BedrockProtocol.class);
             wrapper.cancel();
+            entityTracker.entitySpawned(entity);
 
             final PacketWrapper setEquipment = PacketWrapper.create(ClientboundPackets26_3.SET_EQUIPMENT, wrapper.user());
             setEquipment.write(Types.VAR_INT, entity.javaId()); // entity id

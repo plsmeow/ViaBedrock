@@ -200,9 +200,10 @@ public final class EntityPackets {
             wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().x())); // pitch
             wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().y())); // yaw
             wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().z())); // head yaw
-            wrapper.write(Types.VAR_INT, 0); // data
+            wrapper.write(Types.VAR_INT, entityTracker.references().projectileSpawnData(entity, entityData)); // data
             wrapper.send(BedrockProtocol.class);
             wrapper.cancel();
+            entityTracker.entitySpawned(entity);
 
             if (entity instanceof LivingEntity livingEntity) {
                 livingEntity.updateAttributes(attributes);
@@ -241,6 +242,7 @@ public final class EntityPackets {
             wrapper.write(Types.VAR_INT, 0); // data
             wrapper.send(BedrockProtocol.class);
             wrapper.cancel();
+            entityTracker.entitySpawned(entity);
 
             final List<EntityData> javaEntityData = new ArrayList<>();
             entity.updateEntityData(entityData, javaEntityData);
@@ -476,6 +478,7 @@ public final class EntityPackets {
             wrapper.write(Types.VAR_INT, direction.verticalId()); // data
             wrapper.send(BedrockProtocol.class);
             wrapper.cancel();
+            entityTracker.entitySpawned(entity);
 
             final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_DATA, wrapper.user());
             setEntityData.write(Types.VAR_INT, entity.javaId()); // entity id

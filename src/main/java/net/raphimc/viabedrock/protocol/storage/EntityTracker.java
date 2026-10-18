@@ -61,6 +61,8 @@ import java.util.logging.Level;
 
 public class EntityTracker extends StoredObject {
 
+    private final EntityReferenceTracker references = new EntityReferenceTracker(this::getEntityByUid);
+
     private final AtomicInteger idCounter = new AtomicInteger(2);
 
     private boolean nativeActorsJoined;
@@ -406,6 +408,23 @@ public class EntityTracker extends StoredObject {
             return null;
         }
         return this.entities.get(uniqueId.longValue());
+    }
+
+    public EntityReferenceTracker references() {
+        return this.references;
+    }
+
+    public void entitySpawned(final Entity entity) {
+        EntityReferenceTracker.sendUpdates(this.user(), this.references.actorSpawned(entity));
+    }
+
+    public static void removeEntityReferences(final UserConnection user, final Entity entity) {
+        if (user != null) {
+            final EntityTracker tracker = user.get(EntityTracker.class);
+            if (tracker != null) {
+                EntityReferenceTracker.sendUpdates(user, tracker.references.actorRemoved(entity));
+            }
+        }
     }
 
     public Entity getEntityByUid(final long uniqueId) {

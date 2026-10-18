@@ -45,21 +45,30 @@ import java.util.function.Function;
 
 public final class TextUtil {
 
-    private static final Function<Character, TextFormatting> BEDROCK_FORMATTING_RESOLVER = c -> Optional.ofNullable(BedrockTextFormatting.getByCode(c)).map(f -> {
-        if (f.isColor()) {
-            return new TextFormatting(f.getRgbValue());
-        } else if (f.equals(BedrockTextFormatting.OBFUSCATED)) {
-            return TextFormatting.OBFUSCATED;
-        } else if (f.equals(BedrockTextFormatting.BOLD)) {
-            return TextFormatting.BOLD;
-        } else if (f.equals(BedrockTextFormatting.ITALIC)) {
-            return TextFormatting.ITALIC;
-        } else if (f.equals(BedrockTextFormatting.RESET)) {
-            return TextFormatting.RESET;
-        } else {
-            throw new IllegalArgumentException("Unhandled BedrockTextFormatting: " + f);
+    private static final Function<Character, TextFormatting> BEDROCK_FORMATTING_RESOLVER = c -> {
+        if (Character.toLowerCase(c) == 'w') {
+            return new TextFormatting(0x8CB3FF);
         }
-    }).orElse(null);
+        return Optional.ofNullable(BedrockTextFormatting.getByCode(c)).map(f -> {
+            if (f.isColor()) {
+                return new TextFormatting(switch (f) {
+                        case MINECOIN_GOLD -> 0xDED605;
+                        case MATERIAL_EMERALD -> 0x11A036;
+                        default -> f.getRgbValue();
+                    });
+            } else if (f.equals(BedrockTextFormatting.OBFUSCATED)) {
+                return TextFormatting.OBFUSCATED;
+            } else if (f.equals(BedrockTextFormatting.BOLD)) {
+                return TextFormatting.BOLD;
+            } else if (f.equals(BedrockTextFormatting.ITALIC)) {
+                return TextFormatting.ITALIC;
+            } else if (f.equals(BedrockTextFormatting.RESET)) {
+                return TextFormatting.RESET;
+            } else {
+                throw new IllegalArgumentException("Unhandled BedrockTextFormatting: " + f);
+            }
+        }).orElse(null);
+    };
 
     /** Resolve item rawtext while keeping ordinary and malformed text literal. */
     public static String resolveRawText(final String value, final Function<String, String> translator) {

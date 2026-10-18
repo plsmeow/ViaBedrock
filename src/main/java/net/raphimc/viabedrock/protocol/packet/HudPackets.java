@@ -129,6 +129,7 @@ public final class HudPackets {
                     for (UUID uuid : uuidsToRemove) {
                         final Pair<Long, String> entry = playerListStorage.removePlayer(uuid);
                         if (entry != null) {
+                            wrapper.user().get(PlayerWaypointTracker.class).remove(uuid);
                             removeNames.add(entry.value());
                             final Pair<ScoreboardObjective, ScoreboardEntry> scoreboardEntry = scoreboardTracker.getEntryForPlayer(entry.key());
                             if (scoreboardEntry != null) {

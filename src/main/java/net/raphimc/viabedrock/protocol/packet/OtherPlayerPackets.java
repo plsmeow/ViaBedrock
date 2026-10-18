@@ -38,6 +38,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PositionMode;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerLocationPacketType;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.PlayerInfoUpdateAction;
@@ -52,6 +53,7 @@ import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerWaypointTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.UUID;
@@ -60,6 +62,28 @@ import java.util.logging.Level;
 public final class OtherPlayerPackets {
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.LOCATOR_BAR, null, wrapper -> {
+            wrapper.cancel();
+            wrapper.user().get(PlayerWaypointTracker.class).applyLocatorUpdates(wrapper.read(BedrockTypes.LOCATOR_BAR));
+        });
+        protocol.registerClientbound(ClientboundBedrockPackets.PLAYER_LOCATION, null, wrapper -> {
+            wrapper.cancel();
+            final PlayerLocation location = readPlayerLocation(wrapper);
+            if (location == null) {
+                return;
+            }
+            final var player = wrapper.user().get(PlayerListStorage.class).getPlayer(location.uniqueId());
+            if (player == null) {
+                return;
+            }
+
+            final PlayerWaypointTracker waypoints = wrapper.user().get(PlayerWaypointTracker.class);
+            if (location.position() != null) {
+                waypoints.update(player.key(), location.uniqueId(), location.position());
+            } else {
+                waypoints.remove(player.key());
+            }
+        });
         protocol.registerClientbound(ClientboundBedrockPackets.ADD_PLAYER, ClientboundPackets26_3.ADD_ENTITY, wrapper -> {
             final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);
             final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
@@ -210,7 +234,21 @@ public final class OtherPlayerPackets {
         });
     }
 
+    static PlayerLocation readPlayerLocation(final PacketWrapper wrapper) {
+        final long uniqueId = wrapper.read(BedrockTypes.VAR_LONG); // target actor unique id
+        final int variant = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+        final PlayerLocationPacketType type = PlayerLocationPacketType.getByValue(wrapper.read(BedrockTypes.VAR_INT));
+        if (type == null || variant != type.getValue()) {
+            return null;
+        }
+        return new PlayerLocation(uniqueId, type == PlayerLocationPacketType.PLAYER_LOCATION_COORDINATES
+            ? wrapper.read(BedrockTypes.POSITION_3F) : null);
+    }
+
     private OtherPlayerPackets() {
+    }
+
+    record PlayerLocation(long uniqueId, Position3f position) {
     }
 
 }

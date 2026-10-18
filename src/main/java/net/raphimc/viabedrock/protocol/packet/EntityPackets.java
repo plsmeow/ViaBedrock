@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.google.common.collect.Lists;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
@@ -35,6 +36,8 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -57,6 +60,7 @@ import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
 import net.raphimc.viabedrock.protocol.model.*;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityPropertyTracker;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -90,7 +94,43 @@ public final class EntityPackets {
         moveVehicle.send(BedrockProtocol.class);
     }
 
+    private static void sendAnimation(final UserConnection user,
+                                      final AnimateEntity animation, final List<NativeAnimationMessage.Target> targets) {
+        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        payload.write(Types.STRING, NativeAnimationMessage.CHANNEL);
+        payload.write(NativeAnimationMessage.TYPE, new NativeAnimationMessage(animation.command(), targets));
+        payload.send(BedrockProtocol.class);
+    }
+
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.ANIMATE_ENTITY, null, wrapper -> {
+            wrapper.cancel();
+            final AnimateEntity animation = wrapper.read(AnimateEntity.TYPE);
+            final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
+            final EntityTracker entities = wrapper.user().get(EntityTracker.class);
+            if (!channels.hasChannel(NativeAnimationMessage.CHANNEL) || !NativeActorMessage.hasStateChannel(channels::hasChannel)
+                    || !entities.nativeActorsJoined()) {
+                return;
+            }
+            final List<NativeAnimationMessage.Target> targets = new ArrayList<>();
+            for (final long id : animation.runtimeIds()) {
+                final Entity entity = entities.getEntityByRid(id);
+                if (entity == null) {
+                    continue;
+                }
+                entity.sendNativeActorSnapshot();
+                final var snapshot = entity.nativeActorSnapshot();
+                targets.add(new NativeAnimationMessage.Target(snapshot.uuid(), snapshot.lifetime(), snapshot.localPlayer()));
+                if (targets.size() == NativeAnimationMessage.MAX_TARGETS) {
+                    sendAnimation(wrapper.user(), animation, targets);
+                    targets.clear();
+                }
+            }
+            if (!targets.isEmpty()) {
+                sendAnimation(wrapper.user(), animation, targets);
+            }
+        });
+
         protocol.registerClientbound(ClientboundBedrockPackets.ADD_ENTITY, ClientboundPackets26_3.ADD_ENTITY, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
             final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);

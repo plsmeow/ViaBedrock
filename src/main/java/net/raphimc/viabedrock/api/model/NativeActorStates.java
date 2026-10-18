@@ -20,6 +20,7 @@ public final class NativeActorStates {
     private final Map<UUID, NativeShieldBlockingState> blocking = new HashMap<>();
     private final Map<UUID, NativeActorBoundsMessage> bounds = new HashMap<>();
     private long tick;
+    private final Map<UUID, NativeAnimationControllers> animations = new HashMap<>();
 
     public void apply(final NativeActorMessage message, final UUID localPlayer) {
         final UUID uuid = message.localPlayer() ? java.util.Objects.requireNonNull(localPlayer) : message.uuid();
@@ -33,6 +34,9 @@ public final class NativeActorStates {
                 if (!previous.lifetime().equals(snapshot.lifetime()) || previous.localPlayer() != snapshot.localPlayer()) {
                     this.blocking.remove(uuid);
                     this.bounds.remove(uuid);
+                }
+                if (!previous.lifetime().equals(snapshot.lifetime())) {
+                    this.animations.remove(uuid);
                 }
             }
             if ("minecraft:player".equals(snapshot.identifier())) {
@@ -67,6 +71,7 @@ public final class NativeActorStates {
             }
         }
         this.blocking.remove(uuid);
+        this.animations.remove(uuid);
         this.bounds.remove(uuid);
     }
 
@@ -89,6 +94,20 @@ public final class NativeActorStates {
 
     public NativeActorMessage.Snapshot get(final UUID uuid) {
         return this.actors.get(uuid);
+    }
+
+    public void apply(final NativeAnimationMessage message, final UUID localPlayer) {
+        for (final var target : message.targets()) {
+            final UUID uuid = target.localPlayer() ? java.util.Objects.requireNonNull(localPlayer) : target.uuid();
+            final var actor = this.actors.get(uuid);
+            if (actor != null && actor.lifetime().equals(target.lifetime())) {
+                this.animations.computeIfAbsent(uuid, _ -> new NativeAnimationControllers()).apply(message.command());
+            }
+        }
+    }
+
+    public NativeAnimationControllers animations(final UUID uuid) {
+        return this.animations.get(uuid);
     }
 
     public NativeActorMessage.Snapshot getByRuntimeId(final long runtimeId) {
@@ -116,6 +135,7 @@ public final class NativeActorStates {
         this.blocking.clear();
         this.bounds.clear();
         this.tick = 0;
+        this.animations.clear();
     }
 
 }

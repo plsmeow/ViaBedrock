@@ -33,7 +33,6 @@ import com.viaversion.viaversion.util.Key;
 import com.viaversion.viaversion.libs.fastutil.ints.IntObjectPair;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
-import com.viaversion.viaversion.util.MathUtil;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.ViaBedrock;
@@ -225,18 +224,16 @@ public final class WorldPackets {
             int requestSectionCount = 0;
             if (requestSubChunks) {
                 final int subChunkLimit = wrapper.read(BedrockTypes.VAR_INT); // client request limit
-                requestSectionCount = subChunkLimit < 0 ? endY - startY : subChunkLimit + 1;
+                requestSectionCount = requestSectionCount(subChunkLimit, endY - startY);
             }
 
             final BedrockChunk previousChunk = chunkTracker.getChunk(chunkX, chunkZ);
             if (previousChunk != null) {
                 chunkTracker.unloadChunk(new ChunkPosition(chunkX, chunkZ));
-                if (previousChunk.isRequestSubChunks()) {
-                    requestSectionCount = endY - startY;
-                }
             }
 
-            final BedrockChunk chunk = chunkTracker.createChunk(chunkX, chunkZ, requestSubChunks ? requestSectionCount : sectionCount);
+            final BedrockChunk chunk = chunkTracker.createChunk(chunkX, chunkZ,
+                requestSubChunks ? Math.max(requestSectionCount, sectionCount) : sectionCount);
             if (chunk == null) {
                 return;
             }
@@ -245,8 +242,12 @@ public final class WorldPackets {
             final int fRequestSectionCount = requestSectionCount;
             final Consumer<byte[]> dataConsumer = combinedData -> {
                 try {
-                    if (fRequestSectionCount > 0) {
-                        chunkTracker.requestSubChunks(chunkX, chunkZ, startY, MathUtil.clamp(startY + fRequestSectionCount, startY + 1, endY));
+                    if (chunkTracker.getChunk(chunkX, chunkZ) != chunk) {
+                        return; // Data from a chunk that has since been replaced
+                    }
+                    if (fRequestSectionCount > sectionCount) {
+                        chunkTracker.requestSubChunks(chunkX, chunkZ, startY + sectionCount,
+                            Math.min(startY + fRequestSectionCount, endY));
                     }
                     final ByteBuf dataBuf = Unpooled.wrappedBuffer(combinedData);
 
@@ -378,7 +379,7 @@ public final class WorldPackets {
                             }
                         } else {
                             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received sub chunk with result " + result);
-                            chunkTracker.requestSubChunk(absolute.x(), absolute.y(), absolute.z());
+                            chunkTracker.retrySubChunk(absolute.x(), absolute.y(), absolute.z());
                         }
                     } catch (final Throwable e) {
                         throw new RuntimeException("Error handling sub chunk data", e);
@@ -695,6 +696,10 @@ public final class WorldPackets {
 
     static long packSectionPosition(final BlockPosition section) {
         return (section.x() & 0x3FFFFFL) << 42 | (section.z() & 0x3FFFFFL) << 20 | (section.y() & 0xFFFFFL);
+    }
+
+    static int requestSectionCount(final int limit, final int dimensionSections) {
+        return limit < 0 ? dimensionSections : Math.min(limit, dimensionSections);
     }
 
     private WorldPackets() {

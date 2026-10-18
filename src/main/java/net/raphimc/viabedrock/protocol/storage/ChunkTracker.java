@@ -178,6 +178,12 @@ public class ChunkTracker extends StoredObject {
     public void unloadChunk(final ChunkPosition chunkPos) {
         final long chunkKey = chunkPos.chunkKey();
         this.chunks.remove(chunkKey);
+        this.subChunkRequests.removeIf(position -> position.chunkX == chunkPos.chunkX()
+            && position.chunkZ == chunkPos.chunkZ());
+        this.queuedSubChunkRequests.removeIf(position -> position.chunkX == chunkPos.chunkX()
+            && position.chunkZ == chunkPos.chunkZ());
+        this.pendingSubChunks.removeIf(position -> position.chunkX == chunkPos.chunkX()
+            && position.chunkZ == chunkPos.chunkZ());
         this.dirtyChunks.remove(chunkKey);
         this.javaBlockStateCache.remove(chunkKey);
         this.chunkLight.remove(chunkKey);
@@ -394,9 +400,23 @@ public class ChunkTracker extends StoredObject {
             return;
         }
         final SubChunkPosition position = new SubChunkPosition(chunkX, subChunkY, chunkZ);
+        if (this.pendingSubChunks.contains(position)) {
+            return;
+        }
+        final BedrockChunk chunk = this.getChunk(chunkX, chunkZ);
+        final int sectionIndex = subChunkY - (this.minY >> 4);
+        if (chunk == null || sectionIndex < 0 || sectionIndex >= chunk.getSections().length
+            || !chunk.getSections()[sectionIndex].hasPendingBlockUpdates()) {
+            return;
+        }
         if (this.queuedSubChunkRequests.add(position)) {
             this.subChunkRequests.add(position);
         }
+    }
+
+    public void retrySubChunk(final int chunkX, final int subChunkY, final int chunkZ) {
+        this.pendingSubChunks.remove(new SubChunkPosition(chunkX, subChunkY, chunkZ));
+        this.requestSubChunk(chunkX, subChunkY, chunkZ);
     }
 
     public boolean mergeSubChunk(final int chunkX, final int subChunkY, final int chunkZ, final BedrockChunkSection other, final List<BedrockBlockEntity> blockEntities) {
@@ -417,12 +437,30 @@ public class ChunkTracker extends StoredObject {
             return false;
         }
 
-        final BedrockChunkSection section = chunk.getSections()[subChunkY + Math.abs(this.minY >> 4)];
-        section.mergeWith(this.handleBlockPalette(other));
-        section.applyPendingBlockUpdates(this.bedrockAirId());
+        final int sectionIndex = subChunkY - (this.minY >> 4);
+        if (sectionIndex < 0 || sectionIndex >= chunk.getSections().length) {
+            return false;
+        }
+        final BedrockChunkSection section = chunk.getSections()[sectionIndex];
+        if (!section.hasPendingBlockUpdates()) {
+            return false;
+        }
+        if (!mergeSectionIfPending(section, this.handleBlockPalette(other), this.bedrockAirId())) {
+            return false;
+        }
         this.invalidateJavaBlockStates(chunkX, subChunkY, chunkZ);
         blockEntities.forEach(blockEntity -> chunk.removeBlockEntityAt(blockEntity.position()));
         chunk.blockEntities().addAll(blockEntities);
+        return true;
+    }
+
+    static boolean mergeSectionIfPending(final BedrockChunkSection section,
+                                         final BedrockChunkSection other, final int airId) {
+        if (!section.hasPendingBlockUpdates()) {
+            return false;
+        }
+        section.mergeWith(other);
+        section.applyPendingBlockUpdates(airId);
         return true;
     }
 

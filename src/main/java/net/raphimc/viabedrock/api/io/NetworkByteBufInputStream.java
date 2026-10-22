@@ -53,7 +53,7 @@ public class NetworkByteBufInputStream extends LittleEndianByteBufInputStream {
     @Override
     public String readUTF() throws IOException {
         try {
-            return BedrockTypes.STRING.read(this.buffer);
+            return NbtUtf8.decode(BedrockTypes.BYTE_ARRAY.read(this.buffer));
         } catch (final Exception e) {
             throw new IOException(e);
         }

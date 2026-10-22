@@ -44,7 +44,7 @@ public class TagLeType extends Type<Tag> {
 
         try {
             BedrockTypes.UTF8_STRING.read(buffer);
-            return TagRegistry.read(id, new LittleEndianByteBufInputStream(buffer), TagLimiter.noop(), 0);
+            return TagRegistry.read(id, new TagInput(buffer), TagLimiter.noop(), 0);
         } catch (final IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -60,10 +60,50 @@ public class TagLeType extends Type<Tag> {
         buffer.writeByte(value.getTagId());
         BedrockTypes.UTF8_STRING.write(buffer, "");
         try {
-            value.write(new LittleEndianByteBufOutputStream(buffer));
+            value.write(new TagOutput(buffer));
         } catch (final IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    // Binary NBT preserves float infinities, but replaces float NaNs and all
+    // non-finite doubles with positive zero. Keep this out of generic LE IO.
+    private static final class TagInput extends LittleEndianByteBufInputStream {
+
+        private TagInput(final ByteBuf buffer) {
+            super(buffer);
+        }
+
+        @Override
+        public float readFloat() {
+            final float value = super.readFloat();
+            return Float.isNaN(value) ? 0F : value;
+        }
+
+        @Override
+        public double readDouble() {
+            final double value = super.readDouble();
+            return Double.isFinite(value) ? value : 0D;
+        }
+
+    }
+
+    private static final class TagOutput extends LittleEndianByteBufOutputStream {
+
+        private TagOutput(final ByteBuf buffer) {
+            super(buffer);
+        }
+
+        @Override
+        public void writeFloat(final float value) {
+            super.writeFloat(Float.isNaN(value) ? 0F : value);
+        }
+
+        @Override
+        public void writeDouble(final double value) {
+            super.writeDouble(Double.isFinite(value) ? value : 0D);
+        }
+
     }
 
 }

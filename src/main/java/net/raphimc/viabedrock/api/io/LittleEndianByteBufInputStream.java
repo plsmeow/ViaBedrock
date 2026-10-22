@@ -21,7 +21,6 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufInputStream;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 
 public class LittleEndianByteBufInputStream extends ByteBufInputStream {
 
@@ -70,7 +69,9 @@ public class LittleEndianByteBufInputStream extends ByteBufInputStream {
 
     @Override
     public String readUTF() throws IOException {
-        return (String) this.buffer.readCharSequence(this.readUnsignedShort(), StandardCharsets.UTF_8);
+        final byte[] bytes = new byte[this.readUnsignedShort()];
+        this.buffer.readBytes(bytes);
+        return NbtUtf8.decode(bytes);
     }
 
 }

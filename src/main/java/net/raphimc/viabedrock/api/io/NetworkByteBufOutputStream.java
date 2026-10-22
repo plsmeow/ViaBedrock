@@ -53,7 +53,7 @@ public class NetworkByteBufOutputStream extends LittleEndianByteBufOutputStream 
     @Override
     public void writeUTF(final String s) throws IOException {
         try {
-            BedrockTypes.STRING.write(this.buffer, s);
+            BedrockTypes.BYTE_ARRAY.write(this.buffer, NbtUtf8.encode(s));
         } catch (final Exception e) {
             throw new IOException(e);
         }

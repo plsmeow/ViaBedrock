@@ -19,10 +19,8 @@ package net.raphimc.viabedrock.api.io;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufOutputStream;
-import io.netty.buffer.ByteBufUtil;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 
 public class LittleEndianByteBufOutputStream extends ByteBufOutputStream {
 
@@ -66,8 +64,9 @@ public class LittleEndianByteBufOutputStream extends ByteBufOutputStream {
 
     @Override
     public void writeUTF(final String v) throws IOException {
-        this.writeShort(ByteBufUtil.utf8Bytes(v));
-        this.buffer.writeCharSequence(v, StandardCharsets.UTF_8);
+        final byte[] bytes = NbtUtf8.encode(v);
+        this.writeShort(bytes.length);
+        this.buffer.writeBytes(bytes);
     }
 
 }

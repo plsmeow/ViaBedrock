@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.api.resourcepack.content;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.GsonUtil;
 import net.raphimc.viabedrock.api.util.JsonUtil;
+import net.raphimc.viabedrock.api.resourcepack.definition.LanguageFile;
 
 import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 
@@ -36,7 +37,6 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 
 public abstract class Content {
 
@@ -67,6 +67,7 @@ public abstract class Content {
 
     public final boolean put(final String path, final byte[] data) {
         final boolean replaced = this.putBytes(path, data);
+        this.langCache.remove(path);
         this.storedZipEntries.remove(path);
         return replaced;
     }
@@ -74,6 +75,7 @@ public abstract class Content {
     /** Stores an already compressed payload without another deflation pass when exporting the ZIP. */
     public final boolean putStored(final String path, final byte[] data) {
         final boolean replaced = this.putBytes(path, data);
+        this.langCache.remove(path);
         this.storedZipEntries.add(path);
         return replaced;
     }
@@ -111,15 +113,9 @@ public abstract class Content {
     }
 
     public Map<String, String> getLang(final String path) {
-        return this.langCache.computeIfAbsent(path, k -> {
-            final List<String> lines = this.getLines(k);
-            return Collections.unmodifiableMap(lines.stream()
-                .filter(line -> !line.startsWith("##"))
-                .filter(line -> line.contains("="))
-                .map(line -> line.contains("##") ? line.substring(0, line.indexOf("##")) : line)
-                .map(String::trim)
-                .map(line -> line.split("=", 2))
-                .collect(Collectors.toMap(parts -> parts[0], parts -> parts[1], (o, n) -> n)));
+        return this.langCache.computeIfAbsent(path, key -> {
+            final byte[] input = this.get(key);
+            return input == null ? Map.of() : LanguageFile.parse(input).translations();
         });
     }
 

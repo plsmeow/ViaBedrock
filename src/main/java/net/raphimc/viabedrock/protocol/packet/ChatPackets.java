@@ -29,7 +29,6 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import net.lenni0451.mcstructs_bedrock.text.components.RootBedrockComponent;
-import net.lenni0451.mcstructs_bedrock.text.components.TranslationBedrockComponent;
 import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerializer;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 import net.lenni0451.mcstructs_bedrock.text.utils.TranslatorOptions;
@@ -131,11 +130,7 @@ public final class ChatPackets {
                             case textObjectWhisper, textObject, textObjectAnnouncement -> {
                                 String message = originalMessage = wrapper.read(BedrockTypes.STRING); // message
                                 final RootBedrockComponent rootComponent = BedrockComponentSerializer.deserialize(message);
-                                rootComponent.forEach(c -> {
-                                    if (c instanceof TranslationBedrockComponent) {
-                                        ((TranslationBedrockComponent) c).setTranslator(translator);
-                                    }
-                                });
+                                TextUtil.setTranslator(rootComponent, translator);
                                 message = rootComponent.asString();
                                 if (localize) {
                                     message = BedrockTranslator.translate(message, translator, new Object[0]);

@@ -29,7 +29,9 @@ import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.TextFormatting;
 import com.viaversion.viaversion.libs.mcstructs.text.serializer.LegacyStringDeserializer;
 import com.viaversion.viaversion.libs.mcstructs.text.utils.TextUtils;
+import net.lenni0451.mcstructs_bedrock.text.BedrockComponent;
 import net.lenni0451.mcstructs_bedrock.text.BedrockTextFormatting;
+import net.lenni0451.mcstructs_bedrock.text.components.RootBedrockComponent;
 import net.lenni0451.mcstructs_bedrock.text.components.TranslationBedrockComponent;
 import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerializer;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
@@ -70,6 +72,26 @@ public final class TextUtil {
         }).orElse(null);
     };
 
+    /**
+     * Give every translation its lookup, including translations nested in rawtext "with" arguments.
+     * RootBedrockComponent.forEach does not visit those arguments, which left keys such as
+     * entity.skeleton.name untranslated inside death.attack.mob. Literal text stays literal.
+     */
+    public static void setTranslator(final BedrockComponent component, final Function<String, String> translator) {
+        if (component instanceof RootBedrockComponent root) {
+            for (final BedrockComponent child : root.getComponents()) {
+                setTranslator(child, translator);
+            }
+        } else if (component instanceof TranslationBedrockComponent translation) {
+            translation.setTranslator(translator);
+            for (final Object argument : translation.getArgs()) {
+                if (argument instanceof BedrockComponent nested) {
+                    setTranslator(nested, translator);
+                }
+            }
+        }
+    }
+
     /** Resolve item rawtext while keeping ordinary and malformed text literal. */
     public static String resolveRawText(final String value, final Function<String, String> translator) {
         if (!value.stripLeading().startsWith("{")) {
@@ -81,11 +103,7 @@ public final class TextUtil {
                 return value;
             }
             final var root = BedrockComponentSerializer.deserialize(value);
-            root.forEach(component -> {
-                if (component instanceof TranslationBedrockComponent translation) {
-                    translation.setTranslator(translator);
-                }
-            });
+            setTranslator(root, translator);
             return root.asString();
         } catch (final RuntimeException malformed) {
             return value;

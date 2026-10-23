@@ -27,7 +27,7 @@ class ContentLanguageCacheTest {
         final AtomicInteger reads = new AtomicInteger();
         final InMemoryContent content = new InMemoryContent() {
             @Override
-            public List<String> getLines(final String path) {
+            public byte[] get(final String path) {
                 reads.incrementAndGet();
                 try {
                     if (!started.await(5, TimeUnit.SECONDS)) {
@@ -37,9 +37,10 @@ class ContentLanguageCacheTest {
                     Thread.currentThread().interrupt();
                     throw new IllegalStateException(interrupted);
                 }
-                return List.of("a=first", "a=last", "b=value ## comment", "## ignored");
+                return super.get(path);
             }
         };
+        content.putString("texts/en_US.lang", "a=first\na=last\nb=value ## comment\n## ignored");
         final var executor = Executors.newFixedThreadPool(connections);
         try {
             final List<Future<Map<String, String>>> tables = new ArrayList<>();
@@ -50,7 +51,7 @@ class ContentLanguageCacheTest {
                 }));
             }
             final Map<String, String> first = tables.get(0).get(5, TimeUnit.SECONDS);
-            assertEquals(Map.of("a", "last", "b", "value"), first);
+            assertEquals(Map.of("a", "last", "b", "value "), first);
             for (final var table : tables) {
                 assertSame(first, table.get(5, TimeUnit.SECONDS));
             }

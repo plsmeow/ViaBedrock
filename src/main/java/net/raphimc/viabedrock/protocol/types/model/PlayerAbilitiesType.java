@@ -44,15 +44,13 @@ public class PlayerAbilitiesType extends Type<PlayerAbilities> {
         final int layerCount = BedrockTypes.UNSIGNED_VAR_INT.readPrimitive(buffer);
         final Map<SerializedAbilitiesData_SerializedAbilitiesLayer, PlayerAbilities.AbilitiesLayer> abilityLayers = new EnumMap<>(SerializedAbilitiesData_SerializedAbilitiesLayer.class);
         for (int i = 0; i < layerCount; i++) {
-            final SerializedAbilitiesData_SerializedAbilitiesLayer layer = SerializedAbilitiesData_SerializedAbilitiesLayer.getByValue(buffer.readUnsignedShortLE(), SerializedAbilitiesData_SerializedAbilitiesLayer.CustomCache);
+            final SerializedAbilitiesData_SerializedAbilitiesLayer layer = SerializedAbilitiesData_SerializedAbilitiesLayer.getByValue(buffer.readUnsignedShortLE(), SerializedAbilitiesData_SerializedAbilitiesLayer.Base);
             final Set<AbilitiesIndex> abilitiesSet = EnumUtil.getEnumSetFromBitmask(AbilitiesIndex.class, buffer.readUnsignedIntLE(), AbilitiesIndex::getValue);
             final Set<AbilitiesIndex> abilityValues = EnumUtil.getEnumSetFromBitmask(AbilitiesIndex.class, buffer.readUnsignedIntLE(), AbilitiesIndex::getValue);
             final float flySpeed = buffer.readFloatLE();
             final float verticalFlySpeed = buffer.readFloatLE();
             final float walkSpeed = buffer.readFloatLE();
-            if (!abilityLayers.containsKey(layer)) {
-                abilityLayers.put(layer, new PlayerAbilities.AbilitiesLayer(abilitiesSet, abilityValues, walkSpeed, flySpeed, verticalFlySpeed));
-            }
+            abilityLayers.put(layer, new PlayerAbilities.AbilitiesLayer(abilitiesSet, abilityValues, walkSpeed, flySpeed, verticalFlySpeed));
         }
 
         return new PlayerAbilities(entityUniqueId, playerPermission, commandPermission, abilityLayers);

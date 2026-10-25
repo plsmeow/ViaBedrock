@@ -639,29 +639,7 @@ public class ClientPlayerEntity extends PlayerEntity {
             vehicles.invalidate(this);
         }
 
-        final PlayerAbilities.AbilitiesLayer abilitiesLayer = this.abilities.getOrCreateCacheLayer();
-        switch (this.javaGameMode) {
-            case CREATIVE -> {
-                abilitiesLayer.setAbility(AbilitiesIndex.Invulnerable, true);
-                abilitiesLayer.setAbility(AbilitiesIndex.MayFly, true);
-                abilitiesLayer.setAbility(AbilitiesIndex.Instabuild, true);
-                abilitiesLayer.setAbility(AbilitiesIndex.NoClip, false);
-            }
-            case SPECTATOR -> {
-                abilitiesLayer.setAbility(AbilitiesIndex.Invulnerable, true);
-                abilitiesLayer.setAbility(AbilitiesIndex.Flying, true);
-                abilitiesLayer.setAbility(AbilitiesIndex.MayFly, true);
-                abilitiesLayer.setAbility(AbilitiesIndex.Instabuild, false);
-                abilitiesLayer.setAbility(AbilitiesIndex.NoClip, true);
-            }
-            default -> {
-                abilitiesLayer.setAbility(AbilitiesIndex.Invulnerable, false);
-                abilitiesLayer.setAbility(AbilitiesIndex.Flying, false);
-                abilitiesLayer.setAbility(AbilitiesIndex.MayFly, false);
-                abilitiesLayer.setAbility(AbilitiesIndex.Instabuild, false);
-                abilitiesLayer.setAbility(AbilitiesIndex.NoClip, false);
-            }
-        }
+        this.abilities.applyGameType(this.gameType, this.gameSession.getLevelGameType());
         this.sendFlightMovementSnapshot(false);
     }
 

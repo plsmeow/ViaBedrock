@@ -86,6 +86,7 @@ public class CompressionCodec extends ByteToMessageCodec<ByteBuf> {
         }
 
         final int rawAlgorithm = in.readUnsignedByte();
+        // NetworkSettings uses a uint16 sentinel; a compressed frame has only a uint8 header.
         final PacketCompressionAlgorithm algorithm = rawAlgorithm == 0xFF ? PacketCompressionAlgorithm.None : PacketCompressionAlgorithm.getByValue(rawAlgorithm);
         if (algorithm == null) { // Bedrock client drops the packet if the algorithm is unknown
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Dropping packet with unknown PacketCompressionAlgorithm: " + rawAlgorithm);

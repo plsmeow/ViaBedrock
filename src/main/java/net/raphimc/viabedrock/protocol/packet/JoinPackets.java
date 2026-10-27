@@ -31,7 +31,6 @@ import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.libs.fastutil.ints.IntIntImmutablePair;
 import com.viaversion.viaversion.protocols.base.ClientboundLoginPackets;
 import com.viaversion.viaversion.protocols.base.v1_7.ClientboundBaseProtocol1_7;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundConfigurationPackets26_3;
@@ -55,6 +54,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.PlayerInfoUpdateAction;
 import net.raphimc.viabedrock.protocol.data.generated.java.Attributes;
+import net.raphimc.viabedrock.protocol.model.DimensionDefinition;
 import net.raphimc.viabedrock.protocol.model.*;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
@@ -293,36 +293,7 @@ public final class JoinPackets {
                 wrapper.read(Types.BOOLEAN); // client side generation
                 final boolean hashedRuntimeBlockIds = wrapper.read(Types.BOOLEAN); // use hashed block runtime ids
                 wrapper.read(Types.BOOLEAN); // server authoritative sounds
-                if (wrapper.read(Types.BOOLEAN)) { // has server join information
-                    if (wrapper.read(Types.BOOLEAN)) { // has gathering join information
-                        wrapper.read(BedrockTypes.UUID); // experience id
-                        wrapper.read(BedrockTypes.STRING); // experience name
-                        if (wrapper.read(Types.BOOLEAN)) { // has experience world id
-                            wrapper.read(BedrockTypes.UUID); // experience world id
-                        }
-                        if (wrapper.read(Types.BOOLEAN)) { // has experience world name
-                            wrapper.read(BedrockTypes.STRING); // experience world name
-                        }
-                        wrapper.read(BedrockTypes.STRING); // creator id
-                        if (wrapper.read(Types.BOOLEAN)) { // has target id
-                            wrapper.read(BedrockTypes.UUID); // target id
-                        }
-                        if (wrapper.read(Types.BOOLEAN)) {
-                            wrapper.read(BedrockTypes.STRING); // scenario id
-                        }
-                        if (wrapper.read(Types.BOOLEAN)) { // has server id
-                            wrapper.read(BedrockTypes.STRING); // server id
-                        }
-                    }
-                    if (wrapper.read(Types.BOOLEAN)) { // has store entry point info
-                        wrapper.read(BedrockTypes.STRING); // store id
-                        wrapper.read(BedrockTypes.STRING); // store name
-                    }
-                    if (wrapper.read(Types.BOOLEAN)) { // has presence info
-                        wrapper.read(BedrockTypes.STRING); // experience name
-                        wrapper.read(BedrockTypes.STRING); // world name
-                    }
-                }
+                readServerConfiguration(wrapper);
                 wrapper.read(BedrockTypes.STRING); // server id
                 wrapper.read(BedrockTypes.STRING); // scenario id
                 wrapper.read(BedrockTypes.STRING); // world id
@@ -434,16 +405,9 @@ public final class JoinPackets {
                 final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // entry count
                 for (int i = 0; i < count; i++) {
                     final String dimensionIdentifier = wrapper.read(BedrockTypes.STRING); // dimension identifier
-                    final int minimumHeight = wrapper.read(BedrockTypes.VAR_INT); // minimum height
-                    final int maximumHeight = minimumHeight + wrapper.read(BedrockTypes.VAR_INT); // maximum height
-                    wrapper.read(BedrockTypes.VAR_INT); // generator type
-                    wrapper.read(BedrockTypes.VAR_INT); // dimension type
-                    wrapper.read(BedrockTypes.UUID); // pack id
-                    wrapper.read(BedrockTypes.STRING); // default biome
-                    wrapper.read(BedrockTypes.VAR_INT); // cloud height
-                    wrapper.read(Types.BOOLEAN); // render clouds
-                    if (dimensionIdentifier.equals(Dimension.OVERWORLD.getKey())) { // Bedrock client currently only supports overworld
-                        gameSession.putBedrockDimensionDefinition(dimensionIdentifier, new IntIntImmutablePair(minimumHeight, maximumHeight));
+                    final DimensionDefinition definition = readDimensionDefinition(wrapper);
+                    if (dimensionIdentifier.equals(Dimension.OVERWORLD.getKey())) { // Only Overworld overrides currently map to Java
+                        gameSession.putBedrockDimensionDefinition(dimensionIdentifier, definition);
                     }
                 }
             }, State.PLAY, (PacketHandler) PacketWrapper::cancel // Bedrock client ignores dimension data after start game
@@ -634,6 +598,50 @@ public final class JoinPackets {
         final PacketWrapper setTime = PacketWrapper.create(ClientboundBedrockPackets.SET_TIME, user);
         setTime.write(BedrockTypes.VAR_INT, joinGameStorage.currentTime()); // time of day
         setTime.send(BedrockProtocol.class, false);
+    }
+
+    static void readServerConfiguration(final PacketWrapper wrapper) {
+        if (wrapper.read(Types.BOOLEAN)) { // has server join information
+            if (wrapper.read(Types.BOOLEAN)) { // has gathering join information
+                wrapper.read(BedrockTypes.UUID); // experience id
+                wrapper.read(BedrockTypes.STRING); // experience name
+                if (wrapper.read(Types.BOOLEAN)) { // has experience world id
+                    wrapper.read(BedrockTypes.UUID); // experience world id
+                }
+                if (wrapper.read(Types.BOOLEAN)) { // has experience world name
+                    wrapper.read(BedrockTypes.STRING); // experience world name
+                }
+                wrapper.read(BedrockTypes.STRING); // creator id
+                if (wrapper.read(Types.BOOLEAN)) { // has target id
+                    wrapper.read(BedrockTypes.UUID); // target id
+                }
+                if (wrapper.read(Types.BOOLEAN)) {
+                    wrapper.read(BedrockTypes.STRING); // scenario id
+                }
+                if (wrapper.read(Types.BOOLEAN)) { // has server id
+                    wrapper.read(BedrockTypes.STRING); // server id
+                }
+            }
+            if (wrapper.read(Types.BOOLEAN)) { // has store entry point info
+                wrapper.read(BedrockTypes.STRING); // store id
+                wrapper.read(BedrockTypes.STRING); // store name
+            }
+            if (wrapper.read(Types.BOOLEAN)) { // has presence info
+                wrapper.read(BedrockTypes.STRING); // rich presence id
+            }
+        }
+    }
+
+    static DimensionDefinition readDimensionDefinition(final PacketWrapper wrapper) {
+        final int minimumY = wrapper.read(BedrockTypes.VAR_INT);
+        final int heightRange = wrapper.read(BedrockTypes.VAR_INT);
+        wrapper.read(BedrockTypes.VAR_INT); // generator type
+        wrapper.read(BedrockTypes.VAR_INT); // dimension type
+        wrapper.read(BedrockTypes.UUID); // pack id
+        wrapper.read(BedrockTypes.STRING); // default biome
+        final int cloudHeight = wrapper.read(BedrockTypes.VAR_INT);
+        final boolean renderClouds = wrapper.read(Types.BOOLEAN);
+        return new DimensionDefinition(minimumY, heightRange, cloudHeight, renderClouds);
     }
 
     private JoinPackets() {

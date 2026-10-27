@@ -226,7 +226,6 @@ public enum MinecraftPacketIds {
     ServerboundMatchmakingCancel(356),
     ClientboundPlayAudioContent(359),
     ServerboundRegisterAudioContent(360),
-    // V Not in docs V
     ClientboundControlSchemeSetPacket(327),
     PrimitiveShapesPacket(328),
     ServerboundPackSettingChangePacket(329),

@@ -18,18 +18,35 @@
 package net.raphimc.viabedrock.protocol.types;
 
 import com.viaversion.viaversion.api.type.Type;
+
 import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.LegacySetItemSlotData;
 import net.raphimc.viabedrock.protocol.types.array.ArrayType;
 import net.raphimc.viabedrock.protocol.types.inventory.InventorySourcePacketType;
+import net.raphimc.viabedrock.protocol.types.inventory.ItemStackContainerResponseType;
+import net.raphimc.viabedrock.protocol.types.inventory.ItemStackResponseType;
+import net.raphimc.viabedrock.protocol.types.inventory.ItemStackSlotRequestType;
+import net.raphimc.viabedrock.protocol.types.inventory.ItemStackSlotResponseType;
 import net.raphimc.viabedrock.protocol.types.inventory.LegacySetItemSlotDataType;
 
 public final class InventoryTypes {
 
-    public static final Type<LegacySetItemSlotData[]> LEGACY_SET_ITEM_SLOT_DATA = new ArrayType<>(new LegacySetItemSlotDataType(), BedrockTypes.UNSIGNED_VAR_INT);
+    public static final Type<LegacySetItemSlotData[]> LEGACY_SET_ITEM_SLOT_DATA =
+            new ArrayType<>(new LegacySetItemSlotDataType(), BedrockTypes.UNSIGNED_VAR_INT);
     public static final Type<InventorySource> INVENTORY_SOURCE = new InventorySourcePacketType();
+    public static final Type<ItemStackRequestSlotInfo> ITEM_STACK_REQUEST_SLOT =
+            new ItemStackSlotRequestType();
+    public static final Type<ItemStackResponseInfo[]> ITEM_STACK_RESPONSES =
+            new ArrayType<>(new ItemStackResponseType(), BedrockTypes.UNSIGNED_VAR_INT);
+    public static final Type<ItemStackResponseContainerInfo[]> ITEM_STACK_RESPONSE_CONTAINERS =
+            new ArrayType<>(new ItemStackContainerResponseType(), BedrockTypes.UNSIGNED_VAR_INT);
+    public static final Type<ItemStackResponseSlotInfo[]> ITEM_STACK_RESPONSE_SLOTS =
+            new ArrayType<>(new ItemStackSlotResponseType(), BedrockTypes.UNSIGNED_VAR_INT);
 
-    private InventoryTypes() {
-    }
+    private InventoryTypes() { }
 
 }

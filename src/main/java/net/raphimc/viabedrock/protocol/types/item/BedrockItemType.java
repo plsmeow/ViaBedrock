@@ -47,7 +47,7 @@ public class BedrockItemType extends Type<BedrockItem> {
         }
 
         final BedrockItem item = new BedrockItem(id);
-        item.setAmount(buffer.readUnsignedShortLE());
+        item.setAmount(Math.max(0, buffer.readShortLE()));
         item.setData(BedrockTypes.UNSIGNED_VAR_INT.read(buffer));
         /*if (buffer.readBoolean()) {
          *     item.setNetId(BedrockTypes.VAR_INT.read(buffer));

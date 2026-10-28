@@ -116,7 +116,7 @@ public class InventoryContainer extends Container {
     @Override
     protected void onSlotChanged(final int slot, final BedrockItem oldItem, final BedrockItem newItem) {
         super.onSlotChanged(slot, oldItem, newItem);
-        if (slot == this.selectedHotbarSlot) {
+        if (slot == this.selectedHotbarSlot && !oldItem.equals(newItem)) {
             final PacketWrapper mobEquipment = PacketWrapper.create(ServerboundBedrockPackets.MOB_EQUIPMENT, this.user);
             this.onSelectedHotbarSlotChanged(oldItem, newItem, mobEquipment);
             mobEquipment.sendToServer(BedrockProtocol.class);

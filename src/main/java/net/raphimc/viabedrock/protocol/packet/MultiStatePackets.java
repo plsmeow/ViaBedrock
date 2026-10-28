@@ -55,6 +55,10 @@ import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
 import net.raphimc.viabedrock.api.model.NativeActorAttack;
 import net.raphimc.viabedrock.api.modinterface.ViaBedrockUtilityInterface;
 import net.raphimc.viabedrock.api.model.PlayerInput;
+import net.raphimc.viabedrock.api.model.PlayerBlockUse;
+import net.raphimc.viabedrock.api.model.BlockUsePrediction;
+import net.raphimc.viabedrock.api.model.ItemUsePrediction;
+import net.raphimc.viabedrock.protocol.storage.BlockUseStorage;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.VehiclePrediction;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
@@ -270,6 +274,14 @@ public final class MultiStatePackets {
         if (channel.equals("minecraft:unregister")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).removeChannels(channels);
+            if (channels.contains(PlayerBlockUse.CHANNEL) || channels.contains(BlockUsePrediction.CHANNEL)
+                    || channels.contains(BlockUsePrediction.AIR_CHANNEL)
+                    || channels.contains(PlayerInputPermissions.CHANNEL)) {
+                InteractionPackets.stopBlockUse(wrapper.user());
+            }
+            if (channels.contains(ItemUsePrediction.CHANNEL) || channels.contains(PlayerInputPermissions.CHANNEL)) {
+                wrapper.user().get(PlayerInputStorage.class).clearItemUsePrediction();
+            }
             if (channels.contains(NativeSkinFragment.CHANNEL) || channels.contains(NativeSkinChange.Result.CHANNEL)) {
                 SkinChangeStorage.refreshCapability(wrapper.user());
             }
@@ -317,6 +329,44 @@ public final class MultiStatePackets {
                     throw new IllegalArgumentException("Unexpected player prediction fields");
                 }
                 wrapper.user().get(PlayerPredictionStorage.class).record(prediction);
+            }
+            return;
+        }
+        if (channel.equals(ItemUsePrediction.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerInputPermissions.CHANNEL)) {
+                final ItemUsePrediction prediction = wrapper.read(ItemUsePrediction.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    throw new IllegalArgumentException("Unexpected item-use prediction fields");
+                }
+                wrapper.user().get(PlayerInputStorage.class).recordItemUsePrediction(prediction);
+            }
+            return;
+        }
+        if (channel.equals(BlockUsePrediction.CHANNEL) || channel.equals(BlockUsePrediction.AIR_CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerInputPermissions.CHANNEL)) {
+                final BlockUsePrediction prediction = wrapper.read(channel.equals(BlockUsePrediction.AIR_CHANNEL)
+                        ? BlockUsePrediction.AIR_TYPE : BlockUsePrediction.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    throw new IllegalArgumentException("Unexpected block-use prediction fields");
+                }
+                wrapper.user().get(BlockUseStorage.class).predict(prediction);
+            }
+            return;
+        }
+        if (channel.equals(PlayerBlockUse.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerInputPermissions.CHANNEL)) {
+                final PlayerBlockUse use = wrapper.read(PlayerBlockUse.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    throw new IllegalArgumentException("Unexpected block-use fields");
+                }
+                if (use.held()) {
+                    wrapper.user().get(BlockUseStorage.class).hold();
+                } else {
+                    InteractionPackets.stopBlockUse(wrapper.user());
+                }
             }
             return;
         }

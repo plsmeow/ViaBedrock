@@ -601,7 +601,7 @@ public final class ClientPlayerPackets {
                     InteractionPackets.sendUseItemOnBlock(
                             wrapper.user(), itemFrame.position(), itemFrame.facing(),
                             new Position3f((float) location.x() + 0.5F, (float) location.y() + 0.5F, (float) location.z() + 0.5F),
-                            false
+                            false, -1
                     );
                 } else {
                     PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventoryContainer);

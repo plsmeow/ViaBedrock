@@ -25,6 +25,7 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.BlockUsePrediction;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
@@ -33,10 +34,12 @@ import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
 import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
+import net.raphimc.viabedrock.protocol.model.inventory.LegacySetItemSlotData;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ActorSwingPacketFactory;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.PlayerActionPacketFactory;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
@@ -48,6 +51,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.PlayerActionAction;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.storage.BlockUseStorage;
 import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
@@ -139,7 +143,7 @@ public final class InteractionPackets {
     }
 
     public static void sendUseItemOnBlock(final UserConnection user, final BlockPosition position, final int faceInt,
-                                          final Position3f clickPosition, final boolean insideBlock) {
+                                          final Position3f clickPosition, final boolean insideBlock, final int sequence) {
         final Direction direction = Direction.getFromVerticalId(faceInt);
         if (direction == null) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown block face id: " + faceInt);
@@ -153,52 +157,38 @@ public final class InteractionPackets {
         final int slot = inventoryTracker.getInventoryContainer().getSelectedHotbarSlot();
         final BedrockItem usedItem = inventoryTracker.getInventoryContainer().getSelectedHotbarItem();
 
-        // The bedrock client will send a start item use on action to the server first.
-        PlayerActionPacketFactory.sendBedrockPlayerAction(
-                user,
-                clientPlayer.runtimeId(),
-                PlayerActionType.StartItemUseOn,
-                position,
-                insideBlock ? position : position.getRelative(face),
-                faceInt
-        );
+        final BlockUseStorage blockUse = user.get(BlockUseStorage.class);
+        final BlockUseStorage.Use use = blockUse.begin(sequence, insideBlock ? position : position.getRelative(face), clickPosition);
+        if (use.start()) {
+            PlayerActionPacketFactory.sendBedrockPlayerAction(
+                    user, clientPlayer.runtimeId(), PlayerActionType.StartItemUseOn,
+                    position, insideBlock ? position : position.getRelative(face), faceInt);
+        }
 
-        // This is the main packet that the bedrock client use to interact with block.The rest of the
+        if (blockUse.held() && use.successful()) {
+            ActorSwingPacketFactory.sendSwing(user, clientPlayer.runtimeId(), use.swingSource(), HandSlot.Mainhand);
+        }
+        final BlockPlacementPrediction prediction = blockPlacementPrediction(inventoryTracker,
+                clientPlayer.javaGameMode(), use.result(), slot, usedItem);
         final PacketWrapper transactionPacket = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, user);
 
-        BedrockItem predictedToItem = usedItem.copy();
-        // This is not entirely correct, but at least it's more accurate than not sending actions or sending the original item data.
-        if (predictedToItem.blockRuntimeId() != 0 && clientPlayer.javaGameMode() != GameMode.CREATIVE) {
-            predictedToItem.setAmount(predictedToItem.amount() - 1);
-        }
-        if (predictedToItem.amount() <= 0) {
-            predictedToItem = BedrockItem.empty();
-        }
-
         final BedrockInventoryTransaction inventoryTransaction = new BedrockInventoryTransaction(
-                0, // legacy request id
-                null,
-                List.of(
-                        new InventoryActionData(
-                                new InventorySource(InventorySourceType.Container_Inventory, ContainerID.CONTAINER_ID_INVENTORY.getValue(), InventorySourceFlags.No_Flag),
-                                slot,
-                                usedItem,
-                                predictedToItem
-                        )
-                ),
+                prediction.requestId(),
+                prediction.slots(),
+                prediction.actions(),
                 ComplexInventoryTransaction_Type.ItemUseTransaction,
                 new InventoryTransactionData.UseItemTransactionData(
                         ItemUseActionType.Place,
-                        ItemUseTriggerType.Player_Input,
+                        use.trigger(),
                         position,
                         faceInt,
                         slot,
                         HandSlot.Mainhand,
                         usedItem,
                         clientPlayer.position(),
-                        clickPosition,
+                        use.cursor(),
                         chunkTracker.getBlockState(position),
-                        ItemUsePredictedResult.Success,
+                        use.successful() ? ItemUsePredictedResult.Success : ItemUsePredictedResult.Failure,
                         ItemUseClientCooldownState.Off
                 )
         );
@@ -206,15 +196,56 @@ public final class InteractionPackets {
 
         transactionPacket.sendToServer(BedrockProtocol.class);
 
-        // Bedrock sends a stop item use on after the transaction packet
-        PlayerActionPacketFactory.sendBedrockPlayerAction(
-                user,
-                clientPlayer.runtimeId(),
-                PlayerActionType.StopItemUseOn,
-                position,
-                new BlockPosition(0, 0, 0),
-                0
-        );
+        if (blockUse.held() && use.airAllowed() && use.trigger() == ItemUseTriggerType.Player_Input && use.result() == BlockUsePrediction.Result.PLACED
+                && usedItem.hasBlockState() && !prediction.remainder().isEmpty()) {
+            // Native input invokes the block item's ordinary use after its first successful use-on.
+            final PacketWrapper itemUse = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, user);
+            itemUse.write(inventoryTransactionRewriter.getInventoryTransactionType(),
+                    blockItemUseTransaction(slot, prediction.remainder(), clientPlayer.position()));
+            itemUse.sendToServer(BedrockProtocol.class);
+        }
+        if (!prediction.actions().isEmpty()) {
+            inventoryTracker.getInventoryContainer().setItem(slot, prediction.remainder().copy());
+        }
+        sendBlockUseStop(user, blockUse.complete());
+    }
+
+    static BlockPlacementPrediction blockPlacementPrediction(final InventoryTracker inventory, final GameMode mode,
+            final BlockUsePrediction.Result result, final int slot, final BedrockItem item) {
+        if (result != BlockUsePrediction.Result.PLACED || mode == GameMode.CREATIVE || !item.hasBlockState() || item.isEmpty()) {
+            return new BlockPlacementPrediction(0, List.of(), List.of(), item.copy());
+        }
+        final BedrockItem remainder = item.copy();
+        remainder.setAmount(remainder.amount() - 1);
+        final BedrockItem remaining = remainder.amount() > 0 ? remainder : BedrockItem.empty();
+        final int requestId = remaining.isEmpty() ? 0 : inventory.nextLegacyRequestId();
+        return new BlockPlacementPrediction(requestId,
+                requestId == 0 ? List.of() : List.of(new LegacySetItemSlotData(ContainerEnumName.InventoryContainer, new byte[]{(byte) slot})),
+                List.of(new InventoryActionData(new InventorySource(InventorySourceType.Container_Inventory,
+                        ContainerID.CONTAINER_ID_INVENTORY.getValue(), InventorySourceFlags.No_Flag), slot, item, remaining)), remaining);
+    }
+
+    static BedrockInventoryTransaction blockItemUseTransaction(final int slot, final BedrockItem item, final Position3f position) {
+        return new BedrockInventoryTransaction(0, null, List.of(), ComplexInventoryTransaction_Type.ItemUseTransaction,
+                new InventoryTransactionData.UseItemTransactionData(
+                        ItemUseActionType.Use, ItemUseTriggerType.Unknown, new BlockPosition(0, 0, 0), -1,
+                        slot, HandSlot.Mainhand, item, position, new Position3f(0, 0, 0), 0,
+                        ItemUsePredictedResult.Failure, ItemUseClientCooldownState.Off));
+    }
+
+    public static void stopBlockUse(final UserConnection user) {
+        final BlockUseStorage blockUse = user.get(BlockUseStorage.class);
+        if (blockUse != null) {
+            sendBlockUseStop(user, blockUse.release());
+        }
+    }
+
+    private static void sendBlockUseStop(final UserConnection user, final BlockPosition result) {
+        if (result != null) {
+            PlayerActionPacketFactory.sendBedrockPlayerAction(
+                    user, user.get(EntityTracker.class).getClientPlayer().runtimeId(), PlayerActionType.StopItemUseOn,
+                    result, new BlockPosition(0, 0, 0), 0);
+        }
     }
 
     public static void register(final BedrockProtocol protocol) {
@@ -305,7 +336,7 @@ public final class InteractionPackets {
                 wrapper.user().get(BlockInteractionSoundTracker.class).recordPlacement(position, placedPosition);
             }
             chunkTracker.trackBlockPrediction(sequence, position, placedPosition);
-            sendUseItemOnBlock(wrapper.user(), position, faceInt, clickPosition, insideBlock);
+            sendUseItemOnBlock(wrapper.user(), position, faceInt, clickPosition, insideBlock, sequence);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.INVENTORY_TRANSACTION, null, wrapper -> {
             final InventoryTransactionRewriter inventoryTransactionRewriter = wrapper.user().get(InventoryTransactionRewriter.class);
@@ -393,5 +424,8 @@ public final class InteractionPackets {
                         player.position(), Position3f.ZERO, 0,
                         ItemUsePredictedResult.Failure, ItemUseClientCooldownState.Off));
     }
+
+    record BlockPlacementPrediction(int requestId, List<LegacySetItemSlotData> slots,
+                                    List<InventoryActionData> actions, BedrockItem remainder) { }
 
 }

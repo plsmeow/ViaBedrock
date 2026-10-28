@@ -177,6 +177,7 @@ public class BedrockProtocol
         user.put(new NativeHudBossBars());
         user.put(new NativeSkinStorage(user));
         user.put(new PlayerInputStorage(user));
+        user.put(new BlockUseStorage());
         user.put(new PlayerPredictionStorage());
         user.put(new PlayerModeStorage());
         user.put(new VehiclePredictionStorage(user));

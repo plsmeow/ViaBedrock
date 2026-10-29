@@ -27,19 +27,19 @@ class JavaRegistriesFogTest {
 
     @Test
     void explicitBiomeAirOverridesPackDefaultIncludingBlack() {
-        final var packDefault = new FogDefinition("minecraft:fog_default", Map.of("air", 0x112233));
-        assertEquals(0, JavaRegistries.getAirFogColor(new FogDefinition("biome", Map.of("air", 0)), packDefault));
-        assertEquals(0x987654, JavaRegistries.getAirFogColor(new FogDefinition("biome", Map.of("air", 0x987654)), packDefault));
+        final var packDefault = new FogDefinition("minecraft:fog_default", Map.of("air", 0x112233), Map.of());
+        assertEquals(0, JavaRegistries.getAirFogColor(new FogDefinition("biome", Map.of("air", 0), Map.of()), packDefault));
+        assertEquals(0x987654, JavaRegistries.getAirFogColor(new FogDefinition("biome", Map.of("air", 0x987654), Map.of()), packDefault));
     }
 
     @Test
     void missingBiomeAirInheritsEffectivePackDefaultBeforeNativeFallback() {
-        final var waterOnly = new FogDefinition("biome", Map.of("water", 0x556677));
-        final var packDefault = new FogDefinition("minecraft:fog_default", Map.of("air", 0x123456));
+        final var waterOnly = new FogDefinition("biome", Map.of("water", 0x556677), Map.of());
+        final var packDefault = new FogDefinition("minecraft:fog_default", Map.of("air", 0x123456), Map.of());
         assertEquals(0x123456, JavaRegistries.getAirFogColor(waterOnly, packDefault));
         assertEquals(0x123456, JavaRegistries.getAirFogColor(null, packDefault));
         assertEquals(0xABD2FF, JavaRegistries.getAirFogColor(waterOnly, null));
-        assertEquals(0xABD2FF, JavaRegistries.getAirFogColor(waterOnly, new FogDefinition("minecraft:fog_default", Map.of("water", 0x778899))));
+        assertEquals(0xABD2FF, JavaRegistries.getAirFogColor(waterOnly, new FogDefinition("minecraft:fog_default", Map.of("water", 0x778899), Map.of())));
         assertEquals(0xABD2FF, JavaRegistries.getAirFogColor(null, null));
     }
 

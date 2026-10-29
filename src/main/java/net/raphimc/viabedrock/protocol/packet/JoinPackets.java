@@ -623,6 +623,8 @@ public final class JoinPackets {
         user.get(PlayerInputStorage.class).markJoined();
         user.get(PlayerInputStorage.class).sendSnapshot();
         HudPackets.sendNativeRoot(user);
+        user.get(FogStorage.class).markJoined();
+        user.get(FogStorage.class).sendSnapshot();
         user.get(HudVisibilityStorage.class).markJoined();
         user.get(HudVisibilityStorage.class).sendSnapshot();
         user.get(CameraEffectsStorage.class).markJoined();

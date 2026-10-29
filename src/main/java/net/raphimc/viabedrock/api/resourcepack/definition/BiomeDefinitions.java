@@ -39,13 +39,26 @@ public class BiomeDefinitions {
     private final Map<String, BiomeDefinition> biomes = new HashMap<>();
     private final Map<String, List<String>> fogBindings;
     private final List<String> defaultFog;
+    private Integer defaultAirColor;
+    private Integer defaultWaterColor;
+    private Float defaultWaterDistance;
 
     public BiomeDefinitions(final ResourcePackStorage resourcePackStorage) {
         final Map<String, List<String>> legacyFog = new HashMap<>();
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
-            if (pack.content().contains("biomes_client.json") && (resourcePackStorage.isServerPack(pack)
-                    || resourcePackStorage.getBaseGameVersion().compareTo(CLIENT_BIOMES_VERSION) < 0)) {
-                this.loadLegacyFog(pack, legacyFog);
+            if (pack.content().contains("biomes_client.json")) {
+                final JsonObject defaults = defaultEntry(pack);
+                if (defaults != null) {
+                    try {
+                        this.readDefaultAppearance(defaults);
+                    } catch (final Throwable e) {
+                        ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse the default fog colors in pack " + pack.key(), e);
+                    }
+                }
+                if (resourcePackStorage.isServerPack(pack)
+                        || resourcePackStorage.getBaseGameVersion().compareTo(CLIENT_BIOMES_VERSION) < 0) {
+                    this.loadLegacyFog(pack, legacyFog);
+                }
             }
             for (String biomePath : pack.content().getFilesDeep("biomes/", ".json")) {
                 try {
@@ -83,6 +96,39 @@ public class BiomeDefinitions {
         this.fogBindings = Map.copyOf(bindings);
     }
 
+    private static JsonObject defaultEntry(final ResourcePack pack) {
+        try {
+            return pack.content().getJson("biomes_client.json").getAsJsonObject("biomes").getAsJsonObject("default");
+        } catch (final Throwable e) {
+            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse the default biome entry in pack " + pack.key(), e);
+            return null;
+        }
+    }
+
+    /**
+     * Reads the color-only default that modern clients keep when the entry has no {@code fog_identifier}. Native reparses
+     * {@code fog_color}, {@code water_fog_color} and {@code water_fog_distance} from the default entry for its data fog
+     * layer (default-entry parser 0x141e9eac0), so the last pack with a value wins.
+     */
+    private void readDefaultAppearance(final JsonObject defaults) {
+        if (defaults.has("fog_color")) {
+            this.defaultAirColor = color(defaults.get("fog_color").getAsString());
+        }
+        if (defaults.has("water_fog_color")) {
+            this.defaultWaterColor = color(defaults.get("water_fog_color").getAsString());
+        }
+        if (defaults.has("water_fog_distance")) {
+            final float distance = defaults.get("water_fog_distance").getAsFloat();
+            if (Float.isFinite(distance) && distance >= 0) {
+                this.defaultWaterDistance = distance;
+            }
+        }
+    }
+
+    private static int color(final String value) {
+        return Integer.parseInt(value.substring(1, 7), 16);
+    }
+
     private void loadLegacyFog(final ResourcePack pack, final Map<String, List<String>> bindings) {
         try {
             final JsonObject biomes = pack.content().getJson("biomes_client.json").getAsJsonObject("biomes");
@@ -114,6 +160,21 @@ public class BiomeDefinitions {
 
     public List<String> defaultFog() {
         return this.defaultFog;
+    }
+
+    /** The default {@code fog_color}, or null when no pack entry defines one. */
+    public Integer defaultAirColor() {
+        return this.defaultAirColor;
+    }
+
+    /** The default {@code water_fog_color}, or null when no pack entry defines one. */
+    public Integer defaultWaterColor() {
+        return this.defaultWaterColor;
+    }
+
+    /** The default {@code water_fog_distance}, or null when no pack entry defines one. */
+    public Float defaultWaterDistance() {
+        return this.defaultWaterDistance;
     }
 
     public BiomeDefinition get(final String name) {

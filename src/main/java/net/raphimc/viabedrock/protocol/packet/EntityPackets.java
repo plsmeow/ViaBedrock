@@ -631,7 +631,12 @@ public final class EntityPackets {
             }
 
             final String bedrockIdentifier = BedrockProtocol.MAPPINGS.getBedrockEffects().inverse().get(effectId);
-            if (bedrockIdentifier == null) { // Bedrock client crashes
+            if (bedrockIdentifier == null) {
+                // An unmapped effect cannot exist in the translated entity's retained state.
+                if (event == MobEffectPacketPayload_Event.Remove) {
+                    wrapper.cancel();
+                    return;
+                }
                 throw new IllegalStateException("Unknown bedrock effect: " + effectId);
             }
             final EntityEffect effect = new EntityEffect(bedrockIdentifier, amplifier, duration, showParticles, ambient);

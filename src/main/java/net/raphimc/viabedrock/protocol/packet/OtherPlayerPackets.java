@@ -113,8 +113,12 @@ public final class OtherPlayerPackets {
             final int buildPlatform = wrapper.read(BedrockTypes.INT_LE); // build platform
 
             final PlayerEntity entity = entityTracker.addEntity(new PlayerEntity(wrapper.user(), entityRuntimeId, entityTracker.getNextJavaEntityId(), uuid, abilities));
-            entity.setPosition(position);
+            // AddPlayer supplies feet rather than MovePlayer's eye origin.
+            entity.setJavaPosition(position);
             entity.setRotation(rotation);
+            // AddPlayer does not seed the separate absolute/delta actor movement cache.
+            entity.retainSpatialUpdate(Position3f.ZERO, Position3f.ZERO,
+                    entity.lastReceivedMovementFlags(), entity.lastReceivedInterpolationTicks());
             entity.updateName(username);
             wrapper.user().get(PlayerListStorage.class).setGameType(uuid, abilities.entityUniqueId(), gameType);
 

@@ -38,6 +38,7 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.NativeUiHurtEvent;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.ActorMotionCommand;
+import net.raphimc.viabedrock.api.model.RemotePlayerMovement;
 import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
 import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
@@ -310,6 +311,7 @@ public final class EntityPackets {
             entity.setPosition(position);
             entity.setRotation(new Position3f(pitch, yaw, headYaw));
             entity.setOnGround(onGround);
+            entity.sendRemotePlayerMovement(RemotePlayerMovement.ACTOR, false, flags, 0);
 
             wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
             wrapper.write(Types.VAR_INT, 1); // Stepped
@@ -397,6 +399,7 @@ public final class EntityPackets {
                 PacketFactory.sendJavaRotateHead(wrapper.user(), entity);
             }
             entity.setOnGround(onGround);
+            entity.sendRemotePlayerMovement(RemotePlayerMovement.ACTOR, false, flags, interpolationTicks);
 
             wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
             wrapper.write(Types.VAR_INT, 1); // Stepped

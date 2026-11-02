@@ -190,6 +190,8 @@ public final class OtherPlayerPackets {
             }
             if (mode == PositionMode.OnlyHeadRot) {
                 entity.setRotation(new Position3f(rotation.x(), entity.rotation().y(), entity.rotation().z()));
+                entity.sendRemotePlayerMovement(mode.getValue(), ridingEntityRuntimeId != 0
+                        && entityTracker.getEntityByRid(ridingEntityRuntimeId) != null, (short) (onGround ? 1 : 0), 0, position, rotation);
                 wrapper.setPacketType(ClientboundPackets26_3.MOVE_ENTITY_ROT);
                 wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
                 wrapper.write(Types.BOOLEAN, entity.isOnGround()); // on ground
@@ -230,6 +232,8 @@ public final class OtherPlayerPackets {
                 return;
             }
 
+            entity.sendRemotePlayerMovement(mode.getValue(), ridingEntityRuntimeId != 0
+                    && entityTracker.getEntityByRid(ridingEntityRuntimeId) != null, (short) (onGround ? 1 : 0), 3);
             wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
             wrapper.write(Types.VAR_INT, 1); // Stepped
             wrapper.write(Types.VAR_INT, 1); // 1 step

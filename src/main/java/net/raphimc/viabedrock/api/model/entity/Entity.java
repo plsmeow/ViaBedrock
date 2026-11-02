@@ -29,6 +29,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.MovementEffect;
 import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
+import net.raphimc.viabedrock.api.model.RemotePlayerMovement;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeActorHitboxes;
 import net.raphimc.viabedrock.api.util.EnumUtil;
@@ -598,6 +599,34 @@ public class Entity {
             payload.send(BedrockProtocol.class);
             this.publishedSpatialCommand = command;
         }
+    }
+
+    /** Preserve the source mode without changing the legacy Java translation or actor receive cache. */
+    public final void sendRemotePlayerMovement(final int mode, final boolean riding, final short flags, final long duration) {
+        this.sendRemotePlayerMovement(mode, riding, flags, duration, this.position, this.rotation);
+    }
+
+    public final void sendRemotePlayerMovement(final int mode, final boolean riding, final short flags, final long duration, final Position3f sourcePosition, final Position3f sourceRotation) {
+        final var channels = this.user == null ? null : this.user.get(ChannelStorage.class);
+        if (!(this instanceof PlayerEntity) || this instanceof ClientPlayerEntity || channels == null
+                || !channels.hasChannel(RemotePlayerMovement.CHANNEL)
+                || !this.nativeStateAvailable() || !RemotePlayerMovement.finite(this.position) || !RemotePlayerMovement.finite(sourcePosition)
+                || !RemotePlayerMovement.finite(sourceRotation)
+                || this.user.get(EntityTracker.class).getEntityByUid(this.uniqueId()) != this) {
+            return;
+        }
+        this.sendNativeActorSnapshot();
+        final boolean position = mode != 3;
+        final double y = mode == RemotePlayerMovement.ACTOR ? this.javaPosition().y() : (double) this.position.y() - this.eyeOffset();
+        final var target = new RemotePlayerMovement.JavaTarget(position, position ? this.position.x() : 0, position ? y : 0, position ? this.position.z() : 0,
+                position ? this.javaRotation().y() : MathUtil.byte2Float(MathUtil.float2Byte(this.rotation.y())),
+                position ? this.javaRotation().x() : MathUtil.byte2Float(MathUtil.float2Byte(this.rotation.x())), this.isOnGround());
+        final var movement = new RemotePlayerMovement(this.javaId(), this.javaUuid(),
+                this.nativeLifetime, mode, riding, sourcePosition, sourceRotation, this.eyeOffset(), flags, duration, this.isOnGround(), target);
+        final var payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+        payload.write(Types.STRING, RemotePlayerMovement.CHANNEL);
+        payload.write(RemotePlayerMovement.TYPE, movement);
+        payload.send(BedrockProtocol.class);
     }
 
     public final ActorSpatialCommand nativeSpatialCommand() {

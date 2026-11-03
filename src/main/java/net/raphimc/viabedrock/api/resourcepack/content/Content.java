@@ -22,6 +22,9 @@ import com.viaversion.viaversion.util.GsonUtil;
 import net.raphimc.viabedrock.api.util.JsonUtil;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -142,8 +145,8 @@ public abstract class Content {
 
     public boolean putPngImage(final String path, final BufferedImage image) {
         final ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        try {
-            ImageIO.write(image, "png", baos);
+        try (var output = new MemoryCacheImageOutputStream(baos)) {
+            ImageIO.write(image, "png", output);
         } catch (final IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -180,21 +183,54 @@ public abstract class Content {
         private final byte[] bytes;
         private final String format;
         private BufferedImage image;
+        private boolean undecodable;
 
         public LazyImage(final byte[] bytes, final String format) {
             this.bytes = bytes;
             this.format = format;
         }
 
+        /** Returns null when no reader supports the format or the image data cannot be decoded. */
         public BufferedImage getImage() {
-            if (this.image == null) {
+            if (this.image == null && !this.undecodable) {
                 try {
-                    this.image = ImageIO.read(new ByteArrayInputStream(this.bytes));
+                    this.image = decode(this.bytes);
                 } catch (final IOException e) {
-                    throw new RuntimeException(e);
+                    // Bedrock's libpng and Java's stb_image ignore a bad zlib checksum after the last row; ImageIO does not.
+                    final byte[] repaired = PngZlibChecksum.repair(this.bytes);
+                    try {
+                        if (repaired == null) {
+                            throw e;
+                        }
+                        this.image = decode(repaired);
+                    } catch (final IOException unreadable) {
+                        // libpng also rejects image data that ends early or is corrupt. Bedrock then shows the
+                        // texture as missing and keeps the rest of the pack, so report no image instead of failing.
+                        this.undecodable = true;
+                    }
                 }
             }
             return this.image;
+        }
+
+        private static BufferedImage decode(final byte[] bytes) throws IOException {
+            try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
+                final Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
+                if (!readers.hasNext()) {
+                    return null;
+                }
+                final ImageReader reader = readers.next();
+                try {
+                    reader.setInput(input, true, true);
+                    // A few compressed bytes can declare dimensions that need gigabytes once decoded.
+                    final int width = reader.getWidth(0);
+                    final int height = reader.getHeight(0);
+                    ImageDecodingLimit.require(width, height);
+                    return reader.read(0);
+                } finally {
+                    reader.dispose();
+                }
+            }
         }
 
         public byte[] getPngBytes() {
@@ -207,8 +243,8 @@ public abstract class Content {
             } else {
                 final BufferedImage image = this.getImage();
                 final ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                try {
-                    ImageIO.write(image, "png", baos);
+                try (var output = new MemoryCacheImageOutputStream(baos)) {
+                    ImageIO.write(image, "png", output);
                 } catch (final IOException e) {
                     throw new RuntimeException(e);
                 }

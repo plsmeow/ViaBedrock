@@ -45,7 +45,6 @@ import net.raphimc.viabedrock.api.resourcepack.definition.EntityDefinitions;
 import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.RegistryUtil;
-import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
@@ -448,15 +447,13 @@ public final class EntityPackets {
                 }
                 case DEATH -> {
                     wrapper.cancel();
+                    final boolean wasAlive = entity instanceof LivingEntity livingEntity && !livingEntity.isDead();
                     if (entity instanceof LivingEntity livingEntity) {
                         livingEntity.setHealth(0F);
                         livingEntity.sendAttribute("minecraft:health");
                     }
-                    if (entity == entityTracker.getClientPlayer() && entityTracker.getClientPlayer().isDead() && gameSession.getDeathMessage() != null) {
-                        final PacketWrapper playerCombatKill = PacketWrapper.create(ClientboundPackets26_3.PLAYER_COMBAT_KILL, wrapper.user());
-                        playerCombatKill.write(Types.VAR_INT, entityTracker.getClientPlayer().javaId()); // entity id
-                        playerCombatKill.write(Types.TAG, TextUtil.textComponentToNbt(gameSession.getDeathMessage())); // message
-                        playerCombatKill.send(BedrockProtocol.class);
+                    if (entity == entityTracker.getClientPlayer()) {
+                        PacketFactory.sendJavaLocalDeath(wrapper.user(), wasAlive);
                     }
                     if (entity != entityTracker.getClientPlayer()) {
                         entity.playSound("death");
@@ -498,7 +495,11 @@ public final class EntityPackets {
 
             final Entity entity = entityTracker.getEntityByRid(entityRuntimeId);
             if (entity instanceof LivingEntity livingEntity) {
+                final boolean wasAlive = !livingEntity.isDead();
                 livingEntity.updateAttributes(attributes, wrapper);
+                if (entity == entityTracker.getClientPlayer() && livingEntity.isDead()) {
+                    PacketFactory.sendJavaLocalDeath(wrapper.user(), wasAlive);
+                }
             } else {
                 wrapper.cancel();
             }

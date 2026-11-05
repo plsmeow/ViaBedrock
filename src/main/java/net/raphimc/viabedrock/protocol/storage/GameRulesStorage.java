@@ -61,6 +61,8 @@ public class GameRulesStorage extends StoredObject {
                         PacketFactory.sendJavaEntityEvent(this.user(), clientPlayer, (boolean) gameRule.value() ? EntityEvent.FULL_DEBUG_INFO : EntityEvent.REDUCED_DEBUG_INFO);
                     } else if (gameRule.name().equalsIgnoreCase("doImmediateRespawn")) {
                         PacketFactory.sendJavaGameEvent(this.user(), GameEventType.IMMEDIATE_RESPAWN, (boolean) gameRule.value() ? 1F : 0F);
+                    } else if (gameRule.name().equalsIgnoreCase("showDeathMessages")) {
+                        PacketFactory.sendJavaDeathMessage(this.user());
                     } else if (gameRule.name().equalsIgnoreCase("doLimitedCrafting")) {
                         PacketFactory.sendJavaGameEvent(this.user(), GameEventType.LIMITED_CRAFTING, (boolean) gameRule.value() ? 1F : 0F);
                     }

@@ -38,9 +38,37 @@ import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.CustomChatCompletionsAction;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 public final class PacketFactory {
+
+    public static void sendJavaDeathMessage(final UserConnection user) {
+        final var player = user.get(EntityTracker.class).getClientPlayer();
+        if (!player.isDead()) {
+            return;
+        }
+        final var message = user.get(GameSessionStorage.class).getDeathMessage();
+        final boolean showReason = message != null && Boolean.TRUE.equals(user.get(GameRulesStorage.class).getGameRule("showDeathMessages"));
+        final PacketWrapper death = PacketWrapper.create(ClientboundPackets26_3.PLAYER_COMBAT_KILL, user);
+        death.write(Types.VAR_INT, player.javaId()); // entity id
+        death.write(Types.TAG, showReason ? TextUtil.textComponentToNbt(message) : TextUtil.stringToNbt("")); // message
+        death.send(BedrockProtocol.class);
+    }
+
+    /**
+     * Opens the death screen when the spawned local player dies, whether or not DeathInfo arrives.
+     *
+     * @param wasAlive whether the player was alive before the packet that may have killed it
+     */
+    public static void sendJavaLocalDeath(final UserConnection user, final boolean wasAlive) {
+        final var player = user.get(EntityTracker.class).getClientPlayer();
+        if (wasAlive && player.isInitiallySpawned()) {
+            sendJavaDeathMessage(user);
+        }
+    }
 
     public static void sendJavaBlockDestroyProgress(final UserConnection user, final int id, final BlockPosition position, final int stage) {
         final PacketWrapper blockDestruction = PacketWrapper.create(ClientboundPackets26_3.BLOCK_DESTRUCTION, user);

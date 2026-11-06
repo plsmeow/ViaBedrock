@@ -61,6 +61,7 @@ public class GameSessionStorage extends StoredObject {
 
     private boolean immutableWorld;
     private TextComponent deathMessage;
+    private String deathMessageSource;
 
     public GameSessionStorage(final UserConnection user) {
         super(user);
@@ -235,6 +236,14 @@ public class GameSessionStorage extends StoredObject {
 
     public void setImmutableWorld(final boolean immutableWorld) {
         this.immutableWorld = immutableWorld;
+    }
+
+    public String getDeathMessageSource() {
+        return this.deathMessageSource;
+    }
+
+    public void setDeathMessageSource(final String deathMessageSource) {
+        this.deathMessageSource = deathMessageSource;
     }
 
     public TextComponent getDeathMessage() {

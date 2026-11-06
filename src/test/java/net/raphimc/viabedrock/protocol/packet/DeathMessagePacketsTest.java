@@ -21,9 +21,12 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.NativeDeathText;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.resourcepack.definition.TextDefinitions;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -112,6 +115,42 @@ final class DeathMessagePacketsTest {
         }
     }
 
+    @Test
+    void retainsRawFormattingBeforeTheMatchingJavaProjectionAndVisibilityChanges() throws Exception {
+        try (var fixture = new Fixture()) {
+            fixture.nativeChannel(true);
+            final String source = "§c  Native §lreason§r  ";
+            fixture.info(source);
+            assertTrue(fixture.nativeTexts.isEmpty());
+            fixture.death();
+            assertEquals(new NativeDeathText(fixture.lifetime, source, "  Native reason  "), fixture.nativeTexts.getFirst());
+            fixture.showReason(false);
+            assertEquals(new NativeDeathText(fixture.lifetime, "", ""), fixture.nativeTexts.getLast());
+            assertEquals(source, fixture.session.getDeathMessageSource());
+            fixture.showReason(true);
+            assertEquals(new NativeDeathText(fixture.lifetime, source, "  Native reason  "), fixture.nativeTexts.getLast());
+            assertEquals(List.of("native", "java", "native", "java", "native", "java"), fixture.emitted);
+            assertEquals(List.of("  Native reason  ", "", "  Native reason  "), fixture.messages);
+            fixture.channels.removeChannels(List.of(NativeDeathText.CHANNEL));
+            fixture.showReason(false);
+            assertEquals(3, fixture.nativeTexts.size());
+            assertEquals("", fixture.messages.getLast());
+        }
+    }
+
+    @Test
+    void retainsJavaDeathMessagesWithoutNativeActorNegotiationOrForOversizedSource() throws Exception {
+        for (final boolean oversized : List.of(false, true)) {
+            try (var fixture = new Fixture()) {
+                fixture.nativeChannel(oversized);
+                fixture.info(oversized ? "§l".repeat(20000) + "a" : "a");
+                fixture.death();
+                assertEquals(List.of("a"), fixture.messages);
+                assertTrue(fixture.nativeTexts.isEmpty());
+            }
+        }
+    }
+
     private static GameRulesStorage rules(final UserConnection user) throws Exception {
         final Field defaults = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("bedrockGameRules");
         defaults.setAccessible(true);
@@ -130,6 +169,10 @@ final class DeathMessagePacketsTest {
         private final GameSessionStorage session = mock(GameSessionStorage.class, CALLS_REAL_METHODS);
         private final AtomicBoolean dead = new AtomicBoolean();
         private GameRulesStorage rules;
+        private final ChannelStorage channels = new ChannelStorage();
+        private final UUID lifetime = UUID.fromString("42424242-1111-2222-3333-121212121212");
+        private final List<NativeDeathText> nativeTexts = new ArrayList<>();
+        private final List<String> emitted = new ArrayList<>();
         private final List<String> messages = new ArrayList<>();
         private final MockedStatic<PacketWrapper> packets = mockStatic(PacketWrapper.class);
         private final TestProtocol protocol = new TestProtocol();
@@ -145,7 +188,7 @@ final class DeathMessagePacketsTest {
             final var chunks = mock(ChunkTracker.class);
             final Map<Class<?>, Object> storage = Map.of(EntityTracker.class, entities,
                     GameSessionStorage.class, this.session, GameRulesStorage.class, this.rules,
-                    ResourcePackStorage.class, resources, ChannelStorage.class, new ChannelStorage(),
+                    ResourcePackStorage.class, resources, ChannelStorage.class, this.channels,
                     ChunkTracker.class, chunks, InventoryTracker.class, mock(InventoryTracker.class, RETURNS_DEEP_STUBS));
             when(this.user.get(any())).thenAnswer(call -> storage.get(call.getArgument(0)));
             when(entities.getClientPlayer()).thenReturn(this.player);
@@ -173,6 +216,25 @@ final class DeathMessagePacketsTest {
             when(texts.lookup()).thenReturn(Function.identity());
             this.packets.when(() -> PacketWrapper.create(any(PacketType.class), any(UserConnection.class)))
                     .thenAnswer(call -> mock(PacketWrapper.class));
+            this.packets.when(() -> PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user))
+                    .thenAnswer(call -> {
+                        final var output = spy(new PacketWrapperImpl(ClientboundPackets26_3.CUSTOM_PAYLOAD, null, this.user));
+                        doAnswer(send -> {
+                            final var buffer = Unpooled.buffer();
+                            try {
+                                output.writeToBuffer(buffer);
+                                assertEquals(ClientboundPackets26_3.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(buffer));
+                                assertEquals(NativeDeathText.CHANNEL, Types.STRING.read(buffer));
+                                this.nativeTexts.add(NativeDeathText.TYPE.read(buffer));
+                                assertFalse(buffer.isReadable());
+                                this.emitted.add("native");
+                            } finally {
+                                buffer.release();
+                            }
+                            return null;
+                        }).when(output).send(BedrockProtocol.class);
+                        return output;
+                    });
             this.packets.when(() -> PacketWrapper.create(ClientboundPackets26_3.PLAYER_COMBAT_KILL, this.user))
                     .thenAnswer(call -> {
                         final var output = spy(new PacketWrapperImpl(ClientboundPackets26_3.PLAYER_COMBAT_KILL, null, this.user));
@@ -183,6 +245,7 @@ final class DeathMessagePacketsTest {
                                 assertEquals(ClientboundPackets26_3.PLAYER_COMBAT_KILL.getId(), Types.VAR_INT.readPrimitive(buffer));
                                 assertEquals(7, Types.VAR_INT.readPrimitive(buffer));
                                 final Tag reason = Types.TAG.read(buffer);
+                                this.emitted.add("java");
                                 this.messages.add(ProtocolConstants.JAVA_TEXT_COMPONENT_SERIALIZER
                                         .deserializeNbtTree(reason).asUnformattedString());
                                 assertFalse(buffer.isReadable());
@@ -195,6 +258,16 @@ final class DeathMessagePacketsTest {
                     });
         }
 
+        private void nativeChannel(final boolean actorState) {
+            this.channels.addChannels(List.of(NativeDeathText.CHANNEL));
+            if (actorState) {
+                this.channels.addChannels(List.of(NativeActorMessage.CHANNEL));
+                final var snapshot = mock(NativeActorMessage.Snapshot.class);
+                when(snapshot.lifetime()).thenReturn(this.lifetime);
+                when(this.player.nativeActorSnapshot()).thenReturn(snapshot);
+            }
+        }
+
         private void showReason(final boolean show) {
             this.rules.updateGameRules(new GameRule[]{new GameRule("showDeathMessages", false, show)});
         }
@@ -203,9 +276,9 @@ final class DeathMessagePacketsTest {
             this.info("Controlled death reason");
         }
 
-        private void info(final String reason) throws Exception {
+        private void info(final String source) throws Exception {
             this.receive(ClientboundBedrockPackets.DEATH_INFO, buffer -> {
-                BedrockTypes.STRING.write(buffer, reason);
+                BedrockTypes.STRING.write(buffer, source);
                 BedrockTypes.STRING_ARRAY.write(buffer, new String[0]);
             });
         }

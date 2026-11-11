@@ -24,6 +24,7 @@ public class BlockState {
     private final String namespace;
     private final String identifier;
     private final Map<String, String> properties;
+    private final int hash;
 
     public BlockState(final String identifier, final Map<String, String> properties) {
         this("minecraft", identifier, properties);
@@ -36,7 +37,15 @@ public class BlockState {
 
         this.namespace = namespace;
         this.identifier = identifier.toLowerCase(Locale.ROOT);
-        this.properties = Collections.unmodifiableMap(properties);
+        this.properties = Collections.unmodifiableMap(new LinkedHashMap<>(properties));
+        int propertyHash = 0;
+        for (final Map.Entry<String, String> entry : this.properties.entrySet()) {
+            // Mix each key/value pair before the order-independent sum. Raw map hashes collide
+            // heavily when several block properties exchange small numeric or boolean values.
+            final int mixed = (Objects.hashCode(entry.getKey()) ^ Integer.rotateLeft(Objects.hashCode(entry.getValue()), 16)) * 0x9E3779B9;
+            propertyHash += mixed ^ mixed >>> 16;
+        }
+        this.hash = 31 * (31 * (31 + this.namespace.hashCode()) + this.identifier.hashCode()) + propertyHash;
     }
 
     public static BlockState fromString(final String string) {
@@ -183,12 +192,12 @@ public class BlockState {
         if (!(o instanceof BlockState that)) {
             return false;
         }
-        return Objects.equals(this.namespace, that.namespace) && Objects.equals(this.identifier, that.identifier) && Objects.equals(this.properties, that.properties);
+        return this.hash == that.hash && Objects.equals(this.namespace, that.namespace) && Objects.equals(this.identifier, that.identifier) && Objects.equals(this.properties, that.properties);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(this.namespace, this.identifier, this.properties);
+        return this.hash;
     }
 
     @Override

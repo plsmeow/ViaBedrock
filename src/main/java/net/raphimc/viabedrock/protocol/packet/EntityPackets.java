@@ -66,6 +66,7 @@ import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityPropertyTracker;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.storage.VehiclePredictionStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
@@ -716,8 +717,19 @@ public final class EntityPackets {
             final byte containerId = wrapper.read(Types.BYTE); // container id
 
             final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(entityRuntimeId);
-            if (entity == null || entity instanceof ClientPlayerEntity) {
+            if (entity == null) {
                 wrapper.cancel();
+                return;
+            }
+            if (entity instanceof ClientPlayerEntity) {
+                final var inventory = wrapper.user().get(InventoryTracker.class).getInventoryContainer();
+                if (containerId == inventory.containerId() && slot == selectedSlot
+                        && inventory.setSelectedHotbarSlot(selectedSlot)) {
+                    wrapper.setPacketType(ClientboundPackets26_3.SET_HELD_SLOT);
+                    wrapper.write(Types.VAR_INT, (int) selectedSlot);
+                } else {
+                    wrapper.cancel();
+                }
                 return;
             }
 

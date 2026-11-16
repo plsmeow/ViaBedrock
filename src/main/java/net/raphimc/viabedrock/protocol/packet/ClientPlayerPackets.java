@@ -77,6 +77,9 @@ import java.util.logging.Level;
 
 public final class ClientPlayerPackets {
 
+    private static final int CREDITS_START = 0;
+    private static final int CREDITS_END = 1;
+
     private static final PacketHandler CLIENT_PLAYER_GAME_MODE_INFO_UPDATE = wrapper -> {
         final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
 
@@ -250,6 +253,18 @@ public final class ClientPlayerPackets {
                 case SearchingForSpawn, ClientReadyToSpawn -> wrapper.cancel();
                 default -> throw new IllegalStateException("Unhandled PlayerRespawnState: " + state);
             }
+        });
+        protocol.registerClientbound(ClientboundBedrockPackets.SHOW_CREDITS, null, wrapper -> {
+            wrapper.cancel();
+            final long runtimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // player runtime id
+            final int status = wrapper.read(BedrockTypes.VAR_INT); // credits state
+            final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
+            if (runtimeId != clientPlayer.runtimeId() || status != CREDITS_START || clientPlayer.showingCredits()) {
+                return;
+            }
+            // Java shows the End credits and reports their end with PERFORM_RESPAWN.
+            clientPlayer.setShowingCredits(true);
+            PacketFactory.sendJavaGameEvent(wrapper.user(), GameEventType.WIN_GAME, 1F);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.PLAYER_ACTION, null, wrapper -> {
             wrapper.cancel();
@@ -465,6 +480,14 @@ public final class ClientPlayerPackets {
 
             switch (action) {
                 case PERFORM_RESPAWN -> {
+                    if (clientPlayer.showingCredits()) {
+                        // Native 1.26.60.5 ends the credits with ShowCredits; the server then changes dimension.
+                        clientPlayer.setShowingCredits(false);
+                        wrapper.setPacketType(ServerboundBedrockPackets.SHOW_CREDITS);
+                        wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, clientPlayer.runtimeId()); // player runtime id
+                        wrapper.write(BedrockTypes.VAR_INT, CREDITS_END); // credits state
+                        return;
+                    }
                     wrapper.write(BedrockTypes.POSITION_3F, Position3f.ZERO); // position
                     wrapper.write(Types.BYTE, (byte) PlayerRespawnState.ClientReadyToSpawn.getValue()); // state
                     wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, clientPlayer.runtimeId()); // entity runtime id

@@ -72,6 +72,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     // Initial spawn and respawning
     private boolean initiallySpawned;
     private DimensionChangeInfo dimensionChangeInfo;
+    private boolean showingCredits;
     private boolean wasInsideUnloadedChunk;
 
     // Position syncing
@@ -457,6 +458,14 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void setInitiallySpawned() {
         this.initiallySpawned = true;
+    }
+
+    public boolean showingCredits() {
+        return this.showingCredits;
+    }
+
+    public void setShowingCredits(final boolean showingCredits) {
+        this.showingCredits = showingCredits;
     }
 
     public DimensionChangeInfo dimensionChangeInfo() {

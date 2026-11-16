@@ -52,7 +52,9 @@ import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.RegistryUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.AnimateAction;
@@ -73,6 +75,7 @@ import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
+import java.util.function.IntUnaryOperator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Level;
@@ -208,7 +211,9 @@ public final class EntityPackets {
             wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().x())); // pitch
             wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().y())); // yaw
             wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().z())); // head yaw
-            wrapper.write(Types.VAR_INT, entityTracker.references().projectileSpawnData(entity, entityData)); // data
+            wrapper.write(Types.VAR_INT, entity.javaType() == EntityTypes26_3.FALLING_BLOCK
+                    ? fallingBlockState(entityData, wrapper.user().get(BlockStateRewriter.class)::javaId)
+                    : entityTracker.references().projectileSpawnData(entity, entityData)); // data
             wrapper.send(BedrockProtocol.class);
             wrapper.cancel();
             entityTracker.entitySpawned(entity);
@@ -828,6 +833,19 @@ public final class EntityPackets {
     }
 
     private EntityPackets() {
+    }
+
+    /**
+     * Bedrock carries a falling block's block runtime ID in its VARIANT field; Java reads the block state from the
+     * spawn data. An unknown ID keeps Java's default block.
+     */
+    static int fallingBlockState(final EntityData[] entityData, final IntUnaryOperator javaBlockState) {
+        for (final EntityData field : entityData) {
+            if (field.id() == ActorDataIds.VARIANT.getValue() && field.value() instanceof Number variant) {
+                return Math.max(javaBlockState.applyAsInt(variant.intValue()), 0);
+            }
+        }
+        return 0;
     }
 
 }

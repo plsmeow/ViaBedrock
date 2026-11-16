@@ -108,6 +108,7 @@ public class Entity {
     protected List<Long> passengers = new ArrayList<>();
     protected long mountRuntimeId = -1;
     private boolean offhandShield;
+    private Boolean javaSaddled;
 
     public Entity(final UserConnection user, final long uniqueId, final long runtimeId, final String type, final int javaId, final UUID javaUuid, final EntityTypes26_3 javaType) {
         this.user = user;
@@ -511,6 +512,15 @@ public class Entity {
 
     public void setOffhandShield(final boolean offhandShield) {
         this.offhandShield = offhandShield;
+    }
+
+    /** The saddle last sent to Java, or null before the first saddle state. */
+    public Boolean javaSaddled() {
+        return this.javaSaddled;
+    }
+
+    public void setJavaSaddled(final Boolean javaSaddled) {
+        this.javaSaddled = javaSaddled;
     }
 
     public boolean isOffhandShield() {

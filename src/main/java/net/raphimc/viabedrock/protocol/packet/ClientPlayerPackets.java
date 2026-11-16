@@ -521,6 +521,9 @@ public final class ClientPlayerPackets {
                     clientPlayer.setGliding(true);
                     clientPlayer.addAuthInputData(PlayerAuthInputData.StartGliding);
                 }
+                case START_RIDING_JUMP, STOP_RIDING_JUMP -> {
+                    // Native riding jumps send only the held jump input flags, which PLAYER_INPUT already carries.
+                }
                 default -> throw new IllegalStateException("Unhandled PlayerCommandAction: " + action);
             }
         });

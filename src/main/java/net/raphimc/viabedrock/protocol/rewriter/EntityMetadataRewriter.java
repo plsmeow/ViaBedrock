@@ -877,7 +877,7 @@ public final class EntityMetadataRewriter {
                         }
                     }
                     case "minecraft:sound_variant" -> {
-                        final String namespacedVariant = Key.namespaced(value);
+                        final String namespacedVariant = Key.namespaced(javaSoundVariant(value));
 
                         final String registryName = switch (entity.javaType()) {
                             case CHICKEN -> RegistryKeys.CHICKEN_SOUND_VARIANT;
@@ -1275,6 +1275,18 @@ public final class EntityMetadataRewriter {
             return 2; // LARGE
         }
         return 1; // MEDIUM, including custom scales
+    }
+
+    /**
+     * Bedrock names the base sound variant "default" and the angry wolf "mad". Java's sound variant registries name
+     * them "classic" and "angry"; the other names match.
+     */
+    static String javaSoundVariant(final String bedrockVariant) {
+        return switch (bedrockVariant) {
+            case "default" -> "classic";
+            case "mad" -> "angry";
+            default -> bedrockVariant;
+        };
     }
 
     private static Number readNumber(final EntityData data) {

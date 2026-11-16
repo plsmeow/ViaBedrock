@@ -766,6 +766,14 @@ public final class InventoryPackets {
         presentation.send(BedrockProtocol.class);
     }
 
+    /**
+     * Java dialog buttons draw one line, and a raw line break renders as a glyph. Bedrock form buttons show each line,
+     * so servers often put a subtitle such as a player count on a second line. Join the lines with a space instead.
+     */
+    private static TextComponent buttonLabel(final String text) {
+        return TextUtil.stringToTextComponent(text.replaceAll("[ \\t]*(?:\\R[ \\t]*)+", " "));
+    }
+
     private static Dialog createFormDialog(final UserConnection user, final int id, final Form form,
             final ServerFormUi.Presentation presentation) {
         final ResourcePackStorage resourcePackStorage = user.get(ResourcePackStorage.class);
@@ -799,8 +807,7 @@ public final class InventoryPackets {
                     .getActions()
                     .add(
                             new ActionButton(
-                                    TextUtil.stringToTextComponent(
-                                            modalForm.getButton1()),
+                                    buttonLabel(modalForm.getButton1()),
                                     DIALOG_BUTTON_WIDTH,
                                     new CustomAllAction(
                                             responseIdentifier, button1Additions)));
@@ -810,8 +817,7 @@ public final class InventoryPackets {
                     .getActions()
                     .add(
                             new ActionButton(
-                                    TextUtil.stringToTextComponent(
-                                            modalForm.getButton2()),
+                                    buttonLabel(modalForm.getButton2()),
                                     DIALOG_BUTTON_WIDTH,
                                     new CustomAllAction(
                                             responseIdentifier, button2Additions)));
@@ -858,8 +864,7 @@ public final class InventoryPackets {
                                 .getActions()
                                 .add(
                                         new ActionButton(
-                                                TextUtil.stringToTextComponent(
-                                                        presentation == null || presentation.buttons().get(sourceIndex).isBlank()
+                                                buttonLabel(presentation == null || presentation.buttons().get(sourceIndex).isBlank()
                                                                 ? button.getText() : presentation.buttons().get(sourceIndex)),
                                                 DIALOG_BUTTON_WIDTH,
                                                 new CustomAllAction(
@@ -870,8 +875,7 @@ public final class InventoryPackets {
                                 .getActions()
                                 .add(
                                         new ActionButton(
-                                                TextUtil.stringToTextComponent(
-                                                        header.getText()),
+                                                buttonLabel(header.getText()),
                                                 new StringComponent(
                                                         DIALOG_FAKE_BUTTON_TEXT),
                                                 DIALOG_FAKE_BUTTON_WIDTH,
@@ -881,8 +885,7 @@ public final class InventoryPackets {
                                 .getActions()
                                 .add(
                                         new ActionButton(
-                                                TextUtil.stringToTextComponent(
-                                                        label.getText()),
+                                                buttonLabel(label.getText()),
                                                 new StringComponent(
                                                         DIALOG_FAKE_BUTTON_TEXT),
                                                 DIALOG_FAKE_BUTTON_WIDTH,
@@ -1058,9 +1061,9 @@ public final class InventoryPackets {
 
     private static void addTextToDialog(final UserConnection userConnection, final Dialog dialog, final String text) {
         if (dialog.getInputs().isEmpty()) {
-            for (String line : BedrockTextUtils.split(text, "\n")) {
-                dialog.getBody().add(new PlainMessageBody(TextUtil.stringToTextComponent(line)));
-            }
+            // Java pads each body message like a paragraph, but Bedrock spaces a line break like wrapped text.
+            // One message keeps that spacing, and Java breaks its lines at each newline.
+            dialog.getBody().add(new PlainMessageBody(TextUtil.stringToTextComponent(text)));
         } else {
             if (userConnection.getProtocolInfo().protocolVersion().newerThanOrEqualTo(ProtocolVersion.v1_21_6)) {
                 for (String line : BedrockTextUtils.split(text, "\n")) {

@@ -162,8 +162,14 @@ public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
                 components.clear();
             }
             javaText.putString("color", DyeColor.getClosestDyeColor(signTextColor).name().toLowerCase());
+            // Bedrock keeps formatting colors on undyed black text, but a dye color replaces them.
+            final boolean dyed = (signTextColor & 0xFFFFFF) != 0;
             for (TextComponent component : components) {
-                component.forEach(c -> c.getStyle().setColor(signTextColor));
+                component.forEach(c -> {
+                    if (dyed || c.getStyle().getColor() == null) {
+                        c.getStyle().setColor(signTextColor);
+                    }
+                });
             }
         }
 

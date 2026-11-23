@@ -175,6 +175,17 @@ public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
             }
         }
 
+        if (!ignoreLighting) {
+            // Bedrock tints colored text on unlit signs with half the light color. Java multiplies by the light alone.
+            for (TextComponent component : components) {
+                component.forEach(c -> {
+                    if (c.getStyle().getColor() != null) {
+                        c.getStyle().setColor(halveRgb(c.getStyle().getColor().getRgbValue()));
+                    }
+                });
+            }
+        }
+
         final ListTag<CompoundTag> messages = new ListTag<>(CompoundTag.class);
         for (int i = 0; i < 4; i++) {
             messages.add(TextUtil.ensureCompoundTag(components.size() > i ? TextUtil.textComponentToNbt(components.get(i)) : TextUtil.stringToNbt("")));
@@ -182,6 +193,10 @@ public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
         javaText.put("messages", messages);
 
         return javaText;
+    }
+
+    private static int halveRgb(final int rgb) {
+        return ((((rgb >> 16) & 0xFF) + 1) >> 1) << 16 | ((((rgb >> 8) & 0xFF) + 1) >> 1) << 8 | (((rgb & 0xFF) + 1) >> 1);
     }
 
     /** Keeps the whole characters within the byte limit. The native client cuts the raw bytes instead. */

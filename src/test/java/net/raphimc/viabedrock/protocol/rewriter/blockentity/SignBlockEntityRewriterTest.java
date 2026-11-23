@@ -43,17 +43,30 @@ class SignBlockEntityRewriterTest {
         assertEquals("a", text(frontMessages("§a".repeat(170) + "aé", BLACK).get(0)));
     }
 
+    @Test
+    void unlitSignsDimColoredTextToHalf() {
+        final ListTag<?> undyed = frontText("§cRed\n§rplain", BLACK, false).getListTag("messages");
+        assertEquals(Set.of("#802B2B"), colors(undyed.get(0)));
+        assertEquals(Set.of("#000000"), colors(undyed.get(1)));
+        assertEquals(Set.of("#001E80"), colors(frontText("blue", BLUE, false).getListTag("messages").get(0)));
+    }
+
+    /** Lit faces keep the full colors, so these messages show the color choice alone. */
     private static ListTag<?> frontMessages(final String text, final int color) {
+        return frontText(text, color, true).getListTag("messages");
+    }
+
+    private static CompoundTag frontText(final String text, final int color, final boolean ignoreLighting) {
         final CompoundTag front = new CompoundTag();
         front.putString("Text", text);
         front.putInt("SignTextColor", color);
-        front.putByte("IgnoreLighting", (byte) 0);
+        front.putByte("IgnoreLighting", (byte) (ignoreLighting ? 1 : 0));
         front.putByte("PersistFormatting", (byte) 1);
         final CompoundTag sign = new CompoundTag();
         sign.putString("id", "Sign");
         sign.put("FrontText", front);
         final var java = new SignBlockEntityRewriter().toJava(null, new BedrockBlockEntity(new BlockPosition(0, 0, 0), sign));
-        return java.tag().getCompoundTag("front_text").getListTag("messages");
+        return java.tag().getCompoundTag("front_text");
     }
 
     private static String text(final Tag tag) {

@@ -34,6 +34,8 @@ import java.util.List;
 public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
 
     private static final String[] TEXT_CONTAINER_KEYS = {"FrontText", "BackText"};
+    // The Bedrock client lays out at most the first 512 UTF-8 bytes of a sign face's text.
+    private static final int MAX_TEXT_BYTES = 512;
 
     public static void upgradeData(final CompoundTag data) {
         if (data.get("Text1") instanceof StringTag) {
@@ -138,7 +140,7 @@ public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
     private CompoundTag translateText(final CompoundTag bedrockText) {
         final CompoundTag javaText = new CompoundTag();
 
-        final String text = bedrockText.getString("Text", "");
+        final String text = truncateUtf8(bedrockText.getString("Text", ""), MAX_TEXT_BYTES);
         final List<TextComponent> components = new ArrayList<>();
         if (bedrockText.get("PersistFormatting") instanceof ByteTag persistFormatting && persistFormatting.asByte() != 0) {
             for (String line : BedrockTextUtils.split(text, "\n")) {
@@ -180,6 +182,20 @@ public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
         javaText.put("messages", messages);
 
         return javaText;
+    }
+
+    /** Keeps the whole characters within the byte limit. The native client cuts the raw bytes instead. */
+    private static String truncateUtf8(final String text, final int maxBytes) {
+        int bytes = 0;
+        for (int i = 0; i < text.length(); ) {
+            final int codePoint = text.codePointAt(i);
+            bytes += codePoint < 0x80 ? 1 : codePoint < 0x800 ? 2 : codePoint < 0x10000 ? 3 : 4;
+            if (bytes > maxBytes) {
+                return text.substring(0, i);
+            }
+            i += Character.charCount(codePoint);
+        }
+        return text;
     }
 
 }

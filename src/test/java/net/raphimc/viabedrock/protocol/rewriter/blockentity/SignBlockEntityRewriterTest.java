@@ -12,6 +12,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SignBlockEntityRewriterTest {
 
@@ -51,6 +53,24 @@ class SignBlockEntityRewriterTest {
         assertEquals(Set.of("#001E80"), colors(frontText("blue", BLUE, false).getListTag("messages").get(0)));
     }
 
+    @Test
+    void facesCarryTheBedrockFlagsThatJavaSignTextCannotExpress() {
+        final CompoundTag bedrock = new CompoundTag();
+        bedrock.putString("Text", "text");
+        bedrock.putByte("IgnoreLighting", (byte) 1);
+        bedrock.putByte("HideGlowOutline", (byte) 1);
+        bedrock.putByte("PersistFormatting", (byte) 0);
+        final CompoundTag fullBright = toJava(bedrock);
+        assertFalse(fullBright.getBoolean("has_glowing_text"));
+        assertTrue(fullBright.getBoolean(SignBlockEntityRewriter.FULL_BRIGHT_TAG));
+        assertFalse(fullBright.getBoolean(SignBlockEntityRewriter.PERSIST_FORMATTING_TAG, true));
+
+        final CompoundTag glowing = frontText("text", BLACK, true);
+        assertTrue(glowing.getBoolean("has_glowing_text"));
+        assertFalse(glowing.contains(SignBlockEntityRewriter.FULL_BRIGHT_TAG));
+        assertFalse(glowing.contains(SignBlockEntityRewriter.PERSIST_FORMATTING_TAG));
+    }
+
     /** Lit faces keep the full colors, so these messages show the color choice alone. */
     private static ListTag<?> frontMessages(final String text, final int color) {
         return frontText(text, color, true).getListTag("messages");
@@ -62,6 +82,10 @@ class SignBlockEntityRewriterTest {
         front.putInt("SignTextColor", color);
         front.putByte("IgnoreLighting", (byte) (ignoreLighting ? 1 : 0));
         front.putByte("PersistFormatting", (byte) 1);
+        return toJava(front);
+    }
+
+    private static CompoundTag toJava(final CompoundTag front) {
         final CompoundTag sign = new CompoundTag();
         sign.putString("id", "Sign");
         sign.put("FrontText", front);

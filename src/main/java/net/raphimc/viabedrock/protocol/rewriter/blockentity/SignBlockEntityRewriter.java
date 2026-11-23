@@ -36,6 +36,10 @@ public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
     private static final String[] TEXT_CONTAINER_KEYS = {"FrontText", "BackText"};
     // The Bedrock client lays out at most the first 512 UTF-8 bytes of a sign face's text.
     private static final int MAX_TEXT_BYTES = 512;
+    /** Marks a face that Bedrock draws at full brightness without the outline that Java adds to glowing text. */
+    public static final String FULL_BRIGHT_TAG = "viabedrock:full_bright";
+    /** False when Bedrock starts each drawn row without the formatting of the rows before it. */
+    public static final String PERSIST_FORMATTING_TAG = "viabedrock:persist_formatting";
 
     public static void upgradeData(final CompoundTag data) {
         if (data.get("Text1") instanceof StringTag) {
@@ -150,12 +154,15 @@ public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
             for (String line : text.split("\n")) {
                 components.add(TextUtil.stringToTextComponent(line));
             }
+            javaText.putBoolean(PERSIST_FORMATTING_TAG, false);
         }
 
         final boolean ignoreLighting = !(bedrockText.get("IgnoreLighting") instanceof ByteTag ignoreLightingTag) || ignoreLightingTag.asByte() != 0;
         final boolean hideGlowOutline = bedrockText.get("HideGlowOutline") instanceof ByteTag hideGlowOutlineTag && hideGlowOutlineTag.asByte() != 0;
         if (!hideGlowOutline && ignoreLighting) {
             javaText.putByte("has_glowing_text", (byte) 1);
+        } else if (ignoreLighting) {
+            javaText.putBoolean(FULL_BRIGHT_TAG, true);
         }
 
         if (bedrockText.get("SignTextColor") instanceof IntTag signTextColorTag) {

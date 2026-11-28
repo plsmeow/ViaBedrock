@@ -191,9 +191,12 @@ public class BlockStateRewriter implements StorableObject {
                 this.blockStateTags.put(bedrockId, blockTags.get(bedrockBlockState.namespacedIdentifier()));
             }
 
+            final BlockState geyserJavaState = GeyserBuiltInBlocks.javaState(bedrockBlockState);
             if (bedrockToJavaBlockStates.containsKey(bedrockBlockState)) {
                 final int javaId = javaBlockStates.get(bedrockToJavaBlockStates.get(bedrockBlockState));
                 this.blockStateIdMappings.put(bedrockId, javaId);
+            } else if (geyserJavaState != null && javaBlockStates.containsKey(geyserJavaState)) {
+                this.blockStateIdMappings.put(bedrockId, javaBlockStates.get(geyserJavaState).intValue());
             } else if (customJavaStates.containsKey(bedrockBlockState)) {
                 this.blockStateIdMappings.put(bedrockId, customJavaStates.get(bedrockBlockState).intValue());
             } else {

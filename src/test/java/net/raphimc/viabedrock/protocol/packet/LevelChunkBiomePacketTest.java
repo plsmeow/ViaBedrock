@@ -74,6 +74,7 @@ class LevelChunkBiomePacketTest {
         when(user.get(BlobCache.class)).thenReturn(cache);
         when(session.getBedrockVanillaVersion()).thenReturn(new Semver("1.26.51"));
         when(tracker.getDimension()).thenReturn(Dimension.OVERWORLD);
+        when(tracker.isInLoadDistance(0, 0)).thenReturn(true);
         when(tracker.getMinY()).thenReturn(-64);
         when(tracker.getMaxY()).thenReturn(320);
         when(tracker.handleBlockPalette(any())).thenAnswer(call -> call.getArgument(0));

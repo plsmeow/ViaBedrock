@@ -55,6 +55,7 @@ import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
@@ -69,6 +70,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
 import net.raphimc.viabedrock.api.model.NativeBlockSection;
 
+import io.netty.buffer.Unpooled;
 import java.util.*;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -124,6 +126,7 @@ public class ChunkTracker extends StoredObject {
     private int centerX = 0;
     private int centerZ = 0;
     private int radius;
+    private final ChunksAheadOfCenter chunksAheadOfCenter = new ChunksAheadOfCenter();
 
     private final ChunkMappingDiagnostics mappingDiagnostics = new ChunkMappingDiagnostics(ViaBedrock.getPlatform().getLogger());
 
@@ -160,6 +163,14 @@ public class ChunkTracker extends StoredObject {
             this.subChunkRequests.addAll(requests);
         }
         this.removeOutOfLoadDistanceChunks();
+        for (final byte[] packet : this.chunksAheadOfCenter.takeLoadable(this::isInLoadDistance)) {
+            PacketFactory.replayClientbound(PacketWrapper.create(ClientboundBedrockPackets.LEVEL_CHUNK, Unpooled.wrappedBuffer(packet), this.user()));
+        }
+    }
+
+    /** Keeps a level chunk received outside the load range until the next center update decides whether to load it. */
+    public void keepChunkAheadOfCenter(final int chunkX, final int chunkZ, final byte[] packet) {
+        this.chunksAheadOfCenter.keep(chunkX, chunkZ, packet);
     }
 
     public void setRadius(final int radius) {

@@ -34,6 +34,7 @@ import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.util.Key;
 import com.viaversion.viaversion.libs.fastutil.ints.IntObjectPair;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import io.netty.buffer.ByteBuf;
@@ -227,11 +228,19 @@ public final class WorldPackets {
             wrapper.cancel();
             final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
             final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);
+            final ByteBuf input = ((PacketWrapperImpl) wrapper).getInputBuffer();
+            final int packetStart = input.readerIndex();
 
             final int chunkX = wrapper.read(BedrockTypes.VAR_INT); // chunk x
             final int chunkZ = wrapper.read(BedrockTypes.VAR_INT); // chunk z
             final Dimension dimension = Dimension.getByValue(wrapper.read(BedrockTypes.VAR_INT)); // dimension
             if (dimension != chunkTracker.getDimension()) {
+                return;
+            }
+            if (!chunkTracker.isInLoadDistance(chunkX, chunkZ)) {
+                final byte[] packet = new byte[input.writerIndex() - packetStart];
+                input.getBytes(packetStart, packet);
+                chunkTracker.keepChunkAheadOfCenter(chunkX, chunkZ, packet);
                 return;
             }
             final int sectionCount = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // sub chunk count

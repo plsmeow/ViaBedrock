@@ -97,6 +97,8 @@ public class EntityTracker extends StoredObject {
         final UUID javaUuid = UUID.randomUUID();
         if (javaType.isOrHasParent(EntityTypes26_3.ABSTRACT_BOAT)) {
             return this.addEntity(new BoatEntity(this.user(), uniqueId, runtimeId, type, this.getNextJavaEntityId(), javaUuid, javaType));
+        } else if (javaType == EntityTypes26_3.FALLING_BLOCK || javaType == EntityTypes26_3.TNT) {
+            return this.addEntity(new CenteredBlockEntity(this.user(), uniqueId, runtimeId, type, this.getNextJavaEntityId(), javaUuid, javaType));
         } else if (javaType.isOrHasParent(EntityTypes26_3.ABSTRACT_HORSE)) {
             return this.addEntity(new AbstractHorseEntity(this.user(), uniqueId, runtimeId, type, this.getNextJavaEntityId(), javaUuid, javaType));
         } else if (javaType.isOrHasParent(EntityTypes26_3.MOB)) {

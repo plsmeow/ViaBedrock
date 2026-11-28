@@ -365,9 +365,11 @@ public final class ResourcePackPackets {
             final ResourcePack resourcePack = loadStateTracker.getResourcePack(key);
             if (resourcePack != null) {
                 final ResourcePackLoadStateTracker.Info info = loadStateTracker.getRequest(key);
-                final boolean decrypt = info != null && info.contentKey().length > 0 && resourcePack.isContentEncrypted();
-                if (decrypt) {
-                    resourcePack.decryptContent(info.contentKey(), info.contentId());
+                final boolean encrypted = resourcePack.isContentEncrypted();
+                if (!openForStack(resourcePack, info)) {
+                    continue;
+                }
+                if (encrypted) {
                     try {
                         Via.getManager().getProviders().get(ResourcePackProvider.class).save(resourcePack, info != null ? info.cacheIdentity() : null);
                     } catch (final Throwable e) {
@@ -384,6 +386,27 @@ public final class ResourcePackPackets {
             }
         }
         return new ResourcePackStorage(resourcePacks, loadStateTracker.loadBuiltinResourcePacks(baseGameVersion), baseGameVersion);
+    }
+
+    /**
+     * Decrypts an encrypted pack in place. Native Bedrock reports a pack it cannot decrypt
+     * ("There was a problem loading pack") and joins without it, so a missing or wrong key skips the pack.
+     */
+    static boolean openForStack(final ResourcePack resourcePack, final ResourcePackLoadStateTracker.Info info) {
+        if (!resourcePack.isContentEncrypted()) {
+            return true;
+        }
+        if (info == null || info.contentKey().length == 0) {
+            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Skipping encrypted resource pack without a content key: " + resourcePack.key());
+            return false;
+        }
+        try {
+            resourcePack.decryptContent(info.contentKey(), info.contentId());
+            return true;
+        } catch (final RuntimeException e) {
+            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Skipping resource pack that could not be decrypted: " + resourcePack.key(), e);
+            return false;
+        }
     }
 
     private static void sendStackFinished(final UserConnection user) {

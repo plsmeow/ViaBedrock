@@ -35,6 +35,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.api.util.TextUtil;
@@ -411,7 +412,8 @@ public final class EntityMetadataRewriter {
                         // The block state travels in the spawn data; Java has no metadata for it.
                     }
                     default -> {
-                        if (variant != 0) { // For some reason bedrock seems to send variant 0 for many entities that don't have variants
+                        // Pack entities read the value as query.variant, which The Hive's studio lights update every tick.
+                        if (variant != 0 && !(entity instanceof CustomEntity)) { // For some reason bedrock seems to send variant 0 for many entities that don't have variants
                             ViaBedrock.getPlatform().getLogger().warning("Received non-zero VARIANT " + variant + " for unsupported entity " + entity.type());
                         }
                     }

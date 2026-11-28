@@ -377,4 +377,28 @@ class EntityMetadataRewriterTest {
         }
     }
 
+    @Test
+    void arcticFoxesUseTheJavaSnowType() throws Exception {
+        Class.forName("com.viaversion.viaversion.api.minecraft.data.StructuredDataKey");
+        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
+        field.setAccessible(true);
+        final Object previous = field.get(BedrockProtocol.MAPPINGS);
+        try {
+            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_3.FOX, List.of(EntityDataFields.TYPE)));
+            final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                    new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+            final Entity fox = new Entity(user, 1, 1, "minecraft:fox", 1, null, EntityTypes26_3.FOX);
+            for (final int[] variant : new int[][]{{0, 0}, {1, 1}}) {
+                final List<EntityData> translated = new ArrayList<>();
+                EntityMetadataRewriter.rewrite(user, fox, ActorDataIds.VARIANT,
+                        new EntityData(ActorDataIds.VARIANT.getValue(), EntityDataTypesBedrock.INT, variant[0]), translated);
+                assertEquals(1, translated.size());
+                assertEquals(variant[1], (int) translated.getFirst().value());
+                assertEquals(VersionedTypes.V26_3.entityDataTypes().varIntType, translated.getFirst().dataType());
+            }
+        } finally {
+            field.set(BedrockProtocol.MAPPINGS, previous);
+        }
+    }
+
 }

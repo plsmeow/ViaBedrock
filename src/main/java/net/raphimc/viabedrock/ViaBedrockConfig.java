@@ -35,7 +35,6 @@ public class ViaBedrockConfig extends Config implements net.raphimc.viabedrock.p
     private String resourcePackUrl;
     private PackCacheMode packCacheMode;
     private boolean translateShowCoordinatesGameRule;
-    private boolean disableServerBlacklist;
 
     public ViaBedrockConfig(final File configFile, final Logger logger) {
         super(configFile, logger);
@@ -55,7 +54,6 @@ public class ViaBedrockConfig extends Config implements net.raphimc.viabedrock.p
         this.resourcePackUrl = this.getString("resource-pack-url", "");
         this.packCacheMode = PackCacheMode.byName(this.getString("pack-cache", "disk"));
         this.translateShowCoordinatesGameRule = this.getBoolean("translate-show-coordinates-game-rule", false);
-        this.disableServerBlacklist = this.getBoolean("disable-server-blacklist", false);
     }
 
     @Override
@@ -105,11 +103,6 @@ public class ViaBedrockConfig extends Config implements net.raphimc.viabedrock.p
     @Override
     public boolean shouldTranslateShowCoordinatesGameRule() {
         return this.translateShowCoordinatesGameRule;
-    }
-
-    @Override
-    public boolean shouldDisableServerBlacklist() {
-        return this.disableServerBlacklist;
     }
 
 }

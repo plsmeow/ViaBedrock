@@ -40,7 +40,6 @@ final class LoginIdentityTest {
         final AuthData early = AuthData.createSelfSigned(username);
         final AuthData legacy = new AuthData(early.getMultiplayerToken(), early.getSessionKeyPair());
         final ViaBedrockConfig config = mock(ViaBedrockConfig.class);
-        when(config.shouldDisableServerBlacklist()).thenReturn(true);
         final ViaManager manager = mock(ViaManager.class);
         when(manager.getProtocolManager()).thenReturn(mock(ProtocolManager.class));
         when(manager.debugHandler()).thenReturn(new DebugHandlerImpl());

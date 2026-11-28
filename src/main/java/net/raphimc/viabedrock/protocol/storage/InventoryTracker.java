@@ -1,6 +1,11 @@
 /*
  * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
  * Copyright (C) 2023-2026 RK_01/RaphiMC and contributors
+ * Portions Copyright (C) 2026 Peaks2000 - https://github.com/Peaks2000/ViaBedrock
+ *
+ * The pending-close guard in setCurrentContainerClosed is adapted from Peaks2000's ViaBedrock fork:
+ * https://github.com/Peaks2000/ViaBedrock/commit/481a1b66e7f6f87a03cd8924148d22ae8cd6979d
+ * Modified by StackAnvil in 2026: reworded the explanatory comment.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -128,7 +133,8 @@ public class InventoryTracker extends StoredObject {
     }
 
     public void setCurrentContainerClosed(final boolean serverInitiated) {
-        if (serverInitiated) {
+        // A dimension change can close a container whose Java close is still pending. That close already reached Bedrock.
+        if (serverInitiated && this.currentContainer != null) {
             PacketFactory.sendBedrockContainerClose(this.user(), this.currentContainer.containerId(), ContainerType.NONE);
         }
         this.currentContainer = null;

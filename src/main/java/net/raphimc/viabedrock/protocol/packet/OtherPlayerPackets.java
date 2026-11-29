@@ -48,6 +48,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.model.EntityProperties;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.model.PassengerOfBlocks;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
@@ -108,7 +109,7 @@ public final class OtherPlayerPackets {
             final EntityProperties entityProperties = wrapper.read(BedrockTypes.ENTITY_PROPERTIES); // entity properties
             final PlayerAbilities abilities = wrapper.read(BedrockTypes.PLAYER_ABILITIES); // abilities
             final EntityLink[] links = wrapper.read(BedrockTypes.ENTITY_LINK_ARRAY); // entity links
-            wrapper.read(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS); // passenger of blocks
+            final PassengerOfBlocks seat = wrapper.read(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS); // passenger of blocks
             final String deviceId = wrapper.read(BedrockTypes.STRING); // device id
             final int buildPlatform = wrapper.read(BedrockTypes.INT_LE); // build platform
 
@@ -119,6 +120,17 @@ public final class OtherPlayerPackets {
             // AddPlayer does not seed the separate absolute/delta actor movement cache.
             entity.retainSpatialUpdate(Position3f.ZERO, Position3f.ZERO,
                     entity.lastReceivedMovementFlags(), entity.lastReceivedInterpolationTicks());
+            final Position3f javaPosition;
+            final Position3f velocity;
+            if (seat != null) {
+                // The native client seats the player right after creating it, which also stops its motion.
+                PassengerOfBlockPackets.seat(entity, seat);
+                javaPosition = entity.javaPosition();
+                velocity = Position3f.ZERO;
+            } else {
+                javaPosition = position;
+                velocity = motion;
+            }
             entity.updateName(username);
             wrapper.user().get(PlayerListStorage.class).setGameType(uuid, abilities.entityUniqueId(), gameType);
 
@@ -138,13 +150,13 @@ public final class OtherPlayerPackets {
             wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
             wrapper.write(Types.UUID, uuid); // uuid
             wrapper.write(Types.VAR_INT, EntityTypes26_3.PLAYER.getId()); // type id
-            wrapper.write(Types.DOUBLE, (double) position.x()); // x
-            wrapper.write(Types.DOUBLE, (double) position.y()); // y
-            wrapper.write(Types.DOUBLE, (double) position.z()); // z
-            wrapper.write(Types.LOW_PRECISION_VECTOR, new Vector3d(motion.x(), motion.y(), motion.z())); // velocity
-            wrapper.write(Types.BYTE, MathUtil.float2Byte(rotation.x())); // pitch
-            wrapper.write(Types.BYTE, MathUtil.float2Byte(rotation.y())); // yaw
-            wrapper.write(Types.BYTE, MathUtil.float2Byte(rotation.z())); // head yaw
+            wrapper.write(Types.DOUBLE, (double) javaPosition.x()); // x
+            wrapper.write(Types.DOUBLE, (double) javaPosition.y()); // y
+            wrapper.write(Types.DOUBLE, (double) javaPosition.z()); // z
+            wrapper.write(Types.LOW_PRECISION_VECTOR, new Vector3d(velocity.x(), velocity.y(), velocity.z())); // velocity
+            wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.rotation().x())); // pitch
+            wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.rotation().y())); // yaw
+            wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.rotation().z())); // head yaw
             wrapper.write(Types.VAR_INT, 0); // data
             wrapper.send(BedrockProtocol.class);
             wrapper.cancel();

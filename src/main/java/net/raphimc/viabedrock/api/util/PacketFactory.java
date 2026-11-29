@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.api.util;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.minecraft.Vector3d;
 import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntity;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.Direction;
@@ -146,6 +147,13 @@ public final class PacketFactory {
         rotateHead.write(Types.VAR_INT, entity.javaId()); // entity id
         rotateHead.write(Types.BYTE, MathUtil.float2Byte(entity.javaRotation().z())); // head yaw
         rotateHead.send(BedrockProtocol.class);
+    }
+
+    public static void sendJavaEntityMotion(final UserConnection user, final Entity entity, final Position3f motion) {
+        final PacketWrapper entityMotion = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_MOTION, user);
+        entityMotion.write(Types.VAR_INT, entity.javaId()); // entity id
+        entityMotion.write(Types.LOW_PRECISION_VECTOR, new Vector3d(motion.x(), motion.y(), motion.z())); // velocity
+        entityMotion.send(BedrockProtocol.class);
     }
 
     public static void sendJavaBlockChangedAck(final UserConnection user, final int sequence) {

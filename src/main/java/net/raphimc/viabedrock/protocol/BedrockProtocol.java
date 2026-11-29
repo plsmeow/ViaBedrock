@@ -114,6 +114,7 @@ public class BedrockProtocol
         MapPackets.register(this);
         PositionTrackingPackets.register(this);
         EntityPackets.register(this);
+        PassengerOfBlockPackets.register(this);
         HudPackets.register(this);
         HudVisibilityPackets.register(this);
         FogPackets.register(this);

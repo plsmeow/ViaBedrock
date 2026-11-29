@@ -30,6 +30,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.CustomMusic;
 import net.raphimc.viabedrock.api.model.SoundPlaybackMessage;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -650,6 +651,20 @@ public final class WorldEffectPackets {
                     final Position3f position = new Position3f(data.getFloat("x"), data.getFloat("y"), data.getFloat("z"));
                     final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:dust_plume"));
                     PacketFactory.writeJavaLevelParticles(wrapper, position, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0F, 7));
+                }
+                case QueueCustomMusic, PlayCustomMusic, StopCustomMusic, SetMusicVolume -> {
+                    final CustomMusic.Command command = CustomMusic.Command.read(levelEvent, data);
+                    String fallback = "";
+                    if (command != null && command.track() != null) {
+                        final BedrockMappingData.JavaSound javaSound = BedrockProtocol.MAPPINGS.getBedrockToJavaSounds().get(command.track().name());
+                        if (javaSound != null) {
+                            fallback = javaSound.identifier();
+                        }
+                    }
+                    // Java has no queued, fading or looping music control. Only the native playback channel can play it.
+                    if (command == null || !nativeSound(wrapper, new SoundPlaybackMessage.Music(command, fallback))) {
+                        wrapper.cancel();
+                    }
                 }
                 case SleepingPlayers -> {
                     wrapper.setPacketType(ClientboundPackets26_3.SYSTEM_CHAT);

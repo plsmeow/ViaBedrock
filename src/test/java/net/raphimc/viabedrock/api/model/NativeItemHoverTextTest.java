@@ -14,6 +14,9 @@ import com.viaversion.nbt.tag.StringTag;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.Map;
+
 final class NativeItemHoverTextTest {
 
     @Test
@@ -70,6 +73,27 @@ final class NativeItemHoverTextTest {
                 NativeItemHoverText.custom(false, tag, description));
         tag.put("Trim", new CompoundTag());
         assertNull(NativeItemHoverText.custom(false, tag, description));
+    }
+
+    @Test
+    void appendsBreakThenPlaceSectionsAfterLoreOnlyForNonEmptyLists() {
+        final var display = new CompoundTag();
+        display.putString("Name", "Pick");
+        final var lore = new ListTag<>(StringTag.class);
+        lore.add(new StringTag("Details"));
+        display.put("Lore", lore);
+        final var tag = new CompoundTag();
+        tag.put("display", display);
+        final var texts = Map.of("item.canBreak", "Can break:", "item.canPlace", "Can be placed on:",
+                "tile.stone.stone.name", "Stone", "tile.dirt.default.name", "Dirt");
+        final String text = NativeItemHoverText.custom(false, tag);
+        assertEquals("§o§fPick§r\n§5§oDetails\n\n§7Can break:\n§8Stone\n§8Dirt§r\n\n§7Can be placed on:\n§8Dirt§r",
+                NativeItemHoverText.withBlockLists(text, List.of("tile.stone.stone.name", "tile.dirt.default.name"),
+                        List.of("tile.dirt.default.name"), texts::get));
+        assertEquals("§o§fPick§r\n§5§oDetails\n\n§7Can be placed on:\n§8Stone§r",
+                NativeItemHoverText.withBlockLists(text, List.of(), List.of("tile.stone.stone.name"), texts::get));
+        assertEquals(text, NativeItemHoverText.withBlockLists(text, List.of(), List.of(), texts::get));
+        assertNull(NativeItemHoverText.withBlockLists(null, List.of("tile.stone.stone.name"), List.of(), texts::get));
     }
 
 }

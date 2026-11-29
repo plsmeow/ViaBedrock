@@ -34,6 +34,14 @@ class BlockRegistryNamesTest {
     }
 
     @Test
+    void restrictionsKeepTheFirstListPositionOfEachBlock() {
+        final var names = new BlockRegistryNames(List.of("minecraft:oak_log", "minecraft:spruce_log",
+                "minecraft:stone", "minecraft:dirt"), Map.of());
+        assertEquals(List.of("minecraft:stone", "minecraft:oak_log", "minecraft:spruce_log", "minecraft:dirt"),
+                List.copyOf(names.restrictionBlocks(new String[]{"stone", "minecraft:log", "spruce_log", "dirt", "STONE"})));
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_RESTRICTION_GROUPS", matches = ".+")
     void restrictionGroupsMatchNativeInstallationAndResolution() throws Exception {
         final var fixture = JsonParser.parseString(Files.readString(Path.of(

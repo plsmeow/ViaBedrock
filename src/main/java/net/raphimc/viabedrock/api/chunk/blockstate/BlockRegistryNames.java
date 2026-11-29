@@ -12,8 +12,9 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -83,13 +84,16 @@ public final class BlockRegistryNames {
         return null;
     }
 
-    /** Exact legacy groups precede normal registered Block lookup, including its name normalization. */
+    /**
+     * Exact legacy groups precede normal registered Block lookup, including its name normalization. Iteration keeps the
+     * native list order: each Block is added once, where the list first names it.
+     */
     public Set<String> restrictionBlocks(final String[] identifiers) {
         return this.restrictionBlocks(identifiers, this::resolve);
     }
 
     Set<String> restrictionBlocks(final String[] identifiers, final Function<String, String> lookup) {
-        final Set<String> result = new HashSet<>();
+        final Set<String> result = new LinkedHashSet<>();
         for (final String identifier : identifiers) {
             final String qualified = identifier.indexOf(':') >= 0 ? identifier : "minecraft:" + identifier;
             final List<String> group = RESTRICTION_GROUPS.get(qualified);
@@ -108,7 +112,7 @@ public final class BlockRegistryNames {
                 }
             }
         }
-        return Set.copyOf(result);
+        return Collections.unmodifiableSet(result);
     }
 
     private static Map<String, List<String>> loadRestrictionGroups() {

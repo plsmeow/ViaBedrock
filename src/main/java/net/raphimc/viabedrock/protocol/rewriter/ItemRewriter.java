@@ -37,6 +37,7 @@ import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 import com.viaversion.viaversion.libs.fastutil.ints.IntSortedSet;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.chunk.blockstate.BuiltinBlockNames;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.NativeItemNames;
 import net.raphimc.viabedrock.api.model.NativeItemHoverText;
@@ -71,6 +72,7 @@ import net.raphimc.viabedrock.protocol.rewriter.item.AdventureModeBlocks;
 import net.raphimc.viabedrock.protocol.rewriter.item.BundleItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomAttachableResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomItemTextureResourceRewriter;
+import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.MapTracker;
@@ -80,8 +82,10 @@ import net.raphimc.viabedrock.protocol.types.array.ArrayType;
 import net.raphimc.viabedrock.protocol.types.item.BedrockItemType;
 import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackDescriptorType;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
@@ -460,14 +464,47 @@ public class ItemRewriter extends StoredObject {
             return "";
         }
         final String identifier = this.itemIdentifier(item);
+        final String text;
         if (identifier == null) {
-            return NativeItemHoverText.custom(false, item.tag());
+            text = NativeItemHoverText.custom(false, item.tag());
+        } else if (this.componentItems.contains(identifier)) {
+            text = NativeItemHoverText.custom(item.isEmpty(), item.tag());
+        } else {
+            text = NativeEquipmentHoverText.describe(item.isEmpty(), identifier, item.tag(),
+                    key -> this.user().get(ResourcePackStorage.class).getTexts().translate(key));
         }
-        if (this.componentItems.contains(identifier)) {
-            return NativeItemHoverText.custom(item.isEmpty(), item.tag());
+        // The native builder adds these sections only while the showTags game rule is a true Bool.
+        if (text == null || text.isEmpty() || isEmpty(item.canBreak()) && isEmpty(item.canPlace())
+                || !Boolean.TRUE.equals(this.user().get(GameRulesStorage.class).getGameRule("showTags"))) {
+            return text;
         }
-        return NativeEquipmentHoverText.describe(item.isEmpty(), identifier, item.tag(),
+        final List<String> canBreak = this.blockNameKeys(item.canBreak());
+        final List<String> canPlace = this.blockNameKeys(item.canPlace());
+        if (canBreak == null || canPlace == null) {
+            return null;
+        }
+        return NativeItemHoverText.withBlockLists(text, canBreak, canPlace,
                 key -> this.user().get(ResourcePackStorage.class).getTexts().translate(key));
+    }
+
+    private static boolean isEmpty(final String[] values) {
+        return values == null || values.length == 0;
+    }
+
+    /** Compiled name keys of the Blocks a stack's adventure list resolves to; null when a Block has no built-in name. */
+    private List<String> blockNameKeys(final String[] identifiers) {
+        if (isEmpty(identifiers)) {
+            return List.of();
+        }
+        final List<String> keys = new ArrayList<>();
+        for (final String block : this.user().get(BlockStateRewriter.class).restrictionBlocks(identifiers)) {
+            final String key = BuiltinBlockNames.get(block);
+            if (key == null) {
+                return null;
+            }
+            keys.add(key);
+        }
+        return keys;
     }
 
     private ItemNameContext itemNameContext() {

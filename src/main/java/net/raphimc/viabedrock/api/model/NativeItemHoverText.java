@@ -10,6 +10,9 @@ import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 
+import java.util.List;
+import java.util.function.Function;
+
 /** The executed native custom-name/lore branch, without guessed default item localization. */
 public final class NativeItemHoverText {
 
@@ -77,6 +80,36 @@ public final class NativeItemHoverText {
             }
         }
         return text.toString();
+    }
+
+    /**
+     * Appends the native adventure-mode sections that follow lore. Each list holds the compiled name keys of its
+     * resolved Blocks in native order. Null text stays unsupported and empty text stays empty.
+     */
+    public static String withBlockLists(final String text, final List<String> canBreak, final List<String> canPlace,
+                                        final Function<String, String> translate) {
+        if (text == null || text.isEmpty()) {
+            return text;
+        }
+        final StringBuilder result = new StringBuilder(text);
+        appendBlockList(result, "item.canBreak", canBreak, translate);
+        appendBlockList(result, "item.canPlace", canPlace, translate);
+        return result.length() > MAX_TEXT ? null : result.toString();
+    }
+
+    private static void appendBlockList(final StringBuilder text, final String header, final List<String> blocks,
+                                        final Function<String, String> translate) {
+        if (blocks.isEmpty()) {
+            return;
+        }
+        text.append("\n\n§7").append(translate.apply(header));
+        for (final String block : blocks) {
+            text.append("\n§8").append(translate.apply(block));
+            if (text.length() > MAX_TEXT) {
+                return;
+            }
+        }
+        text.append("§r");
     }
 
     private static String literalRawText(final String value) {

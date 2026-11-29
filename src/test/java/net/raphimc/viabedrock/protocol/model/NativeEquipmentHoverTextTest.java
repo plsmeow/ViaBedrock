@@ -8,10 +8,15 @@ package net.raphimc.viabedrock.protocol.model;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import org.junit.jupiter.api.Test;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -39,6 +44,35 @@ final class NativeEquipmentHoverTextTest {
         assertNull(rewriter.itemHoverText(unknown));
         data.remove("ench");
         assertEquals("§o§fTitle§r\n§5§oDetails", rewriter.itemHoverText(unknown));
+    }
+
+    @Test
+    void blockListSectionsFollowTheShowTagsRuleAndRequireBuiltinBlockNames() {
+        final var user = mock(UserConnection.class);
+        final var rules = mock(GameRulesStorage.class);
+        final var blocks = mock(BlockStateRewriter.class);
+        final var resources = mock(ResourcePackStorage.class, RETURNS_DEEP_STUBS);
+        when(user.get(GameRulesStorage.class)).thenReturn(rules);
+        when(user.get(BlockStateRewriter.class)).thenReturn(blocks);
+        when(user.get(ResourcePackStorage.class)).thenReturn(resources);
+        when(resources.getTexts().translate(anyString())).thenAnswer(call -> Map.of("item.canBreak", "Can break:",
+                "tile.stone.stone.name", "Stone").getOrDefault(call.getArgument(0), call.getArgument(0)));
+        final var rewriter = mock(ItemRewriter.class, CALLS_REAL_METHODS);
+        doReturn(user).when(rewriter).user();
+        final var item = mock(BedrockItem.class);
+        final var data = stack(9, 2);
+        data.remove("ench");
+        when(item.tag()).thenReturn(data);
+        when(item.canBreak()).thenReturn(new String[]{"stone"});
+        doReturn(null).when(rewriter).itemIdentifier(item);
+        when(blocks.restrictionBlocks(any())).thenReturn(Set.of("minecraft:stone"));
+        when(rules.getGameRule("showTags")).thenReturn(true);
+        assertEquals("§o§fTitle§r\n§5§oDetails\n\n§7Can break:\n§8Stone§r", rewriter.itemHoverText(item));
+        when(rules.getGameRule("showTags")).thenReturn(false);
+        assertEquals("§o§fTitle§r\n§5§oDetails", rewriter.itemHoverText(item));
+        when(rules.getGameRule("showTags")).thenReturn(true);
+        when(blocks.restrictionBlocks(any())).thenReturn(Set.of("pack:custom_block"));
+        assertNull(rewriter.itemHoverText(item));
     }
 
     @Test

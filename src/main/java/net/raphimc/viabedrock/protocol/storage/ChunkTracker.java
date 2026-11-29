@@ -1286,6 +1286,14 @@ public class ChunkTracker extends StoredObject {
         return empty;
     }
 
+    /**
+     * The native client requests sub chunks once it has a local player, before PlayStatus PlayerSpawn.
+     * Some servers wait for those requests before they confirm the spawn.
+     */
+    static boolean canRequestSubChunks(final EntityTracker entityTracker) {
+        return entityTracker != null && entityTracker.getClientPlayer() != null;
+    }
+
     public void tick() {
         final int acknowledgedSequence = this.blockPredictions.pollAcknowledgement(System.nanoTime());
         if (acknowledgedSequence > 0) {
@@ -1293,7 +1301,7 @@ public class ChunkTracker extends StoredObject {
         }
         // Keep request preparation and Java chunk sends within the same per-tick time budget.
         final long deadline = System.nanoTime() + 30_000_000L;
-        if (this.user().get(EntityTracker.class) != null && this.user().get(EntityTracker.class).getClientPlayer().isInitiallySpawned()) {
+        if (canRequestSubChunks(this.user().get(EntityTracker.class))) {
             this.subChunkRequests.removeIf(s -> !this.isInLoadDistance(s.chunkX, s.chunkZ));
             this.queuedSubChunkRequests.removeIf(s -> !this.isInLoadDistance(s.chunkX, s.chunkZ));
             final long requestDeadline = Math.min(deadline, System.nanoTime() + SUB_CHUNK_REQUEST_BUDGET_NANOS);

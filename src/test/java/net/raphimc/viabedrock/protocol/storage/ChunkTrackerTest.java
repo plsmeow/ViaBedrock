@@ -24,6 +24,7 @@ import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
@@ -128,6 +129,18 @@ class ChunkTrackerTest {
         }
         region[4][0] = center;
         return region;
+    }
+
+    @Test
+    void requestsSubChunksForTheLocalPlayerBeforeTheInitialSpawn() {
+        final var entityTracker = mock(EntityTracker.class);
+        final var clientPlayer = mock(ClientPlayerEntity.class);
+        when(clientPlayer.isInitiallySpawned()).thenReturn(false);
+        when(entityTracker.getClientPlayer()).thenReturn(clientPlayer);
+
+        // Realms can hold PlayStatus PlayerSpawn until the client has requested its spawn terrain.
+        assertTrue(ChunkTracker.canRequestSubChunks(entityTracker));
+        assertFalse(ChunkTracker.canRequestSubChunks(null));
     }
 
     @Test

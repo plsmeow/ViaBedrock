@@ -40,6 +40,7 @@ import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.api.model.CameraAimAssistActivation;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.CommandBlockEdit;
+import net.raphimc.viabedrock.api.model.CommandMinecartEdit;
 import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
 import net.raphimc.viabedrock.api.model.NativeSkinChange;
@@ -245,6 +246,16 @@ public final class MultiStatePackets {
                 try {
                     final var edit = wrapper.read(CommandBlockEdit.TYPE);
                     WorldPackets.handleNativeCommandBlockEdit(wrapper.user(), edit);
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Malformed fields never become a Bedrock command edit.
+                }
+            }
+            return;
+        }
+        if (channel.equals(CommandMinecartEdit.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
+                try {
+                    CommandMinecartPackets.handleNativeEdit(wrapper.user(), wrapper.read(CommandMinecartEdit.TYPE));
                 } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
                     // Malformed fields never become a Bedrock command edit.
                 }

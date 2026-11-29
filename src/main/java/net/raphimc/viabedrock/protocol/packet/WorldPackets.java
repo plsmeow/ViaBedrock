@@ -41,6 +41,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.CommandBlockEdit;
+import net.raphimc.viabedrock.api.model.CommandMinecartEdit;
 import net.raphimc.viabedrock.api.model.CommandBlockOpen;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.chunk.BedrockChunk;
@@ -664,7 +665,7 @@ public final class WorldPackets {
         final var capability = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
         capability.write(Types.STRING, "minecraft:register");
         capability.write(Types.REMAINING_BYTES,
-                CommandBlockEdit.CHANNEL.getBytes(StandardCharsets.UTF_8));
+                (CommandBlockEdit.CHANNEL + '\0' + CommandMinecartEdit.CHANNEL).getBytes(StandardCharsets.UTF_8));
         capability.send(BedrockProtocol.class);
     }
 

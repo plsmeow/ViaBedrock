@@ -802,6 +802,18 @@ public final class EntityMetadataRewriter {
                     updateArmorStandFlags(entity, javaEntityData);
                 }
             }
+            case COMMAND_NAME -> {
+                if (entity.javaType().is(EntityTypes26_3.COMMAND_BLOCK_MINECART)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.COMMAND_NAME),
+                            VersionedTypes.V26_3.entityDataTypes().stringType, entityData.value()));
+                }
+            }
+            case LAST_COMMAND_OUTPUT -> {
+                if (entity.javaType().is(EntityTypes26_3.COMMAND_BLOCK_MINECART)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.LAST_OUTPUT),
+                            VersionedTypes.V26_3.entityDataTypes().componentType, commandOutput(user, entityData.value())));
+                }
+            }
             case DATA_SPELL_CASTING_COLOR -> {
                 if (!entity.javaType().isOrHasParent(EntityTypes26_3.SPELLCASTER_ILLAGER)) {
                     return false;
@@ -819,6 +831,11 @@ public final class EntityMetadataRewriter {
         }
 
         return true;
+    }
+
+    /** Java's minecart editor shows LAST_OUTPUT as its previous output. An empty Bedrock output stays empty. */
+    static Tag commandOutput(final UserConnection user, final String output) {
+        return output.isEmpty() ? TextUtil.stringToNbt("") : TextUtil.stringToNbt(output, user);
     }
 
     public static void rewriteProperties(final UserConnection user, final Entity entity, final EntityProperties syncedProperties, final List<EntityData> javaEntityData) {

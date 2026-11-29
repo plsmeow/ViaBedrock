@@ -128,6 +128,7 @@ public class BedrockProtocol
         JigsawPackets.register(this);
         StructureBlockPackets.register(this);
         TrimDataPackets.register(this);
+        CommandMinecartPackets.register(this);
 
         // Fallback for unhandled packets (Temporary)
         for (ClientboundBedrockPackets packet : this.unmappedClientboundPacketType.getEnumConstants()) {

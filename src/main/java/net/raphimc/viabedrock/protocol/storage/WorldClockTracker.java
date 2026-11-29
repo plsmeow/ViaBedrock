@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 public class WorldClockTracker implements StorableObject {
 
@@ -116,6 +117,20 @@ public class WorldClockTracker implements StorableObject {
             this.legacyOverworld = null;
         }
         return updates;
+    }
+
+    /** The current Overworld time, from a legacy SetTime value or the explicit minecraft:overworld clock. */
+    public OptionalLong overworldTime(final long gameTime, final int clientTick) {
+        if (this.legacyOverworld != null) {
+            return OptionalLong.of(this.legacyOverworld.time() + (this.legacyOverworld.running()
+                ? Math.max(0L, gameTime - this.legacyOverworld.gameTime()) : 0L));
+        }
+        for (ClockUpdate clock : this.currentClocks(clientTick)) {
+            if (Key.namespaced(clock.name()).equals("minecraft:overworld")) {
+                return OptionalLong.of(clock.time());
+            }
+        }
+        return OptionalLong.empty();
     }
 
     public List<ClockUpdate> currentClocks(final int clientTick) {

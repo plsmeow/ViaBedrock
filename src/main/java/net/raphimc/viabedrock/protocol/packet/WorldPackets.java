@@ -80,6 +80,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -792,6 +793,11 @@ public final class WorldPackets {
             writeJavaTime(setTime, gameTime, List.of(new JavaClockUpdate(id, update.time(), !update.paused())));
             setTime.send(BedrockProtocol.class);
         });
+    }
+
+    public static OptionalLong overworldTime(final UserConnection user) {
+        final WorldClockTracker tracker = user.get(WorldClockTracker.class);
+        return tracker != null ? tracker.overworldTime(currentJavaGameTime(user), currentClientTick(user)) : OptionalLong.empty();
     }
 
     static long currentJavaGameTime(final UserConnection user) {

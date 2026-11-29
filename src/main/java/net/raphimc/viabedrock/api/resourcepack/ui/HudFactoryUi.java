@@ -44,7 +44,7 @@ public abstract class HudFactoryUi implements UiBindings {
     }
 
     private JsonObject resolveScene(final JsonUiProgram program) {
-        final JsonUiProgram.Resolution resolution = program.resolveHudFactory(this.factoryName, this);
+        final JsonUiProgram.Resolution resolution = this.resolution(program, this.factoryName);
         final JsonObject root = this.factoryBranches(resolution.root());
         if (root == null || !resolution.missingTemplates().isEmpty()) {
             return null;
@@ -56,6 +56,11 @@ public abstract class HudFactoryUi implements UiBindings {
             return null;
         }
         return scene;
+    }
+
+    /** HUD factories live in the HUD screen. Other overlay screens override where their factory is hosted. */
+    protected JsonUiProgram.Resolution resolution(final JsonUiProgram program, final String factoryName) {
+        return program.resolveHudFactory(factoryName, this);
     }
 
     private JsonObject factoryBranches(final JsonObject node) {

@@ -38,6 +38,11 @@ import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerialize
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.model.PlaySound;
+import net.raphimc.viabedrock.api.resourcepack.ui.HudToastUi;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -236,7 +241,46 @@ public final class HudPackets {
         return TextUtil.stringToNbt(user.get(ResourcePackStorage.class).getTexts().translate(bar.name()));
     }
 
+    /**
+     * Shows a toast phase through the native HUD frontend. Showing a toast plays random.toast at full volume and pitch,
+     * like the native toast manager's UI sound. A toast whose popup does not resolve is skipped.
+     */
+    public static void presentToast(final UserConnection user, final NativeToastQueue.Step step) {
+        if (step == null) {
+            return;
+        }
+        final int context = ResourcePackStorage.nativeUiContext(user, NativeHudInputs.CHANNEL);
+        final var resources = user.get(ResourcePackStorage.class);
+        if (context == 0 || new HudToastUi(step.toast().title(), step.toast().content(), step.phase())
+                .resolve(resources.getJsonUiProgram()) == null) {
+            return;
+        }
+        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        payload.write(Types.STRING, NativeHudInputs.CHANNEL);
+        payload.write(NativeHudInputs.TYPE, new NativeHudInputs(context, NativeHudInputs.Kind.TOAST,
+                NativeHudInputs.toast(step.toast().title(), step.toast().content(), step.phase()).toString(), true, step.ticks()));
+        payload.send(BedrockProtocol.class);
+        final ClientPlayerEntity player = user.get(EntityTracker.class).getClientPlayer();
+        if (step.phase() == HudToastUi.Phase.IN && player != null) {
+            final Position3f position = player.position();
+            final PacketWrapper sound = PacketWrapper.create(ClientboundBedrockPackets.PLAY_SOUND, user);
+            sound.write(PlaySound.TYPE, new PlaySound("random.toast", new BlockPosition((int) (position.x() * 8),
+                    (int) (position.y() * 8), (int) (position.z() * 8)), 1F, 1F, 0, true, null, null));
+            sound.send(BedrockProtocol.class, false);
+        }
+    }
+
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.TOAST_REQUEST, null, wrapper -> {
+            wrapper.cancel();
+            final String title = wrapper.read(BedrockTypes.STRING); // title
+            final String content = wrapper.read(BedrockTypes.STRING); // content
+            // Java has no packet for a custom toast, so only a native UI frontend can present one.
+            if (ResourcePackStorage.nativeUiContext(wrapper.user(), NativeHudInputs.CHANNEL) == 0) {
+                return;
+            }
+            presentToast(wrapper.user(), wrapper.user().get(NativeToastQueue.class).add(new NativeToastQueue.Toast(title, content)));
+        });
         protocol.registerClientbound(ClientboundBedrockPackets.PLAYER_LIST, null, wrapper -> {
             final PlayerListStorage playerListStorage = wrapper.user().get(PlayerListStorage.class);
             final ScoreboardTracker scoreboardTracker = wrapper.user().get(ScoreboardTracker.class);

@@ -16,6 +16,7 @@ import net.raphimc.viabedrock.api.resourcepack.ui.HudActionbarUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudChatUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudRootUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudTitleUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.HudToastUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.ScoreboardUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
@@ -105,6 +106,14 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
         return inputs;
     }
 
+    public static JsonObject toast(final String title, final String content, final HudToastUi.Phase phase) {
+        final JsonObject inputs = new JsonObject();
+        inputs.addProperty("title", title);
+        inputs.addProperty("content", content);
+        inputs.addProperty("phase", phase.name());
+        return inputs;
+    }
+
     public static JsonObject actionbar(final String text) {
         final JsonObject inputs = new JsonObject();
         inputs.addProperty("text", text);
@@ -185,6 +194,8 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
                 yield new HudChatUi(string(inputs, "text"), instances).resolve(program);
             }
             case SCOREBOARD -> new ScoreboardUi(string(inputs, "title"), rows(inputs)).resolve(program);
+            case TOAST -> new HudToastUi(string(inputs, "title"), string(inputs, "content"),
+                    HudToastUi.Phase.valueOf(string(inputs, "phase"))).resolve(program);
             case ROOT -> {
                 final List<String> names = new ArrayList<>();
                 array(inputs, "boss_names", 256).forEach(name -> names.add(name.getAsString()));
@@ -224,7 +235,7 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
     }
 
     public enum Kind {
-        ROOT, SCOREBOARD, CHAT, TITLE, ACTIONBAR
+        ROOT, SCOREBOARD, CHAT, TITLE, ACTIONBAR, TOAST
     }
 
 }

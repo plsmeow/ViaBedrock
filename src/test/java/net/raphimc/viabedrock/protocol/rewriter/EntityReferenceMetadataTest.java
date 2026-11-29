@@ -42,6 +42,8 @@ import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.WorldPacketBuffer;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorEvent;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
@@ -73,6 +75,7 @@ class EntityReferenceMetadataTest {
     private final List<PacketType> packetOrder = new ArrayList<>();
     private final List<NativeProjectileOwnerMessage> owners = new ArrayList<>();
     private final List<Spawn> spawns = new ArrayList<>();
+    private final List<Link> links = new ArrayList<>();
 
     @BeforeAll
     static void initializeTypes() throws Exception {
@@ -165,6 +168,9 @@ class EntityReferenceMetadataTest {
                                     } finally {
                                         buffer.release();
                                     }
+                                } else if (this.getPacketType() == ClientboundPackets26_3.SET_ENTITY_LINK) {
+                                    this.resetReader();
+                                    EntityReferenceMetadataTest.this.links.add(new Link(this.read(Types.INT), this.read(Types.INT)));
                                 } else if (this.getPacketType() == ClientboundPackets26_3.SET_ENTITY_DATA) {
                                     this.resetReader();
                                     EntityReferenceMetadataTest.this.sent.add(new MetadataUpdate(this.read(Types.VAR_INT),
@@ -483,6 +489,83 @@ class EntityReferenceMetadataTest {
                 new EntityData[]{new EntityData(ActorDataIds.OWNER.getValue(), EntityDataTypesBedrock.LONG, 0L)}));
     }
 
+    @Test
+    void linksLeadsToHoldersThatSpawnLaterAndClearsThemWhileTheHolderIsUnloaded() {
+        final Entity cow = this.tracker.addEntity(this.actor(EntityTypes26_3.COW), false);
+        final long holderId = -231928233983L;
+        assertTrue(this.update(cow, ActorDataIds.LEASH_HOLDER, holderId).isEmpty());
+        assertEquals(new Link(cow.javaId(), 0), this.links.remove(0));
+        final Entity late = this.target(holderId, 41);
+        this.tracker.entitySpawned(late);
+        assertEquals(new Link(cow.javaId(), 41), this.links.remove(0));
+        this.tracker.removeEntity(late);
+        assertEquals(new Link(cow.javaId(), 0), this.links.remove(0));
+        assertEquals(holderId, (long) cow.entityData().get(ActorDataIds.LEASH_HOLDER).value());
+        final Entity returned = this.target(holderId, 52);
+        this.tracker.entitySpawned(returned);
+        assertEquals(new Link(cow.javaId(), 52), this.links.remove(0));
+        this.tracker.removeEntity(cow);
+        this.tracker.removeEntity(returned);
+        this.tracker.entitySpawned(this.target(holderId, 53));
+        assertTrue(this.links.isEmpty());
+        assertTrue(this.sent.isEmpty());
+    }
+
+    @Test
+    void clearsLeadsForHolderZeroOrMinusOneAndSkipsUnchangedHolders() {
+        final Entity knot = this.target(-7L, 61);
+        final Entity cow = this.tracker.addEntity(this.actor(EntityTypes26_3.COW), false);
+        this.update(cow, ActorDataIds.LEASH_HOLDER, -1L);
+        assertTrue(this.links.isEmpty());
+        this.update(cow, ActorDataIds.LEASH_HOLDER, knot.uniqueId());
+        this.update(cow, ActorDataIds.LEASH_HOLDER, knot.uniqueId());
+        assertEquals(List.of(new Link(cow.javaId(), 61)), this.links);
+        this.links.clear();
+        // The native client treats holder 0 like -1 (REA 0x140b95130).
+        this.update(cow, ActorDataIds.LEASH_HOLDER, 0L);
+        this.update(cow, ActorDataIds.LEASH_HOLDER, -1L);
+        assertEquals(List.of(new Link(cow.javaId(), 0)), this.links);
+    }
+
+    @Test
+    void linksLeadsOnlyForJavaLeashableActors() {
+        final Entity holder = this.target(-7L, 61);
+        final Entity boat = this.tracker.addEntity(this.actor(EntityTypes26_3.OAK_BOAT), false);
+        this.update(boat, ActorDataIds.LEASH_HOLDER, holder.uniqueId());
+        assertEquals(List.of(new Link(boat.javaId(), 61)), this.links);
+        this.links.clear();
+        this.update(this.tracker.addEntity(new Entity(this.user, 11, 11, EntityTypes26_3.ARMOR_STAND.identifier(), 6,
+                UUID.randomUUID(), EntityTypes26_3.ARMOR_STAND), false), ActorDataIds.LEASH_HOLDER, holder.uniqueId());
+        assertTrue(this.links.isEmpty());
+    }
+
+    @Test
+    void leashDestroyedEventDropsTheLeadLikeTheNativeHolderSetter() throws Exception {
+        final Entity holder = this.target(-7L, 61);
+        final Entity cow = this.tracker.addEntity(this.actor(EntityTypes26_3.COW), false);
+        final long leashed = 1L << ActorFlags.LEASHED.getValue();
+        cow.updateEntityData(new EntityData[]{new EntityData(ActorDataIds.LEASH_HOLDER.getValue(), EntityDataTypesBedrock.LONG, holder.uniqueId())},
+                new ArrayList<>());
+        cow.entityData().put(ActorDataIds.RESERVED_0, new EntityData(ActorDataIds.RESERVED_0.getValue(), EntityDataTypesBedrock.LONG, leashed | 1L));
+        this.links.clear();
+        final var input = Unpooled.buffer();
+        try {
+            BedrockTypes.UNSIGNED_VAR_LONG.write(input, cow.runtimeId());
+            Types.UNSIGNED_BYTE.write(input, (short) ActorEvent.LEASH_DESTROYED.getValue());
+            BedrockTypes.VAR_INT.write(input, 1);
+            BedrockTypes.OPTIONAL_POSITION_3F.write(input, null);
+            new TestProtocol().transform(Direction.CLIENTBOUND, State.PLAY, PacketWrapper.create(ClientboundBedrockPackets.ENTITY_EVENT, input, this.user));
+            fail("The actor event has no Java packet of its own");
+        } catch (final CancelException expected) {
+            // The lead is cleared through an entity link packet.
+        } finally {
+            input.release();
+        }
+        assertEquals(List.of(new Link(cow.javaId(), 0)), this.links);
+        assertEquals(-1L, (long) cow.entityData().get(ActorDataIds.LEASH_HOLDER).value());
+        assertEquals(1L, (long) cow.entityData().get(ActorDataIds.RESERVED_0).value());
+    }
+
     private void spawnActor(final long uniqueId, final EntityTypes26_3 type, final EntityData[] data) throws Exception {
         this.replaceMapping("bedrockToJavaEntities", Map.of(type.identifier(), type));
         final Field typeId = EntityTypes26_3.class.getDeclaredField("id");
@@ -568,6 +651,9 @@ class EntityReferenceMetadataTest {
     }
 
     private record Spawn(int id, UUID uuid, int owner) {
+    }
+
+    private record Link(int source, int holder) {
     }
 
     private record MetadataUpdate(int entityId, List<EntityData> data) {

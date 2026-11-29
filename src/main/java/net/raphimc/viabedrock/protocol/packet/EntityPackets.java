@@ -59,6 +59,7 @@ import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ParticleType;
+import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.AnimateAction;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
@@ -674,6 +675,10 @@ public final class EntityPackets {
                         livingEntity.sendAttribute("minecraft:health");
                     }
                 }
+                case LEASH_DESTROYED -> {
+                    wrapper.cancel();
+                    dropLeash(wrapper.user(), entity);
+                }
                 default -> {
                     wrapper.cancel();
                     // TODO: Handle remaining events
@@ -984,6 +989,25 @@ public final class EntityPackets {
         }
         wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
         wrapper.write(Types.LOW_PRECISION_VECTOR, new Vector3d(motion.x(), motion.y(), motion.z())); // velocity
+    }
+
+    /**
+     * The native actor handler clears the holder with the same setter as a server update: LEASHED off and LEASH_HOLDER -1.
+     * Its only other effect is on the native rope simulation, which Java does not have.
+     */
+    static void dropLeash(final UserConnection user, final Entity entity) {
+        final EntityData flags = entity.entityData().get(ActorDataIds.RESERVED_0);
+        if (flags != null && flags.value() instanceof Long mask) {
+            entity.entityData().put(ActorDataIds.RESERVED_0, new EntityData(flags.id(), flags.dataType(), mask & ~(1L << ActorFlags.LEASHED.getValue())));
+        }
+        final List<EntityData> javaEntityData = new ArrayList<>();
+        entity.updateEntityData(new EntityData[]{new EntityData(ActorDataIds.LEASH_HOLDER.getValue(), EntityDataTypesBedrock.LONG, -1L)}, javaEntityData);
+        if (!javaEntityData.isEmpty()) {
+            final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_DATA, user);
+            setEntityData.write(Types.VAR_INT, entity.javaId()); // entity id
+            setEntityData.write(VersionedTypes.V26_3.entityDataList, javaEntityData); // entity data
+            setEntityData.send(BedrockProtocol.class);
+        }
     }
 
     /**

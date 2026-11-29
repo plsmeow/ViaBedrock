@@ -50,6 +50,29 @@ public final class EntityReferenceTracker {
         sendProjectileMessage(user, projectileOwner(source, this.bind(source, Kind.PROJECTILE_OWNER, targetId)));
     }
 
+    /**
+     * Follows a native LEASH_HOLDER value with Java entity links. Native holder 0 means no holder, like -1.
+     * Java can only attach a lead to mobs and boats.
+     */
+    public void updateLeashHolder(final UserConnection user, final Entity source, final long holderId) {
+        if (!isLeashable(source.javaType())) {
+            return;
+        }
+        final long targetId = holderId == 0L ? Kind.LEASH_HOLDER.emptyId : holderId;
+        final EnumMap<Kind, Binding> bindings = this.sources.get(source);
+        final Binding previous = bindings == null ? null : bindings.get(Kind.LEASH_HOLDER);
+        if (previous == null ? targetId == Kind.LEASH_HOLDER.emptyId : previous.targetId == targetId) {
+            // Spawn and removal hooks keep an unchanged holder's Java link current.
+            return;
+        }
+        sendLeashLink(user, new LeashLink(source, this.bind(source, Kind.LEASH_HOLDER, targetId)));
+    }
+
+    public static boolean isLeashable(final EntityTypes26_3 type) {
+        // Java implements Leashable only on mobs and boats.
+        return type.isOrHasParent(EntityTypes26_3.MOB) || type.isOrHasParent(EntityTypes26_3.ABSTRACT_BOAT);
+    }
+
     public static boolean isProjectile(final EntityTypes26_3 type) {
         // ViaVersion groups fireballs separately from its projectile metadata family.
         return type.isOrHasParent(EntityTypes26_3.PROJECTILE) || type.isOrHasParent(EntityTypes26_3.ABSTRACT_FIREBALL);
@@ -100,7 +123,7 @@ public final class EntityReferenceTracker {
 
     /** Call only after the target's Java spawn packet has been sent. */
     public Updates actorSpawned(final Entity target) {
-        final Updates updates = new Updates(new LinkedHashMap<>(), new ArrayList<>());
+        final Updates updates = new Updates(new LinkedHashMap<>(), new ArrayList<>(), new ArrayList<>());
         if (this.lookup.apply(target.uniqueId()) != target) {
             return updates;
         }
@@ -115,7 +138,7 @@ public final class EntityReferenceTracker {
 
     public Updates actorRemoved(final Entity actor) {
         final EnumMap<Kind, Binding> owned = this.sources.remove(actor);
-        final Updates updates = new Updates(new LinkedHashMap<>(), new ArrayList<>());
+        final Updates updates = new Updates(new LinkedHashMap<>(), new ArrayList<>(), new ArrayList<>());
         if (owned != null) {
             owned.values().forEach(this::detach);
             if (owned.containsKey(Kind.PROJECTILE_OWNER)) {
@@ -139,11 +162,15 @@ public final class EntityReferenceTracker {
             metadata.send(BedrockProtocol.class);
         });
         updates.owners.forEach(message -> sendProjectileMessage(user, message));
+        updates.leashes.forEach(link -> sendLeashLink(user, link));
     }
 
     private static void addUpdate(final Updates updates, final Binding binding, final Entity target) {
         if (binding.kind == Kind.PROJECTILE_OWNER) {
             updates.owners.add(projectileOwner(binding.source, target));
+        } else if (binding.kind == Kind.LEASH_HOLDER) {
+            // Java keeps a removed holder until a new link replaces it, so an unloaded holder must clear the lead.
+            updates.leashes.add(new LeashLink(binding.source, target));
         } else {
             updates.metadata.computeIfAbsent(binding.source, ignored -> new ArrayList<>())
                     .add(metadata(binding.source, binding.kind, target));
@@ -153,6 +180,13 @@ public final class EntityReferenceTracker {
     private static NativeProjectileOwnerMessage.SetOwner projectileOwner(final Entity source, final Entity target) {
         return new NativeProjectileOwnerMessage.SetOwner(source.javaUuid(), source.javaId(), target == null ? null
                 : new NativeProjectileOwnerMessage.Target(target.javaUuid(), target.javaId(), target instanceof ClientPlayerEntity));
+    }
+
+    private static void sendLeashLink(final UserConnection user, final LeashLink link) {
+        final PacketWrapper entityLink = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_LINK, user);
+        entityLink.write(Types.INT, link.source.javaId()); // source id
+        entityLink.write(Types.INT, link.holder == null ? 0 : link.holder.javaId()); // holder id
+        entityLink.send(BedrockProtocol.class);
     }
 
     private static void sendProjectileMessage(final UserConnection user, final NativeProjectileOwnerMessage message) {
@@ -182,7 +216,10 @@ public final class EntityReferenceTracker {
                 target == null ? 0 : target.javaId() + (kind == Kind.FISHING_TARGET ? 1 : 0));
     }
 
-    public record Updates(Map<Entity, List<EntityData>> metadata, List<NativeProjectileOwnerMessage> owners) {
+    public record Updates(Map<Entity, List<EntityData>> metadata, List<NativeProjectileOwnerMessage> owners, List<LeashLink> leashes) {
+    }
+
+    public record LeashLink(Entity source, Entity holder) {
     }
 
     public enum Kind {
@@ -192,7 +229,8 @@ public final class EntityReferenceTracker {
         WITHER_TARGET_A(EntityDataFields.TARGET_A, -1L, false),
         WITHER_TARGET_B(EntityDataFields.TARGET_B, -1L, false),
         WITHER_TARGET_C(EntityDataFields.TARGET_C, -1L, false),
-        PROJECTILE_OWNER(null, -1L, false);
+        PROJECTILE_OWNER(null, -1L, false),
+        LEASH_HOLDER(null, -1L, false);
 
         private final String field;
         private final long emptyId;

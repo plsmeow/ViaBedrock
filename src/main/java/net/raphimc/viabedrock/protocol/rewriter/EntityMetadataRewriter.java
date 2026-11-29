@@ -499,6 +499,7 @@ public final class EntityMetadataRewriter {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received OWNER for non-TAMEABLE_ANIMAL entity " + entity.type());
                 }
             }
+            case LEASH_HOLDER -> entityTracker.references().updateLeashHolder(user, entity, readNumber(entityData).longValue());
             case FUSE_TIME -> {
                 final int fuseTime = readNumber(entityData).intValue();
                 if (entity.javaType().is(EntityTypes26_3.TNT)) {

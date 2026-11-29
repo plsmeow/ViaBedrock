@@ -29,6 +29,7 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.minecraft.item.data.AdventureModePredicate;
 import com.viaversion.viaversion.api.type.OptionalType;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectMap;
@@ -66,6 +67,7 @@ import net.raphimc.viabedrock.protocol.model.ItemCooldown;
 import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
 import net.raphimc.viabedrock.protocol.model.ItemArmorData;
 import net.raphimc.viabedrock.protocol.model.ItemUseModifiers;
+import net.raphimc.viabedrock.protocol.rewriter.item.AdventureModeBlocks;
 import net.raphimc.viabedrock.protocol.rewriter.item.BundleItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomAttachableResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomItemTextureResourceRewriter;
@@ -317,6 +319,16 @@ public class ItemRewriter extends StoredObject {
             if (customName != null) {
                 javaItem.dataContainer().set(StructuredDataKey.CUSTOM_NAME, TextUtil.stringToNbt(customName));
             }
+        }
+
+        final BlockStateRewriter blocks = this.user().get(BlockStateRewriter.class);
+        final AdventureModePredicate canPlaceOn = AdventureModeBlocks.predicate(bedrockItem.canPlace(), blocks::restrictionBlocks, blocks::javaBlockIds);
+        if (canPlaceOn != null) {
+            javaItem.dataContainer().set(StructuredDataKey.CAN_PLACE_ON1_20_5, canPlaceOn);
+        }
+        final AdventureModePredicate canBreak = AdventureModeBlocks.predicate(bedrockItem.canBreak(), blocks::restrictionBlocks, blocks::javaBlockIds);
+        if (canBreak != null) {
+            javaItem.dataContainer().set(StructuredDataKey.CAN_BREAK1_20_5, canBreak);
         }
 
         ItemDataRewriter.handleItem(this.user(), identifier, bedrockItem, bedrockTag, javaItem);

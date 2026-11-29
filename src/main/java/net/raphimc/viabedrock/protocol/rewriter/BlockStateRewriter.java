@@ -315,6 +315,23 @@ public class BlockStateRewriter implements StorableObject {
         return this.registryNames.restrictionBlocks(identifiers);
     }
 
+    /** Java Block registry IDs of every state of a registered Bedrock block, including custom block carriers. */
+    public IntSet javaBlockIds(final String bedrockBlockIdentifier) {
+        final IntSortedSet states = this.validBlockStates.get(bedrockBlockIdentifier);
+        if (states == null) {
+            return IntSets.EMPTY_SET;
+        }
+        final IntSet blocks = new IntOpenHashSet();
+        for (final int state : states) {
+            final BlockState javaState = BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(this.javaId(state));
+            final Integer javaBlock = javaState != null ? BedrockProtocol.MAPPINGS.getJavaBlocks().get(javaState.namespacedIdentifier()) : null;
+            if (javaBlock != null) {
+                blocks.add(javaBlock.intValue());
+            }
+        }
+        return blocks;
+    }
+
     public int bedrockId(final CompoundTag bedrockBlockStateTag) {
         final CompoundTag bedrockBlockStateTagClone = bedrockBlockStateTag.copy();
         try {

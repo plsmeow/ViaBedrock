@@ -80,6 +80,9 @@ public final class BedrockTypes {
     public static final Type<Position2f> POSITION_2F = new Position2fType();
     public static final Type<GameRule> GAME_RULE = new GameRuleType();
     public static final Type<GameRule[]> GAME_RULE_ARRAY = new ArrayType<>(GAME_RULE, UNSIGNED_VAR_INT);
+    public static final Type<DataStoreAction> DATA_STORE_ACTION = new DataStoreActionType();
+    public static final Type<DataStoreAction[]> DATA_STORE_ACTION_ARRAY = new ArrayType<>(DATA_STORE_ACTION, UNSIGNED_VAR_INT);
+    public static final Type<DataStoreAction.Update> DATA_STORE_UPDATE = new DataStoreActionType.UpdateType();
     public static final Type<Experiment> EXPERIMENT = new ExperimentType();
     public static final Type<Experiment[]> EXPERIMENT_ARRAY = new ArrayType<>(EXPERIMENT, UNSIGNED_INT_LE);
     public static final Type<EducationUriResource> EDUCATION_URI_RESOURCE = new EducationUriResourceType();

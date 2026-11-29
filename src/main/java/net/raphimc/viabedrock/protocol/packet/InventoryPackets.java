@@ -106,7 +106,7 @@ import java.util.logging.Level;
 
 public final class InventoryPackets {
 
-    private static final int DIALOG_BUTTON_WIDTH = 200;
+    static final int DIALOG_BUTTON_WIDTH = 200;
     private static final int DIALOG_FAKE_BUTTON_WIDTH = 300;
     private static final String DIALOG_FAKE_BUTTON_TEXT = "This is not actually a button, but has to be one because dialogs don't support adding text only elements. Clicking it has the same effect as closing the dialog.";
 
@@ -506,6 +506,9 @@ public final class InventoryPackets {
             if (NpcDialoguePackets.handleResponse(wrapper, id, payload)) {
                 return;
             }
+            if (DataDrivenUiPackets.handleResponse(wrapper, id, payload)) {
+                return;
+            }
             final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
             if (inventoryTracker.getCurrentForm() == null) {
                 wrapper.cancel();
@@ -771,7 +774,7 @@ public final class InventoryPackets {
      * Java dialog buttons draw one line, and a raw line break renders as a glyph. Bedrock form buttons show each line,
      * so servers often put a subtitle such as a player count on a second line. Join the lines with a space instead.
      */
-    private static TextComponent buttonLabel(final String text) {
+    static TextComponent buttonLabel(final String text) {
         return TextUtil.stringToTextComponent(text.replaceAll("[ \\t]*(?:\\R[ \\t]*)+", " "));
     }
 
@@ -1060,7 +1063,7 @@ public final class InventoryPackets {
         }
     }
 
-    private static void addTextToDialog(final UserConnection userConnection, final Dialog dialog, final String text) {
+    static void addTextToDialog(final UserConnection userConnection, final Dialog dialog, final String text) {
         if (dialog.getInputs().isEmpty()) {
             // Java pads each body message like a paragraph, but Bedrock spaces a line break like wrapped text.
             // One message keeps that spacing, and Java breaks its lines at each newline.

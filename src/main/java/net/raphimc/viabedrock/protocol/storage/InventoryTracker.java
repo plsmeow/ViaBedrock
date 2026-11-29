@@ -194,7 +194,9 @@ public class InventoryTracker extends StoredObject {
 
     public boolean isNonInventoryScreenOpen() {
         final NpcDialogueStorage npcDialogue = this.user().get(NpcDialogueStorage.class);
-        return this.currentForm != null || npcDialogue != null && npcDialogue.current() != null;
+        final DataDrivenUiStorage dataDrivenUi = this.user().get(DataDrivenUiStorage.class);
+        return this.currentForm != null || npcDialogue != null && npcDialogue.current() != null
+                || dataDrivenUi != null && dataDrivenUi.screen() != null;
     }
 
     public boolean isAnyScreenOpen() {

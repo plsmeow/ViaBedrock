@@ -101,13 +101,13 @@ public enum ServerboundBedrockPackets implements ServerboundPacketType {
     CLIENT_CAMERA_AIM_ASSIST(MinecraftPacketIds.ClientCameraAimAssist.getValue()),
     MOVEMENT_PREDICTION_SYNC(MinecraftPacketIds.ClientMovementPredictionSyncPacket.getValue()),
     UPDATE_CLIENT_OPTIONS(MinecraftPacketIds.UpdateClientOptions.getValue()),
-    PLAYER_LOCATION(MinecraftPacketIds.PlayerLocation.getValue());
+    PLAYER_LOCATION(MinecraftPacketIds.PlayerLocation.getValue()),
+    DATA_STORE(MinecraftPacketIds.ServerboundDataStorePacket.getValue()),
+    DATA_DRIVEN_SCREEN_CLOSED(MinecraftPacketIds.ServerboundDataDrivenScreenClosedPacket.getValue());
     //STONECUTTER_SET_RECIPE(MinecraftPacketIds.ServerboundStonecutterSetRecipePacket.getValue());
     //PACK_SETTING_CHANGE(MinecraftPacketIds.ServerboundPackSettingChange.getValue()),
-    //DATA_STORE(MinecraftPacketIds.ServerboundDataStore.getValue()),
     //RESOURCE_PACKS_READY_FOR_VALIDATION(MinecraftPacketIds.ResourcePacksReadyForValidation.getValue()),
-    //PARTY_CHANGED(MinecraftPacketIds.PartyChanged.getValue()),
-    //DATA_DRIVEN_SCREEN_CLOSED(MinecraftPacketIds.ServerboundDataDrivenScreenClosed.getValue());
+    //PARTY_CHANGED(MinecraftPacketIds.PartyChanged.getValue());
 
     private static final ServerboundBedrockPackets[] REGISTRY = new ServerboundBedrockPackets[512];
 

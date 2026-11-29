@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.DataDrivenScreenUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.NativeUiContext;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
@@ -56,6 +57,7 @@ public class ResourcePackStorage implements StorableObject {
     private final ScoreboardUiDefinitions scoreboardUi;
     private JsonUiProgram jsonUiProgram;
     private ServerFormUi serverFormUi;
+    private DataDrivenScreenUi dataDrivenScreenUi;
     private ContainerUi containerUi;
     private CookingUi cookingUi;
     private final BlockDefinitions blocks;
@@ -272,6 +274,18 @@ public class ResourcePackStorage implements StorableObject {
             this.serverFormUi = new ServerFormUi(this.getJsonUiProgram());
         }
         return this.serverFormUi;
+    }
+
+    public synchronized DataDrivenScreenUi getDataDrivenScreenUi() {
+        if (this.dataDrivenScreenUi == null) {
+            this.dataDrivenScreenUi = DataDrivenScreenUi.of(this.getPackStackBottomToTop());
+        }
+        return this.dataDrivenScreenUi;
+    }
+
+    /** A data-driven UI reload reads the definitions again on the next screen. */
+    public synchronized void reloadDataDrivenScreenUi() {
+        this.dataDrivenScreenUi = null;
     }
 
     public ScoreboardUiDefinitions getScoreboardUi() {

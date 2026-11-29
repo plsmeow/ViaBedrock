@@ -119,6 +119,7 @@ public class BedrockProtocol
         CameraPackets.register(this);
         InventoryPackets.register(this);
         NpcDialoguePackets.register(this);
+        DataDrivenUiPackets.register(this);
         WorldEffectPackets.register(this);
         UnhandledPackets.register(this);
 
@@ -193,6 +194,7 @@ public class BedrockProtocol
         user.put(new ScoreboardTracker());
         user.put(new InventoryTracker(user));
         user.put(new NpcDialogueStorage());
+        user.put(new DataDrivenUiStorage());
         user.put(new BreakingTracker(user));
 
         user.put(new InventoryTransactionRewriter(user));

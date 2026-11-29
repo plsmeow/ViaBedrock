@@ -126,6 +126,7 @@ public class BedrockProtocol
 
         InteractionPackets.register(this);
         JigsawPackets.register(this);
+        StructureBlockPackets.register(this);
         TrimDataPackets.register(this);
 
         // Fallback for unhandled packets (Temporary)

@@ -311,6 +311,11 @@ public final class InventoryPackets {
                     }
                     return;
                 }
+                case STRUCTURE_EDITOR -> {
+                    wrapper.cancel();
+                    StructureBlockPackets.handleEditorOpen(wrapper.user(), containerId, blockEntity);
+                    return;
+                }
                 case NONE, CAULDRON, JUKEBOX, ARMOR, HAND, HUD, DECORATED_POT -> { // Bedrock client can't open these containers
                     wrapper.cancel();
                     return;

@@ -25,11 +25,14 @@ public final class BlockInteractionSoundTracker implements StorableObject {
     private static final long MAX_AGE_NANOS = 2_000_000_000L;
     private static final long BREAK_EVENT_AGE_NANOS = 500_000_000L;
     private static final int MAX_PENDING = 8;
+    private static final long MINING_HIT_INTERVAL_NANOS = 200_000_000L;
 
     private final ArrayDeque<PendingSound> pending = new ArrayDeque<>();
     private final ArrayDeque<PendingBreakSound> pendingBreakSounds = new ArrayDeque<>();
     private final LongSupplier clock;
     private BlockPosition miningPosition;
+    private boolean miningHitScheduled;
+    private long nextMiningHit;
 
     public BlockInteractionSoundTracker() {
         this(System::nanoTime);
@@ -70,6 +73,21 @@ public final class BlockInteractionSoundTracker implements StorableObject {
 
     public void startMining(final BlockPosition position) {
         this.miningPosition = position;
+    }
+
+    /**
+     * Whether a continued mining tick sends the native Hit sound now. The native game mode keeps one 200 ms deadline
+     * for the player and sends only after it has passed. Aborting, changing the target, or finishing a block does not
+     * reset it, so the first continued tick of the next block can send at once.
+     */
+    public boolean takeMiningHit() {
+        final long now = this.clock.getAsLong();
+        if (this.miningHitScheduled && now - this.nextMiningHit <= 0) {
+            return false;
+        }
+        this.miningHitScheduled = true;
+        this.nextMiningHit = now + MINING_HIT_INTERVAL_NANOS;
+        return true;
     }
 
     public void stopMining(final BlockPosition position) {

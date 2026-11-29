@@ -58,6 +58,7 @@ public class GameSessionStorage extends StoredObject {
     private boolean inventoryServerAuthoritative;
     private boolean itemRegistryReceived;
     private boolean blockBreakingServerAuthoritative;
+    private boolean soundServerAuthoritative;
 
     private boolean immutableWorld;
     private TextComponent deathMessage;
@@ -228,6 +229,14 @@ public class GameSessionStorage extends StoredObject {
 
     public void setBlockBreakingServerAuthoritative(final boolean blockBreakingServerAuthoritative) {
         this.blockBreakingServerAuthoritative = blockBreakingServerAuthoritative;
+    }
+
+    public boolean isSoundServerAuthoritative() {
+        return this.soundServerAuthoritative;
+    }
+
+    public void setSoundServerAuthoritative(final boolean soundServerAuthoritative) {
+        this.soundServerAuthoritative = soundServerAuthoritative;
     }
 
     public boolean isImmutableWorld() {

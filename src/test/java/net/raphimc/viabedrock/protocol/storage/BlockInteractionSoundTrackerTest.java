@@ -179,4 +179,20 @@ class BlockInteractionSoundTrackerTest {
         assertFalse(tracker.consumeLocallyPlayedDoorEvent(position));
     }
 
+    @Test
+    void miningHitSoundSendsOncePer200MillisecondsAcrossTargets() {
+        final AtomicLong clock = new AtomicLong(-5_000_000_000L);
+        final BlockInteractionSoundTracker tracker = new BlockInteractionSoundTracker(clock::get);
+
+        assertTrue(tracker.takeMiningHit());
+        clock.addAndGet(150_000_000L);
+        assertFalse(tracker.takeMiningHit());
+        tracker.stopMining(new BlockPosition(0, 64, 0));
+        tracker.startMining(new BlockPosition(1, 64, 0));
+        clock.addAndGet(50_000_000L);
+        assertFalse(tracker.takeMiningHit(), "a new target keeps the deadline, which needs time strictly past it");
+        clock.addAndGet(1L);
+        assertTrue(tracker.takeMiningHit());
+    }
+
 }

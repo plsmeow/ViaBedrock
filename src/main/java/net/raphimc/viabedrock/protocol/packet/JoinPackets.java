@@ -307,7 +307,7 @@ public final class JoinPackets {
                 wrapper.read(BedrockTypes.UUID); // world template id
                 wrapper.read(Types.BOOLEAN); // client side generation
                 final boolean hashedRuntimeBlockIds = wrapper.read(Types.BOOLEAN); // use hashed block runtime ids
-                wrapper.read(Types.BOOLEAN); // server authoritative sounds
+                final boolean soundServerAuthoritative = wrapper.read(Types.BOOLEAN); // server authoritative sounds
                 readServerConfiguration(wrapper);
                 wrapper.read(BedrockTypes.STRING); // server id
                 wrapper.read(BedrockTypes.STRING); // scenario id
@@ -363,6 +363,7 @@ public final class JoinPackets {
                 gameSession.setCommandsEnabled(commandsEnabled);
                 gameSession.setInventoryServerAuthoritative(inventoryServerAuthoritative);
                 gameSession.setBlockBreakingServerAuthoritative(blockBreakingServerAuthoritative);
+                gameSession.setSoundServerAuthoritative(soundServerAuthoritative);
 
                 final PlayerAbilities playerAbilities = new PlayerAbilities(entityUniqueId, (byte) playerPermission, (byte) CommandPermissionLevel.Any.getValue());
                 final ClientPlayerEntity clientPlayer = new ClientPlayerEntity(wrapper.user(), entityRuntimeId, wrapper.user().getProtocolInfo().getUuid(), playerAbilities);

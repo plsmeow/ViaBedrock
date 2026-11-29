@@ -980,11 +980,35 @@ public final class ClientPlayerPackets {
                 if (!gameSession.isBlockBreakingServerAuthoritative()) {
                     final ClientPlayerEntity.BlockBreakingInfo blockBreakingInfo = clientPlayer.blockBreakingInfo();
                     clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.CrackBlock, blockBreakingInfo.position(), blockBreakingInfo.direction().ordinal()));
+                    sendMiningHitSound(wrapper.user(), gameSession, clientPlayer, blockBreakingInfo.position());
                 }
             } else {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.MissedSwing);
             }
         });
+    }
+
+    /**
+     * Without server-authoritative block breaking, the native client sends the Hit sound of the block it keeps mining,
+     * and the server relays it to nearby players. It is the only sound the native client sends. A server with
+     * server-authoritative sounds disconnects a client that sends one, so the sound stays local there.
+     */
+    static void sendMiningHitSound(final UserConnection user, final GameSessionStorage gameSession,
+                                   final ClientPlayerEntity clientPlayer, final BlockPosition position) {
+        if (gameSession.isSoundServerAuthoritative() || clientPlayer.javaGameMode() == GameMode.CREATIVE
+                || !user.get(BlockInteractionSoundTracker.class).takeMiningHit()) {
+            return;
+        }
+        final PacketWrapper sound = PacketWrapper.create(ServerboundBedrockPackets.LEVEL_SOUND_EVENT, user);
+        sound.write(BedrockTypes.STRING, "hit"); // sound event
+        sound.write(BedrockTypes.POSITION_3F, new Position3f(position.x() + 0.5F, position.y() + 0.5F, position.z() + 0.5F)); // position
+        sound.write(BedrockTypes.VAR_INT, user.get(ChunkTracker.class).getBlockState(position)); // data: mined block runtime id
+        sound.write(BedrockTypes.STRING, ""); // entity identifier
+        sound.write(Types.BOOLEAN, false); // is baby mob
+        sound.write(Types.BOOLEAN, false); // is global sound
+        sound.write(BedrockTypes.LONG_LE, -1L); // entity unique id
+        sound.write(BedrockTypes.OPTIONAL_POSITION_3F, null); // fire at position
+        sound.sendToServer(BedrockProtocol.class);
     }
 
     static CompletedPredictions completedPredictions(final PlayerPredictionStorage players, final VehiclePredictionStorage vehicles,

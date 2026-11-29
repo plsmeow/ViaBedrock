@@ -112,6 +112,7 @@ public class BedrockProtocol
         WorldPackets.register(this);
         VoxelShapePackets.register(this);
         MapPackets.register(this);
+        PositionTrackingPackets.register(this);
         EntityPackets.register(this);
         HudPackets.register(this);
         HudVisibilityPackets.register(this);
@@ -200,6 +201,7 @@ public class BedrockProtocol
 
         user.put(new InventoryTransactionRewriter(user));
         user.put(new MapTracker(user));
+        user.put(new PositionTrackingStorage(user));
         user.put(new PrimitiveShapeTracker(user));
         user.put(new EntityPropertyTracker(user));
     }

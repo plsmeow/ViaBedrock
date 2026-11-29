@@ -30,6 +30,7 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.data.AdventureModePredicate;
+import com.viaversion.viaversion.api.minecraft.item.data.LodestoneTracker;
 import com.viaversion.viaversion.api.type.OptionalType;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectMap;
@@ -76,6 +77,7 @@ import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.MapTracker;
+import net.raphimc.viabedrock.protocol.storage.PositionTrackingStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.array.ArrayType;
@@ -322,6 +324,15 @@ public class ItemRewriter extends StoredObject {
             final String customName = this.registry.customName(identifier, bedrockTag);
             if (customName != null) {
                 javaItem.dataContainer().set(StructuredDataKey.CUSTOM_NAME, TextUtil.stringToNbt(customName));
+            }
+        }
+        if (identifier.equals("minecraft:lodestone_compass")) {
+            final PositionTrackingStorage tracking = this.user().get(PositionTrackingStorage.class);
+            if (tracking != null) {
+                final Integer handle = PositionTrackingStorage.trackingHandle(bedrockTag);
+                // A compass without a handle has no lodestone. Java would otherwise point it at the world spawn.
+                javaItem.dataContainer().set(StructuredDataKey.LODESTONE_TRACKER,
+                        handle != null ? tracking.tracker(handle) : new LodestoneTracker(null, true));
             }
         }
 

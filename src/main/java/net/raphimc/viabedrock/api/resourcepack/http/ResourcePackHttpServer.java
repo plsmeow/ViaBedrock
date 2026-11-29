@@ -161,6 +161,25 @@ public class ResourcePackHttpServer {
         }
     }
 
+    /**
+     * Returns the pack that a URL from {@link #getUrl()} and a connection token serves.
+     * A client in the same process can then read the pack without an HTTP request.
+     *
+     * @param url The URL sent in the resource pack push
+     * @return The pack, or null if this server does not serve the URL
+     */
+    public ConvertedResourcePackCache.Pack getServedPack(final String url) {
+        final String prefix = this.getUrl() + "?token=";
+        if (!url.startsWith(prefix)) {
+            return null;
+        }
+        try {
+            return this.connections.get(UUID.fromString(url.substring(prefix.length())));
+        } catch (final IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     public Channel getChannel() {
         return this.channelFuture.channel();
     }

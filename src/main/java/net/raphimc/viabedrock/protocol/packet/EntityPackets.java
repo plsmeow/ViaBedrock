@@ -22,6 +22,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.minecraft.Holder;
 import com.viaversion.viaversion.api.minecraft.PaintingVariant;
+import com.viaversion.viaversion.api.minecraft.Particle;
 import com.viaversion.viaversion.api.minecraft.Vector3d;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
@@ -52,10 +53,12 @@ import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.RegistryUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ParticleType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.AnimateAction;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
@@ -75,6 +78,8 @@ import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.DoubleSupplier;
 import java.util.function.IntUnaryOperator;
 import java.util.ArrayList;
 import java.util.List;
@@ -84,6 +89,15 @@ public final class EntityPackets {
 
     private static final int INTERPOLATION_STEP_TICKS = 3;
     private static final float PAINTING_POS_OFFSET = -0.46875F;
+    // Vanilla Bedrock squid collision box, used when the server omits the box metadata.
+    private static final float SQUID_SIZE = 0.95F;
+    private static final int BALLOON_GAS_PARTICLES = 10;
+    private static final int DRAGON_BREATH_RINGS = 8;
+    private static final int DRAGON_BREATH_RING_PARTICLES = 6;
+    private static final float DIAGONAL = 0.70710677F;
+    // The native helper turns the breath direction by about 11.25 degrees per ring with these factors.
+    private static final float BREATH_RING_COS = 0.98078525F;
+    private static final float BREATH_RING_SIN = 0.19509032F;
     private static final SwingAnimation DEFAULT_SWING_ANIMATION = new SwingAnimation(EnumTypes.SWING_ANIMATION1_21_11.idFromName("whack"), 6);
     private static final PacketHandler SYNC_ENTITY_PROPERTY_HANDLER = wrapper -> {
         wrapper.cancel();
@@ -558,6 +572,108 @@ public final class EntityPackets {
                         entity.playSound("death");
                     }
                 }
+                case SQUID_FLEEING -> {
+                    wrapper.cancel();
+                    final SquidInk ink = squidInk(entity.javaType(), entity.entityFlags().contains(ActorFlags.BABY));
+                    if (ink != null) {
+                        entity.playSound(ink.soundEvent());
+                        final Position3f position = entity.position().subtract(0F, entity.eyeOffset(), 0F);
+                        final float width = actorBoxDimension(entity, ActorDataIds.RESERVED_053, SQUID_SIZE);
+                        final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, SQUID_SIZE);
+                        // The native emitter starts a quarter block behind the squid's view vector and fills its box above y + 0.5.
+                        final Position3f behind = viewVector(entity.rotation(), -0.25F);
+                        PacketFactory.sendJavaLevelParticles(wrapper.user(), new Position3f(position.x() + behind.x(), position.y() + behind.y() + 0.5F + height / 2F, position.z() + behind.z()),
+                                new BedrockMappingData.JavaParticle(new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get(ink.particle())), width / 2F, height / 4F, width / 2F, 0.1F, ink.count())); // Java squids spread ink at speed 0.1
+                    }
+                }
+                case FEED -> {
+                    wrapper.cancel();
+                    // Java already draws the local player's own eating crumbs, and nothing suppresses them.
+                    if (entity == entityTracker.getClientPlayer()) {
+                        return;
+                    }
+                    // The native client spawns five Food particles for every FEED event, whatever the use-item flag says.
+                    final BedrockItem bedrockItem = new BedrockItem(data >> 16, (short) data, (byte) 1);
+                    final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:item"));
+                    particle.add(VersionedTypes.V26_3.item, wrapper.user().get(ItemRewriter.class).javaItem(bedrockItem)); // item
+                    final Position3f position = entity.position().subtract(0F, entity.eyeOffset(), 0F);
+                    final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
+                    PacketFactory.sendJavaLevelParticles(wrapper.user(), new Position3f(position.x(), position.y() + height * 0.85F, position.z()),
+                            new BedrockMappingData.JavaParticle(particle, 0.1F, 0.1F, 0.1F, 0.05F, 5));
+                }
+                case BABY_AGE -> {
+                    wrapper.cancel();
+                    // The native client spawns seven VillagerHappy particles at random points of the actor's box.
+                    final Position3f position = entity.position().subtract(0F, entity.eyeOffset(), 0F);
+                    final float width = actorBoxDimension(entity, ActorDataIds.RESERVED_053, 0F);
+                    final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
+                    PacketFactory.sendJavaLevelParticles(wrapper.user(), new Position3f(position.x(), position.y() + 0.5F + height / 2F, position.z()),
+                            new BedrockMappingData.JavaParticle(new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:happy_villager")),
+                                    width / 2F, height / 4F, width / 2F, 0F, 7));
+                }
+                case DRINK_MILK -> {
+                    wrapper.cancel();
+                    entity.playSound("drink.milk");
+                }
+                case HURT_WITHOUT_RECEIVING_DAMAGE -> {
+                    wrapper.cancel();
+                    // The native hurt path also starts the hurt time, but marks the actor to skip the red flash.
+                    // Java has no hurt animation without the flash, so only the hurt sound plays.
+                    if (entity != entityTracker.getClientPlayer()) {
+                        entity.playSound("hurt");
+                    }
+                }
+                case DRINK_POTION -> {
+                    wrapper.cancel();
+                    entity.playSound("drink");
+                }
+                case SPAWN_ALIVE -> {
+                    wrapper.cancel();
+                    // The native mob restores a dead actor's health to its maximum and clears its death state.
+                    if (entity != entityTracker.getClientPlayer() && entity instanceof LivingEntity livingEntity && livingEntity.isDead()) {
+                        livingEntity.setHealth(livingEntity.attributes().get("minecraft:health").maxValue());
+                        livingEntity.sendAttribute("minecraft:health");
+                    }
+                }
+                case PUKE -> {
+                    wrapper.cancel();
+                    final BedrockMappingData.JavaParticle breath = BedrockProtocol.MAPPINGS.getBedrockToJavaLevelEventParticles().get(ParticleType.DragonBreathFire);
+                    if (breath != null) {
+                        // The native dragon aims its breath at a fixed -45 degree pitch while it sits.
+                        final Position3f rotation = entity.entityFlags().contains(ActorFlags.SITTING) ? new Position3f(-45F, entity.rotation().y(), 0F) : entity.rotation();
+                        final Position3f head = headPosition(entity);
+                        for (final DirectedParticle particle : dragonBreath(viewVector(rotation, 1F), head, ThreadLocalRandom.current()::nextGaussian)) {
+                            PacketFactory.sendJavaLevelParticles(wrapper.user(), particle.position(), new BedrockMappingData.JavaParticle(
+                                    breath.particle(), particle.velocity().x(), particle.velocity().y(), particle.velocity().z(), 1F, 0));
+                        }
+                    }
+                }
+                case BALLOON_POP -> {
+                    wrapper.cancel();
+                    final BedrockMappingData.JavaParticle gas = BedrockProtocol.MAPPINGS.getBedrockToJavaLevelEventParticles().get(ParticleType.BalloonGas);
+                    if (gas != null) {
+                        final ThreadLocalRandom random = ThreadLocalRandom.current();
+                        final Position3f feet = entity.position().subtract(0F, entity.eyeOffset(), 0F);
+                        final float width = actorBoxDimension(entity, ActorDataIds.RESERVED_053, 0F);
+                        final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
+                        // Ten gas particles at random points of the actor's box, each with a velocity of up to 0.2 per axis.
+                        for (int i = 0; i < BALLOON_GAS_PARTICLES; i++) {
+                            final Position3f position = new Position3f(feet.x() + (random.nextFloat() - 0.5F) * width,
+                                    feet.y() + random.nextFloat() * height, feet.z() + (random.nextFloat() - 0.5F) * width);
+                            PacketFactory.sendJavaLevelParticles(wrapper.user(), position, new BedrockMappingData.JavaParticle(gas.particle(),
+                                    random.nextFloat() * 0.4F - 0.2F, random.nextFloat() * 0.4F - 0.2F, random.nextFloat() * 0.4F - 0.2F, 1F, 0));
+                        }
+                    }
+                    entity.playSound("balloonpop");
+                }
+                case DRAGON_START_DEATH_ANIM -> {
+                    wrapper.cancel();
+                    // The native dragon sets its health to the minimum, which starts its death animation; Java plays it from zero health.
+                    if (entity.javaType() == EntityTypes26_3.ENDER_DRAGON && entity instanceof LivingEntity livingEntity && !livingEntity.isDead()) {
+                        livingEntity.setHealth(0F);
+                        livingEntity.sendAttribute("minecraft:health");
+                    }
+                }
                 default -> {
                     wrapper.cancel();
                     // TODO: Handle remaining events
@@ -832,6 +948,69 @@ public final class EntityPackets {
         wrapper.write(Types.LOW_PRECISION_VECTOR, new Vector3d(motion.x(), motion.y(), motion.z())); // velocity
     }
 
+    /**
+     * Native Squid and GlowSquid handle only the fleeing event: an ink emitter of 15 particles, or 8 for a baby, five
+     * ink bubbles, and the class's ink squirt sound. Java ink particles stand in for both emitters.
+     */
+    static SquidInk squidInk(final EntityTypes26_3 javaEntityType, final boolean baby) {
+        final int count = (baby ? 8 : 15) + 5;
+        if (javaEntityType == EntityTypes26_3.GLOW_SQUID) {
+            return new SquidInk("minecraft:glow_squid_ink", "glow_squid.ink_squirt", count);
+        } else if (javaEntityType == EntityTypes26_3.SQUID) {
+            return new SquidInk("minecraft:squid_ink", "squid.ink_squirt", count);
+        }
+        return null;
+    }
+
+    private static Position3f viewVector(final Position3f rotation, final float scale) {
+        final double pitch = Math.toRadians(rotation.x());
+        final double yaw = Math.toRadians(rotation.y());
+        return new Position3f((float) (-Math.sin(yaw) * Math.cos(pitch) * scale), (float) (-Math.sin(pitch) * scale), (float) (Math.cos(yaw) * Math.cos(pitch) * scale));
+    }
+
+    /** Box metadata holds the unscaled collision size; the native AABB multiplies it by the actor scale. */
+    private static float actorBoxDimension(final Entity entity, final ActorDataIds id, final float fallback) {
+        final EntityData dimension = entity.entityData().get(id);
+        final EntityData scale = entity.entityData().get(ActorDataIds.RESERVED_038);
+        final float size = dimension != null && dimension.value() instanceof Number number ? number.floatValue() : fallback;
+        final float factor = scale != null && scale.value() instanceof Number number ? number.floatValue() : 1F;
+        final float scaled = size * factor;
+        return Float.isFinite(scaled) && scaled > 0F ? scaled : 0F;
+    }
+
+    /**
+     * The native breath helper spawns eight rings of six particles. Each ring starts at one Gaussian offset, added to
+     * all three axes, from the head. The horizontal view direction turns 45 degrees right, then 11.25 degrees left
+     * after each ring, and the j-th particle of a ring moves 0.08 * j along it.
+     */
+    static List<DirectedParticle> dragonBreath(final Position3f view, final Position3f head, final DoubleSupplier gaussian) {
+        final float length = (float) Math.sqrt(view.x() * view.x() + view.y() * view.y() + view.z() * view.z());
+        final Position3f direction = length < 1.0E-4F ? new Position3f(0F, 0F, 0F) : new Position3f(view.x() / length, view.y() / length, view.z() / length);
+        final float x = direction.x() * DIAGONAL;
+        final float z = direction.z() * DIAGONAL;
+        float a = x - z;
+        float b = x + z;
+        final float velocityY = direction.y() * -0.6F;
+        final List<DirectedParticle> particles = new ArrayList<>(DRAGON_BREATH_RINGS * DRAGON_BREATH_RING_PARTICLES);
+        for (int ring = 0; ring < DRAGON_BREATH_RINGS; ring++) {
+            final float offset = (float) gaussian.getAsDouble() * 0.5F;
+            final Position3f position = new Position3f(head.x() + offset, head.y() + offset, head.z() + offset);
+            for (int j = 0; j < DRAGON_BREATH_RING_PARTICLES; j++) {
+                particles.add(new DirectedParticle(position, new Position3f(a * 0.08F * j, velocityY, b * 0.08F * j)));
+            }
+            final float nextA = a * BREATH_RING_COS + b * BREATH_RING_SIN;
+            b = b * BREATH_RING_COS - a * BREATH_RING_SIN;
+            a = nextA;
+        }
+        return particles;
+    }
+
+    /** Approximates the native head attach point at 85 percent of the actor's box height. */
+    private static Position3f headPosition(final Entity entity) {
+        final Position3f feet = entity.position().subtract(0F, entity.eyeOffset(), 0F);
+        return new Position3f(feet.x(), feet.y() + actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F) * 0.85F, feet.z());
+    }
+
     private EntityPackets() {
     }
 
@@ -846,6 +1025,12 @@ public final class EntityPackets {
             }
         }
         return 0;
+    }
+
+    record SquidInk(String particle, String soundEvent, int count) {
+    }
+
+    record DirectedParticle(Position3f position, Position3f velocity) {
     }
 
 }

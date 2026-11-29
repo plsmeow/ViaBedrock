@@ -1,5 +1,5 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.17-SNAPSHOT'
+    id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT'
 }
 
 version = project.mod_version
@@ -32,4 +32,12 @@ java {
 
 jar {
     from('../LICENSE')
+}
+
+tasks.register("generateCollisionShapes", JavaExec) {
+    group = "viabedrock tools"
+    description = "Writes the Java block-state collision-shape table used by the step-sound query."
+    mainClass = "net.raphimc.viabedrock.generator.CollisionShapeDumper"
+    classpath = sourceSets.main.runtimeClasspath
+    workingDir = projectDir
 }

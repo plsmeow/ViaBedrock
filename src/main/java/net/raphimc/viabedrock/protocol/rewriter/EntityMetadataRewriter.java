@@ -104,7 +104,9 @@ public final class EntityMetadataRewriter {
                     javaEntityData.add(livingUseMetadata(entity));
                 }
 
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SILENT), VersionedTypes.V26_3.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.SILENT)));
+                // Java wardens play their own heartbeat unless silent; the translation plays the server's heartbeat data instead.
+                final boolean javaSilent = bedrockFlags.contains(ActorFlags.SILENT) || entity.javaType() == EntityTypes26_3.WARDEN;
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SILENT), VersionedTypes.V26_3.entityDataTypes().booleanType, javaSilent));
                 javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.NO_GRAVITY), VersionedTypes.V26_3.entityDataTypes().booleanType, !bedrockFlags.contains(ActorFlags.HAS_GRAVITY)));
 
                 if (entity.javaType().is(EntityTypes26_3.END_CRYSTAL)) {

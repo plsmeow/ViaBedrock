@@ -80,6 +80,8 @@ import java.util.logging.Level;
 
 public final class WorldEffectPackets {
 
+    private static final float SWIM_VOLUME_RANGE = 16777215F;
+
     // Only log warnings about missing mappings if explicitly enabled for debugging
     // The Bedrock Dedicated Server sends a lot of unknown sound events which are expected to be ignored in most cases (Resource packs could add custom sounds for certain events)
     private static final boolean LEVEL_SOUND_DEBUG_LOG = false;
@@ -241,7 +243,8 @@ public final class WorldEffectPackets {
                     configuredSound = new SoundDefinitions.ConfiguredSound(noteBlockSound, 1F, 1F, pitch, pitch);
                 }
                 default -> {
-                    configuredSound = tryFindSound(wrapper.user(), soundEvent, data, entityIdentifier, isBabyMob);
+                    // Swim data is a volume, not a block.
+                    configuredSound = tryFindSound(wrapper.user(), soundEvent, "swim".equals(soundEvent) ? -1 : data, entityIdentifier, isBabyMob);
                     if (configuredSound == null) {
                         if (LEVEL_SOUND_DEBUG_LOG) {
                             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing level sound event mapping for " + soundEvent + " with entity identifier '" + entityIdentifier + "' and data " + data);
@@ -268,7 +271,16 @@ public final class WorldEffectPackets {
             wrapper.write(Types.INT, (int) (position.x() * 8F)); // x
             wrapper.write(Types.INT, (int) (position.y() * 8F)); // y
             wrapper.write(Types.INT, (int) (position.z() * 8F)); // z
-            wrapper.write(Types.FLOAT, globalSound ? Integer.MAX_VALUE : MathUtil.randomFloatInclusive(configuredSound.minVolume(), configuredSound.maxVolume())); // volume
+            final float volume;
+            if (globalSound) {
+                volume = Integer.MAX_VALUE;
+            } else if ("swim".equals(soundEvent)) {
+                // The native sound handler (REA: 0x1453ebb21) plays swim at data / 16777215 instead of the definition's volume.
+                volume = data / SWIM_VOLUME_RANGE;
+            } else {
+                volume = MathUtil.randomFloatInclusive(configuredSound.minVolume(), configuredSound.maxVolume());
+            }
+            wrapper.write(Types.FLOAT, volume); // volume
             wrapper.write(Types.FLOAT, MathUtil.randomFloatInclusive(configuredSound.minPitch(), configuredSound.maxPitch())); // pitch
             wrapper.write(Types.LONG, ThreadLocalRandom.current().nextLong()); // seed
         });

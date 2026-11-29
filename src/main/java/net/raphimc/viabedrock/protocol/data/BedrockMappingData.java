@@ -25,6 +25,7 @@ import com.viaversion.nbt.io.NBTIO;
 import com.viaversion.nbt.limiter.TagLimiter;
 import com.viaversion.nbt.stringified.SNBT;
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.FloatTag;
 import com.viaversion.nbt.tag.IntArrayTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.Tag;
@@ -119,6 +120,7 @@ public class BedrockMappingData extends MappingDataBase {
     private IntSet javaFluidBlockStates;
     private Int2IntMap javaPottedBlockStates;
     private Map<String, IntSet> javaHeightMapBlockStates;
+    private Int2ObjectMap<float[]> javaCollisionBoxes;
     private Set<String> dataDrivenBedrockBlocks;
     private byte[] javaBlockLightEmission;
     private byte[] javaBlockOpacity;
@@ -374,6 +376,23 @@ public class BedrockMappingData extends MappingDataBase {
                     blockStates.add(blockState);
                 }
                 this.javaHeightMapBlockStates.put(entry.getKey(), blockStates);
+            }
+
+            final CompoundTag javaCollisionShapesTag = this.readNbt("java/collision_shapes.nbt");
+            final int[] collisionStateIds = ((IntArrayTag) javaCollisionShapesTag.get("state_ids")).getValue();
+            final int[] collisionBoxStarts = ((IntArrayTag) javaCollisionShapesTag.get("box_starts")).getValue();
+            final ListTag<?> collisionBoxTags = (ListTag<?>) javaCollisionShapesTag.get("boxes");
+            final float[] collisionBoxes = new float[collisionBoxTags.size()];
+            for (int i = 0; i < collisionBoxes.length; i++) {
+                collisionBoxes[i] = ((FloatTag) collisionBoxTags.get(i)).asFloat();
+            }
+            this.javaCollisionBoxes = new Int2ObjectOpenHashMap<>(collisionStateIds.length);
+            for (int i = 0; i < collisionStateIds.length; i++) {
+                final int start = collisionBoxStarts[i];
+                final int end = collisionBoxStarts[i + 1];
+                if (start != end) {
+                    this.javaCollisionBoxes.put(collisionStateIds[i], Arrays.copyOfRange(collisionBoxes, start * 6, end * 6));
+                }
             }
 
             final CompoundTag dataDrivenBedrockBlocksTag = this.readNbt("bedrock/data_driven_blocks.nbt");
@@ -1372,6 +1391,11 @@ public class BedrockMappingData extends MappingDataBase {
 
     public Map<String, IntSet> getJavaHeightMapBlockStates() {
         return this.javaHeightMapBlockStates;
+    }
+
+    /** Block-local collision boxes for a Java state as 6 floats per box, or null when it has none. */
+    public float[] getJavaCollisionBoxes(final int javaStateId) {
+        return this.javaCollisionBoxes == null ? null : this.javaCollisionBoxes.get(javaStateId);
     }
 
     public Set<String> getBedrockDataDrivenBlocks() {

@@ -64,7 +64,7 @@ public final class BlockEntityRewriter {
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.BREWING_STAND, new BrewingStandBlockEntityRewriter());
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.BRUSHABLE_BLOCK, new BrushableBlockBlockEntityRewriter());
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.CAMPFIRE, new CampfireBlockEntityRewriter());
-        BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.CAULDRON, NULL_REWRITER);
+        BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.CAULDRON, new CauldronBlockEntityRewriter());
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.CHEST, new ChestBlockEntityRewriter());
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.CHISELED_BOOKSHELF, new ChiseledBookshelfBlockEntityRewriter());
         BLOCK_ENTITY_REWRITERS.put(CustomBlockTags.COMMAND_BLOCK, new CommandBlockBlockEntityRewriter());

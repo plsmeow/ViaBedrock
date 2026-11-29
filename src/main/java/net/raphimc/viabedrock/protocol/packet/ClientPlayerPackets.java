@@ -33,6 +33,7 @@ import com.viaversion.viaversion.util.Pair;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.BorderBlockAnimation;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.NativeActorAttack;
 import net.raphimc.viabedrock.api.model.entity.AbstractHorseEntity;
@@ -54,6 +55,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SharedTypes_Legacy_ArmorSlot;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
@@ -77,6 +79,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Level;
 
 public final class ClientPlayerPackets {
@@ -117,6 +120,24 @@ public final class ClientPlayerPackets {
         final BlockState state = blocks.blockState(user.get(ChunkTracker.class).getBlockState(position));
         return AdventureModeBlocks.allows(held.canBreak(), state instanceof BedrockBlockState bedrock ? bedrock.namespacedIdentifier() : null,
                 blocks::restrictionBlocks);
+    }
+
+    /** Adds the Border Block dust of one native client block animation pass. */
+    static void animateBorderBlocks(final UserConnection user, final ClientPlayerEntity clientPlayer) {
+        final GameRulesStorage gameRules = user.get(GameRulesStorage.class);
+        final ChunkTracker chunkTracker = user.get(ChunkTracker.class);
+        if (gameRules == null || chunkTracker == null || !Boolean.TRUE.equals(gameRules.getGameRule("showBorderEffect"))) {
+            return;
+        }
+        final BlockStateRewriter blocks = user.get(BlockStateRewriter.class);
+        for (BorderBlockAnimation.Particle particle : BorderBlockAnimation.tick(clientPlayer.position(), ThreadLocalRandom.current(), (x, y, z) ->
+                blocks.blockState(chunkTracker.getBlockState(new BlockPosition(x, y, z))) instanceof BedrockBlockState state
+                        && "minecraft:border_block".equals(state.namespacedIdentifier()))) {
+            final BedrockMappingData.JavaParticle javaParticle = BedrockProtocol.MAPPINGS.getBedrockToJavaLevelEventParticles().get(particle.type());
+            if (javaParticle != null) {
+                PacketFactory.sendJavaLevelParticles(user, particle.position(), javaParticle);
+            }
+        }
     }
 
     static void updateDestroyDirection(final ClientPlayerEntity clientPlayer, final BlockPosition position,
@@ -761,6 +782,9 @@ public final class ClientPlayerPackets {
                     && clientPlayer.isInitiallySpawned() && !clientPlayer.isDead() && clientPlayer.dimensionChangeInfo() == null
                     && clientPlayer.updatePredictionPosition(prediction.position());
             clientPlayer.tick();
+            if (clientPlayer.isInitiallySpawned()) {
+                animateBorderBlocks(wrapper.user(), clientPlayer);
+            }
 
             if (completedPrediction ? prediction.groundJump() : prevOnGround && clientPlayer.inputFlags().contains(InputFlag.JUMP)) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.StartJumping);

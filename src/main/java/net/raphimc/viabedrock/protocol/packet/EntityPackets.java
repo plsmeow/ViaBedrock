@@ -903,6 +903,44 @@ public final class EntityPackets {
             State.CONFIGURATION, SYNC_ENTITY_PROPERTY_HANDLER,
             State.PLAY, SYNC_ENTITY_PROPERTY_HANDLER
         );
+        protocol.registerClientbound(ClientboundBedrockPackets.PLAYER_UPDATE_ENTITY_OVERRIDES, null, wrapper -> {
+            wrapper.cancel();
+            final long entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // target id
+            final int propertyIndex = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // property index
+            final UpdateType updateType = UpdateType.getByValue(wrapper.read(Types.UNSIGNED_BYTE)); // update type
+            if (updateType == null) {
+                ViaBedrock.getPlatform().getLogger().warning("Received invalid entity property override update type");
+                return;
+            }
+            final Number value = switch (updateType) {
+                case SetIntOverride -> wrapper.read(BedrockTypes.INT_LE); // int value
+                case SetFloatOverride -> wrapper.read(BedrockTypes.FLOAT_LE); // float value
+                default -> null;
+            };
+            if (!applyPropertyOverride(wrapper.user().get(EntityPropertyTracker.class), entityUniqueId, propertyIndex, updateType, value)) {
+                ViaBedrock.getPlatform().getLogger().warning("Received non-finite entity property override");
+            }
+        });
+    }
+
+    /**
+     * Stores a per-player property override like the native client does. The native handler only updates its store;
+     * the next property sync for the actor applies the value. The native packet schema rejects a non-finite float,
+     * so this returns false and keeps the store unchanged for one.
+     */
+    static boolean applyPropertyOverride(final EntityPropertyTracker tracker, final long entityUniqueId, final int propertyIndex,
+                                         final UpdateType updateType, final Number value) {
+        switch (updateType) {
+            case ClearOverrides -> tracker.clearOverrides(entityUniqueId);
+            case RemoveOverride -> tracker.removeOverride(entityUniqueId, propertyIndex);
+            case SetIntOverride, SetFloatOverride -> {
+                if (value instanceof Float floatValue && !Float.isFinite(floatValue)) {
+                    return false;
+                }
+                tracker.setOverride(entityUniqueId, propertyIndex, value);
+            }
+        }
+        return true;
     }
 
     private static void writeTickedEntityMotion(final PacketWrapper wrapper, final long runtimeId, final Position3f motion, final long tick) {

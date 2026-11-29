@@ -21,13 +21,25 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.libs.fastutil.ints.Int2IntMap;
+import com.viaversion.viaversion.libs.fastutil.ints.Int2IntOpenHashMap;
+import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectMap;
+import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
+import com.viaversion.viaversion.libs.fastutil.longs.Long2ObjectMap;
+import com.viaversion.viaversion.libs.fastutil.longs.Long2ObjectOpenHashMap;
 import com.viaversion.viaversion.libs.fastutil.objects.Object2ObjectOpenHashMap;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.api.model.entity.properties.EntityPropertyList;
+import net.raphimc.viabedrock.protocol.model.EntityProperties;
 
 public class EntityPropertyTracker extends StoredObject {
 
     private final Object2ObjectOpenHashMap<String, EntityPropertyList> entities = new Object2ObjectOpenHashMap<>();
+    /**
+     * Per-player property overrides by actor unique ID and property index. Each value is an Integer or a Float.
+     * Like the native store, an entry outlives the actor and only a clear or remove request deletes it.
+     */
+    private final Long2ObjectMap<Int2ObjectMap<Number>> overrides = new Long2ObjectOpenHashMap<>();
 
     public EntityPropertyTracker(final UserConnection user) {
         super(user);
@@ -56,6 +68,52 @@ public class EntityPropertyTracker extends StoredObject {
 
     public EntityPropertyList getEntityProperties(final String entityId) {
         return this.entities.get(entityId);
+    }
+
+    public void setOverride(final long uniqueId, final int propertyIndex, final Number value) {
+        if (!(value instanceof Integer) && !(value instanceof Float)) {
+            throw new IllegalArgumentException("Property overrides hold an int or a float");
+        }
+        this.overrides.computeIfAbsent(uniqueId, id -> new Int2ObjectOpenHashMap<>()).put(propertyIndex, value);
+    }
+
+    public void removeOverride(final long uniqueId, final int propertyIndex) {
+        final Int2ObjectMap<Number> actorOverrides = this.overrides.get(uniqueId);
+        if (actorOverrides != null) {
+            actorOverrides.remove(propertyIndex);
+            if (actorOverrides.isEmpty()) {
+                this.overrides.remove(uniqueId);
+            }
+        }
+    }
+
+    public void clearOverrides(final long uniqueId) {
+        this.overrides.remove(uniqueId);
+    }
+
+    /**
+     * Substitutes this player's overrides into synced property values. Only properties present in the sync change,
+     * so a new or removed override shows when the server next syncs that property. An override of the other value
+     * kind does not apply; the native client fails its variant access in that case.
+     */
+    public EntityProperties applyOverrides(final long uniqueId, final EntityProperties synced) {
+        final Int2ObjectMap<Number> actorOverrides = this.overrides.get(uniqueId);
+        if (actorOverrides == null) {
+            return synced;
+        }
+        final Int2IntMap ints = new Int2IntOpenHashMap(synced.intProperties());
+        for (Int2IntMap.Entry entry : ints.int2IntEntrySet()) {
+            if (actorOverrides.get(entry.getIntKey()) instanceof Integer value) {
+                entry.setValue(value.intValue());
+            }
+        }
+        final Int2ObjectMap<Float> floats = new Int2ObjectOpenHashMap<>(synced.floatProperties());
+        for (Int2ObjectMap.Entry<Float> entry : floats.int2ObjectEntrySet()) {
+            if (actorOverrides.get(entry.getIntKey()) instanceof Float value) {
+                entry.setValue(value);
+            }
+        }
+        return new EntityProperties(ints, floats);
     }
 
 }

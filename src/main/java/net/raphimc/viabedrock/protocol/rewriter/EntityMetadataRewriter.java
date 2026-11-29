@@ -820,8 +820,9 @@ public final class EntityMetadataRewriter {
         return true;
     }
 
-    public static void rewriteProperties(final UserConnection user, final Entity entity, final EntityProperties properties, final List<EntityData> javaEntityData) {
+    public static void rewriteProperties(final UserConnection user, final Entity entity, final EntityProperties syncedProperties, final List<EntityData> javaEntityData) {
         final EntityPropertyTracker epTracker = user.get(EntityPropertyTracker.class);
+        final EntityProperties properties = epTracker.applyOverrides(entity.uniqueId(), syncedProperties);
         final CompoundTag registries = BedrockProtocol.MAPPINGS.getJavaRegistries();
         final EntityPropertyList expectedProperties = epTracker.getEntityProperties(entity.type());
         if (expectedProperties == null) {

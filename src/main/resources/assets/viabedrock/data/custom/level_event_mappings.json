@@ -287,7 +287,7 @@
   "ParticlesWindExplosion": {
     "particle": "minecraft:gust_emitter_small"
   },
-  "ParticlesTrialSpawnerDetectionCharged": null,
+  "ParticlesTrialSpawnerDetectionCharged": "PARTICLES_TRIAL_SPAWNER_DETECT_PLAYER_OMINOUS",
   "ParticlesTrialSpawnerBecomeCharged": "PARTICLES_TRIAL_SPAWNER_BECOME_OMINOUS",
   "AllPlayersSleeping": null,
   "SleepingPlayers": null,

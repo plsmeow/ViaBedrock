@@ -247,7 +247,7 @@ public final class ClientPlayerPackets {
                         wrapper.write(Types.OPTIONAL_VAR_INT, null); // previous game mode
                         wrapper.write(Types.BOOLEAN, false); // is debug
                         wrapper.write(Types.BOOLEAN, gameSession.isFlatGenerator()); // is flat
-                        wrapper.write(Types.OPTIONAL_GLOBAL_POSITION, null); // last death position
+                        wrapper.write(Types.OPTIONAL_GLOBAL_POSITION, clientPlayer.lastDeathLocation()); // last death position
                         wrapper.write(Types.VAR_INT, 0); // portal cooldown
                         wrapper.write(Types.VAR_INT, 64); // sea level
                         wrapper.write(Types.BYTE, (byte) (RespawnKeepFlag.ATTRIBUTE_MODIFIERS.getBit() | RespawnKeepFlag.ENTITY_DATA.getBit())); // keep data mask

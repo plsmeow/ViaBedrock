@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.api.model.entity;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.minecraft.GlobalBlockPosition;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -35,6 +36,7 @@ import net.raphimc.viabedrock.protocol.PlayerActionPacketFactory;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.*;
@@ -44,6 +46,7 @@ import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.FlightMovementContext;
+import net.raphimc.viabedrock.api.model.LastDeathLocation;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -71,6 +74,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     // Initial spawn and respawning
     private boolean initiallySpawned;
+    private LastDeathLocation lastDeathLocation = LastDeathLocation.NONE;
     private DimensionChangeInfo dimensionChangeInfo;
     private boolean showingCredits;
     private boolean wasInsideUnloadedChunk;
@@ -450,6 +454,28 @@ public class ClientPlayerEntity extends PlayerEntity {
             this.flightLegacyFriction = legacy;
             this.sendFlightMovementSnapshot();
         }
+        final LastDeathLocation lastDeathLocation = LastDeathLocation.fromActorData(this.entityData.get(ActorDataIds.PLAYER_LAST_DEATH_POS),
+                this.entityData.get(ActorDataIds.PLAYER_LAST_DEATH_DIMENSION), this.entityData.get(ActorDataIds.PLAYER_HAS_DIED));
+        if (!lastDeathLocation.equals(this.lastDeathLocation)) {
+            this.lastDeathLocation = lastDeathLocation;
+            this.sendLastDeathLocation();
+        }
+    }
+
+    /** Java respawn and login packets carry this location; recreating the player resets it. */
+    public GlobalBlockPosition lastDeathLocation() {
+        return this.lastDeathLocation.position();
+    }
+
+    private void sendLastDeathLocation() {
+        final ChannelStorage channels = this.user.get(ChannelStorage.class);
+        if (this.user.getProtocolInfo().getServerState() != State.PLAY || channels == null || !channels.hasChannel(LastDeathLocation.CHANNEL)) {
+            return;
+        }
+        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, this.user);
+        payload.write(Types.STRING, LastDeathLocation.CHANNEL);
+        payload.write(LastDeathLocation.TYPE, this.lastDeathLocation);
+        payload.send(BedrockProtocol.class);
     }
 
     public boolean isInitiallySpawned() {

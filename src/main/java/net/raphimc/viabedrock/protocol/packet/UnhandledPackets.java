@@ -27,6 +27,8 @@ public final class UnhandledPackets {
 
     public static void register(final BedrockProtocol protocol) {
         protocol.cancelClientbound(ClientboundBedrockPackets.PLAY_AUDIO_CONTENT); // Signed audio content requires the Bedrock content service
+        protocol.cancelClientbound(ClientboundBedrockPackets.ATTRIBUTE_LAYER_SYNC); // The native client only marks it handled
+        protocol.cancelClientbound(ClientboundBedrockPackets.GRAPHICS_OVERRIDE_PARAMETER); // Vibrant Visuals parameters have no Java renderer
         protocol.cancelClientbound(ClientboundBedrockPackets.SET_HEALTH); // Seems to do nothing meaningful
         protocol.cancelClientbound(ClientboundBedrockPackets.GUI_DATA_PICK_ITEM); // Java shows the selected item name when the hotbar slot changes
         protocol.cancelClientbound(ClientboundBedrockPackets.CAMERA); // Not relevant (Education Edition)

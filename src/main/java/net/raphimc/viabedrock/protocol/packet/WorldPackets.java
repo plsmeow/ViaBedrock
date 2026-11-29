@@ -72,6 +72,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.BlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.blockentity.SignBlockEntityRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.blockentity.BellBlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.blockentity.PistonBlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -532,6 +533,7 @@ public final class WorldPackets {
 
                     final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
                     final BedrockBlockEntity bedrockBlockEntity = new BedrockBlockEntity(wrapper.get(Types.BLOCK_POSITION1_14, 0), (CompoundTag) tag);
+                    final BedrockBlockEntity previousBlockEntity = chunkTracker.getBlockEntity(bedrockBlockEntity.position());
                     chunkTracker.addBlockEntity(bedrockBlockEntity);
                     wrapper.user().get(EntityTracker.class).updateItemFrame(bedrockBlockEntity.position(), bedrockBlockEntity);
 
@@ -541,6 +543,7 @@ public final class WorldPackets {
                     }
 
                     PistonBlockEntityRewriter.sendAnimationUpdates(wrapper.user(), bedrockBlockEntity);
+                    BellBlockEntityRewriter.sendRing(wrapper.user(), previousBlockEntity, bedrockBlockEntity);
                     if (javaBlockEntity != null && javaBlockEntity.tag() != null) {
                         wrapper.write(Types.VAR_INT, javaBlockEntity.typeId()); // type
                         wrapper.write(Types.COMPOUND_TAG, javaBlockEntity.tag()); // block entity tag

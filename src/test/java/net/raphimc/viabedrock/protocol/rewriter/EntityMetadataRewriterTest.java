@@ -2,6 +2,7 @@ package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.minecraft.VillagerData;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.nbt.tag.ByteArrayTag;
 import com.viaversion.nbt.tag.CompoundTag;
@@ -39,12 +40,38 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 class EntityMetadataRewriterTest {
 
+    @Test
+    void sparseVillagerUpdatesComposeOneMetadataValue() throws Exception {
+        final var mappings = BedrockProtocol.MAPPINGS;
+        final var fields = mappings.getClass().getDeclaredField("javaEntityDataFields");
+        fields.setAccessible(true);
+        final Object previousFields = fields.get(mappings);
+        final List<String> metadata = List.of(EntityDataFields.VILLAGER_DATA);
+        try {
+            fields.set(mappings, Map.of(EntityTypes26_3.VILLAGER, metadata, EntityTypes26_3.ZOMBIE_VILLAGER, metadata));
+            for (final var type : List.of(EntityTypes26_3.VILLAGER, EntityTypes26_3.ZOMBIE_VILLAGER)) {
+                final var villager = new Entity(null, 1, 1, type == EntityTypes26_3.VILLAGER ? "minecraft:villager_v2" : "minecraft:zombie_villager_v2", 1, null, type);
+                final List<EntityData> translated = new ArrayList<>();
+                for (final var id : List.of(ActorDataIds.MARK_VARIANT, ActorDataIds.VARIANT, ActorDataIds.TRADE_TIER)) {
+                    final int value = id == ActorDataIds.TRADE_TIER ? 9 : 1;
+                    final var incoming = new EntityData(id.getValue(), EntityDataTypesBedrock.INT, value);
+                    villager.entityData().put(id, incoming);
+                    assertTrue(EntityMetadataRewriter.rewrite(null, villager, id, incoming, translated));
+                }
+                assertEquals(1, translated.size());
+                assertEquals(VersionedTypes.V26_3.entityDataTypes().villagerDataType, translated.getFirst().dataType());
+                assertEquals(new VillagerData(0, 5, 5), translated.getFirst().getValue());
+            }
+        } finally {
+            fields.set(mappings, previousFields);
+        }
+    }
+
     @BeforeAll
     static void initializeTypes() throws ClassNotFoundException {
         // Bootstrap item component keys before the versioned codecs, matching ViaVersion.
         Class.forName(StructuredDataKey.class.getName());
     }
-
 
     @Test
     void preservesLlamaCoatsOnJavaRenderingAndDefaultsInvalidVariants() throws Exception {

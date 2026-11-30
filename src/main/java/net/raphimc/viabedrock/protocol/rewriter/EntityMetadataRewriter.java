@@ -41,6 +41,7 @@ import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
+import net.raphimc.viabedrock.api.model.entity.ArmadilloEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.api.util.TextUtil;
@@ -958,6 +959,11 @@ public final class EntityMetadataRewriter {
                             } else {
                                 ViaBedrock.getPlatform().getLogger().warning("Failed to find sound variant " + namespacedVariant + " in registry " + registryName + " for entity " + entity.type());
                             }
+                        }
+                    }
+                    case "minecraft:armadillo_state" -> {
+                        if (entity instanceof ArmadilloEntity armadillo) {
+                            armadillo.translateState(value, javaEntityData);
                         }
                     }
                     case "minecraft:chest_interaction" -> {

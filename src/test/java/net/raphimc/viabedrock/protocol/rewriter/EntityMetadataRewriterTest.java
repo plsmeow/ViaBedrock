@@ -21,6 +21,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.model.FireworkData;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -37,6 +38,40 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 class EntityMetadataRewriterTest {
+
+    @BeforeAll
+    static void initializeTypes() throws ClassNotFoundException {
+        // Bootstrap item component keys before the versioned codecs, matching ViaVersion.
+        Class.forName(StructuredDataKey.class.getName());
+    }
+
+
+    @Test
+    void preservesLlamaCoatsOnJavaRenderingAndDefaultsInvalidVariants() throws Exception {
+        final var field = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaEntityDataFields");
+        field.setAccessible(true);
+        final Object previous = field.get(BedrockProtocol.MAPPINGS);
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        final List<String> fields = List.of(EntityDataFields.STRENGTH, EntityDataFields.VARIANT);
+        try {
+            field.set(BedrockProtocol.MAPPINGS, Map.of(EntityTypes26_3.LLAMA, fields, EntityTypes26_3.TRADER_LLAMA, fields));
+            for (final EntityTypes26_3 type : List.of(EntityTypes26_3.LLAMA, EntityTypes26_3.TRADER_LLAMA)) {
+                final Entity llama = new Entity(user, 1, 1, type.identifier(), 1, null, type);
+                for (final int variant : new int[]{0, 1, 2, 3, -1, 4}) {
+                    final List<EntityData> translated = new ArrayList<>();
+                    EntityMetadataRewriter.rewrite(user, llama, ActorDataIds.VARIANT,
+                            new EntityData(ActorDataIds.VARIANT.getValue(), EntityDataTypesBedrock.INT, variant), translated);
+                    assertEquals(1, translated.size());
+                    assertEquals(1, translated.getFirst().id());
+                    assertEquals(VersionedTypes.V26_3.entityDataTypes().varIntType, translated.getFirst().dataType());
+                    assertEquals(Integer.valueOf(variant >= 0 && variant < 4 ? variant : 0), translated.getFirst().getValue());
+                }
+            }
+        } finally {
+            field.set(BedrockProtocol.MAPPINGS, previous);
+        }
+    }
 
     @Test
     void crystalBeamCanBeSetClearedAndRetargetedWithoutPointingAtTheOrigin() throws Exception {

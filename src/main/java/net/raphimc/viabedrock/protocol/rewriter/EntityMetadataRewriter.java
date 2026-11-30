@@ -345,6 +345,12 @@ public final class EntityMetadataRewriter {
                     case HORSE -> {
                         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.TYPE_VARIANT), VersionedTypes.V26_3.entityDataTypes().varIntType, variant));
                     }
+                    case LLAMA, TRADER_LLAMA -> {
+                        // Both editions use the same four coat indices. Invalid metadata uses the default coat.
+                        final int coat = variant >= 0 && variant < 4 ? variant : 0;
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.VARIANT),
+                                VersionedTypes.V26_3.entityDataTypes().varIntType, coat));
+                    }
                     case FROG -> {
                         final int javaVariant = switch (variant) {
                             case 0 -> 1; // TEMPERATE

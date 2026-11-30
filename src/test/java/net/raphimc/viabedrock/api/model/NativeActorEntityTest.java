@@ -151,6 +151,23 @@ class NativeActorEntityTest {
                 wither.nativeActorSnapshot().numericMetadata());
     }
 
+    @Test
+    void snapshotsCarryTheSeatRotationLockAndCameraRadiusThatTheNativeCameraReads() {
+        final Entity rider = new Entity(null, 1, 2, "minecraft:zombie", 3, UUID.randomUUID(), EntityTypes26_3.ZOMBIE);
+        rider.entityData().put(ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION, new EntityData(57, EntityDataTypesBedrock.BYTE, (byte) 1));
+        rider.entityData().put(ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION_DEGREES, new EntityData(58, EntityDataTypesBedrock.FLOAT, 90F));
+        rider.entityData().put(ActorDataIds.SEAT_ROTATION_OFFSET_DEGREES, new EntityData(60, EntityDataTypesBedrock.FLOAT, -30F));
+        rider.entityData().put(ActorDataIds.SEAT_THIRD_PERSON_CAMERA_RADIUS, new EntityData(134, EntityDataTypesBedrock.FLOAT, 7.5F));
+        // Native 0x146f2d2d0 reads the lock only as a BYTE, so another type is left out.
+        rider.entityData().put(ActorDataIds.SEAT_CAMERA_RELAX_DISTANCE_SMOOTHING, new EntityData(135, EntityDataTypesBedrock.FLOAT, 2F));
+        assertEquals(Map.of(ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION, (byte) 1,
+                        ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION_DEGREES, 90F, ActorDataIds.SEAT_ROTATION_OFFSET_DEGREES, -30F,
+                        ActorDataIds.SEAT_THIRD_PERSON_CAMERA_RADIUS, 7.5F),
+                rider.nativeActorSnapshot().numericMetadata());
+        rider.entityData().put(ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION, new EntityData(57, EntityDataTypesBedrock.INT, 1));
+        assertFalse(rider.nativeActorSnapshot().numericMetadata().containsKey(ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION));
+    }
+
     private static Map<String, Float> tradeQueries(final Map<ActorDataIds, Integer> metadata) {
         final var values = new HashMap<>(NativeActorIntegerQueries.values("minecraft:villager_v2", metadata));
         values.keySet().retainAll(Set.of("skin_id", "trade_tier", "max_trade_tier", "structural_integrity"));

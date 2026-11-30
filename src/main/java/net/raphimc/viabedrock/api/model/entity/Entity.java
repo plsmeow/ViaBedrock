@@ -74,7 +74,9 @@ public class Entity {
 
     private static final java.util.Set<ActorDataIds> NATIVE_NUMERIC_DATA = java.util.EnumSet.of(ActorDataIds.AERIAL_ATTACK,
             ActorDataIds.OWNER, ActorDataIds.SITTING_AMOUNT, ActorDataIds.SITTING_AMOUNT_PREVIOUS,
-            ActorDataIds.LAYING_AMOUNT, ActorDataIds.LAYING_AMOUNT_PREVIOUS);
+            ActorDataIds.LAYING_AMOUNT, ActorDataIds.LAYING_AMOUNT_PREVIOUS, ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION,
+            ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION_DEGREES, ActorDataIds.SEAT_ROTATION_OFFSET_DEGREES,
+            ActorDataIds.SEAT_THIRD_PERSON_CAMERA_RADIUS);
 
     /**
      * Actors whose constructors add UsesDefaultStepSoundComponent (REA: chicken 0x149a7f860, parrot 0x149a89c80, iron golem
@@ -912,9 +914,10 @@ public class Entity {
     }
 
     /**
-     * Short, long and float actor data that native 1.26.60.5 queries read with their own type checks: the wither's
+     * Byte, short, long and float actor data that native 1.26.60.5 queries read with their own type checks: the wither's
      * AERIAL_ATTACK short (query.is_shield_powered), the OWNER long (query.has_owner) and the panda's sitting and laying floats
-     * (query.sit_amount and query.lie_amount). Other slots stay out so their changes do not republish the snapshot.
+     * (query.sit_amount and query.lie_amount). Seats add the rider's rotation lock byte, its limit and offset floats, and
+     * the third-person camera radius float. Other slots stay out so their changes do not republish the snapshot.
      */
     protected final java.util.Map<ActorDataIds, Number> nativeNumericMetadata() {
         final java.util.Map<ActorDataIds, Number> values = new java.util.EnumMap<>(ActorDataIds.class);
@@ -922,7 +925,8 @@ public class Entity {
             if (!NATIVE_NUMERIC_DATA.contains(id)) {
                 return;
             }
-            if (data.dataType() == EntityDataTypesBedrock.SHORT && data.value() instanceof Short
+            if (data.dataType() == EntityDataTypesBedrock.BYTE && data.value() instanceof Byte
+                    || data.dataType() == EntityDataTypesBedrock.SHORT && data.value() instanceof Short
                     || data.dataType() == EntityDataTypesBedrock.LONG && data.value() instanceof Long
                     || data.dataType() == EntityDataTypesBedrock.FLOAT && data.value() instanceof Float) {
                 values.put(id, (Number) data.value());

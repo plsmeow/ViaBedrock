@@ -151,6 +151,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                                 case 0 -> buffer.readShort();
                                 case 1 -> buffer.readLong();
                                 case 2 -> buffer.readFloat();
+                                case 3 -> buffer.readByte();
                                 default -> throw new IllegalArgumentException("Invalid native actor data type");
                             };
                             if (id == null || numericMetadata.putIfAbsent(id, value) != null) {
@@ -256,6 +257,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
                                 case Short value -> buffer.writeByte(0).writeShort(value);
                                 case Long value -> buffer.writeByte(1).writeLong(value);
                                 case Float value -> buffer.writeByte(2).writeFloat(value);
+                                case Byte value -> buffer.writeByte(3).writeByte(value);
                                 default -> throw new IllegalArgumentException("Unsupported native actor data type");
                             }
                             checkSize(buffer, start);
@@ -339,7 +341,7 @@ public sealed interface NativeActorMessage permits NativeActorMessage.Snapshot, 
             integerMetadata = integerMetadata == null ? null : Map.copyOf(integerMetadata);
             numericMetadata = numericMetadata == null ? null : Map.copyOf(numericMetadata);
             if (numericMetadata != null && !numericMetadata.values().stream()
-                    .allMatch(value -> value instanceof Short || value instanceof Long || value instanceof Float)) {
+                    .allMatch(value -> value instanceof Byte || value instanceof Short || value instanceof Long || value instanceof Float)) {
                 throw new IllegalArgumentException("Unsupported native actor data type");
             }
             flags = Set.copyOf(flags);

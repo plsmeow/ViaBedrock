@@ -68,11 +68,12 @@ class NativeActorMessageTest {
     }
 
     @Test
-    void dataCodecRetainsShortLongAndFloatActorDataAndRejectsSnapshotsWithoutIt() {
+    void dataCodecRetainsByteShortLongAndFloatActorDataAndRejectsSnapshotsWithoutIt() {
         final var colors = new NativeActorMessage.Colors(0, 0);
         final var snapshot = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 91,
                 "minecraft:wither", "", 1F, Set.of(), 0, 0, null, Map.of(), -7L, 0L, Map.of(), colors,
-                Map.of(ActorDataIds.AERIAL_ATTACK, (short) -2, ActorDataIds.OWNER, -1L, ActorDataIds.SITTING_AMOUNT, Float.NaN));
+                Map.of(ActorDataIds.AERIAL_ATTACK, (short) -2, ActorDataIds.OWNER, -1L, ActorDataIds.SITTING_AMOUNT, Float.NaN,
+                        ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION, (byte) 1));
         final var bytes = Unpooled.buffer();
         try {
             NativeActorMessage.DATA_TYPE.write(bytes, snapshot);
@@ -80,6 +81,7 @@ class NativeActorMessageTest {
             assertEquals((short) -2, decoded.numericMetadata().get(ActorDataIds.AERIAL_ATTACK));
             assertEquals(-1L, decoded.numericMetadata().get(ActorDataIds.OWNER));
             assertTrue(Float.isNaN((Float) decoded.numericMetadata().get(ActorDataIds.SITTING_AMOUNT)));
+            assertEquals((byte) 1, decoded.numericMetadata().get(ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION));
             bytes.clear();
             NativeActorMessage.COLOR_TYPE.write(bytes, snapshot);
             final var older = (NativeActorMessage.Snapshot) NativeActorMessage.COLOR_TYPE.read(bytes);

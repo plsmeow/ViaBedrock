@@ -47,6 +47,7 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.LevelEvent;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.NoteBlockInstrument;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ParticleType;
@@ -679,20 +680,22 @@ public final class WorldEffectPackets {
                     }
                 }
                 case SleepingPlayers -> {
-                    wrapper.setPacketType(ClientboundPackets26_3.SYSTEM_CHAT);
-                    final TextDefinitions textDefinitions = wrapper.user().get(ResourcePackStorage.class).getTexts();
-                    if (data.getInt("ableToSleep") != 0) {
-                        final int playerCount = data.getInt("overworldPlayerCount");
-                        final int sleepingPlayerCount = data.getInt("sleepingPlayerCount");
-                        if (sleepingPlayerCount < playerCount) {
-                            wrapper.write(Types.TAG, TextUtil.stringToNbt(textDefinitions.translate("multiplayer.playersSleeping", sleepingPlayerCount, playerCount))); // message
-                        } else {
-                            wrapper.write(Types.TAG, TextUtil.stringToNbt(textDefinitions.get("multiplayer.playersSkippingNight"))); // message
-                        }
+                    // The native client only stores these counts for the in-bed screen's #wake_up_label_panel label
+                    // and posts no message, so a death or a player joining shows nothing outside a bed.
+                    final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
+                    if (clientPlayer == null || !clientPlayer.entityFlags().contains(ActorFlags.SLEEPING)) {
+                        wrapper.cancel();
                     } else {
-                        wrapper.write(Types.TAG, TextUtil.stringToNbt(textDefinitions.get("multiplayer.playersSleepingNotPossible"))); // message
+                        wrapper.setPacketType(ClientboundPackets26_3.SYSTEM_CHAT);
+                        final TextDefinitions textDefinitions = wrapper.user().get(ResourcePackStorage.class).getTexts();
+                        final int sleepingPlayerCount = data.getInt("sleepingPlayerCount");
+                        final int playerCount = data.getInt("overworldPlayerCount");
+                        final String key = sleepingPlayersKey(sleepingPlayerCount, playerCount, data.getInt("ableToSleep") != 0);
+                        final String message = key.equals("multiplayer.playersSleeping")
+                                ? textDefinitions.translate(key, sleepingPlayerCount, playerCount) : textDefinitions.get(key);
+                        wrapper.write(Types.TAG, TextUtil.stringToNbt(message)); // message
+                        wrapper.write(Types.BOOLEAN, true); // overlay
                     }
-                    wrapper.write(Types.BOOLEAN, true); // overlay
                 }
                 case ParticleCreakingHeartTrail -> {
                     wrapper.cancel();
@@ -956,6 +959,17 @@ public final class WorldEffectPackets {
         particle.add(Types.VAR_INT, javaBlockState); // block state
         // The native emitter spreads particles within a 0.5 block radius; Java samples Gaussian offsets instead.
         PacketFactory.sendJavaLevelParticles(user, position, new BedrockMappingData.JavaParticle(particle, 0.25F, 0.25F, 0.25F, 0F, count));
+    }
+
+    /** The in-bed label's text key, in the native order: a lone player or a full bed count skips the night first. */
+    static String sleepingPlayersKey(final int sleepingPlayerCount, final int playerCount, final boolean ableToSleep) {
+        if (playerCount < 2) {
+            return "multiplayer.playersSkippingNight";
+        }
+        if (!ableToSleep) {
+            return "multiplayer.playersSleepingNotPossible";
+        }
+        return sleepingPlayerCount >= playerCount ? "multiplayer.playersSkippingNight" : "multiplayer.playersSleeping";
     }
 
     record PointCloudParticle(Position3f position, Position3f direction) {

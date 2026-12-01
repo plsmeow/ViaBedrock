@@ -97,6 +97,7 @@ public final class NativeHudBossBars implements StorableObject {
             return this.progress;
         }
 
+        /** The Bedrock color index, which Java boss events map with {@code HudPackets.javaBossBarColor}. */
         public int color() {
             return this.color;
         }

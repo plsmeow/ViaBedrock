@@ -45,6 +45,7 @@ import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 import net.raphimc.viabedrock.api.model.entity.ArmadilloEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
+import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -89,6 +90,11 @@ public final class EntityMetadataRewriter {
 
         switch (id) {
             case NAME -> {
+                if (entity instanceof PlayerEntity player) {
+                    javaEntityData.add(player.javaNameData());
+                    updateNameVisibility(entity, javaEntityData);
+                    break;
+                }
                 if (!shouldTranslateName(entity)) {
                     break;
                 }

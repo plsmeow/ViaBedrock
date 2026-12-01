@@ -855,9 +855,9 @@ public class ClientPlayerEntity extends PlayerEntity {
                 yield true;
             }
             case "minecraft:health", "minecraft:player.hunger", "minecraft:player.saturation" -> {
-                final EntityAttribute health = attribute.name().equals("minecraft:health") ? attribute : this.attributes.get("minecraft:health");
-                final EntityAttribute hunger = attribute.name().equals("minecraft:player.hunger") ? attribute : this.attributes.get("minecraft:player.hunger");
-                final EntityAttribute saturation = attribute.name().equals("minecraft:player.saturation") ? attribute : this.attributes.get("minecraft:player.saturation");
+                final EntityAttribute health = this.attributes.get("minecraft:health");
+                final EntityAttribute hunger = this.attributes.get("minecraft:player.hunger");
+                final EntityAttribute saturation = this.attributes.get("minecraft:player.saturation");
                 final PacketWrapper setHealth = PacketWrapper.create(ClientboundPackets26_3.SET_HEALTH, this.user);
                 setHealth.write(Types.FLOAT, health.computeClampedValue()); // health
                 setHealth.write(Types.VAR_INT, (int) hunger.computeClampedValue()); // food
@@ -871,8 +871,8 @@ public class ClientPlayerEntity extends PlayerEntity {
                 }
             }
             case "minecraft:player.experience", "minecraft:player.level" -> {
-                final EntityAttribute experience = attribute.name().equals("minecraft:player.experience") ? attribute : this.attributes.get("minecraft:player.experience");
-                final EntityAttribute level = attribute.name().equals("minecraft:player.level") ? attribute : this.attributes.get("minecraft:player.level");
+                final EntityAttribute experience = this.attributes.get("minecraft:player.experience");
+                final EntityAttribute level = this.attributes.get("minecraft:player.level");
                 final PacketWrapper setExperience = PacketWrapper.create(ClientboundPackets26_3.SET_EXPERIENCE, this.user);
                 setExperience.write(Types.FLOAT, experience.computeClampedValue()); // bar progress
                 setExperience.write(Types.VAR_INT, (int) level.computeClampedValue()); // experience level

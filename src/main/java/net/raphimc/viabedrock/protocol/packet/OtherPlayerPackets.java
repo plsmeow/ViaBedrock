@@ -38,6 +38,7 @@ import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PositionMode;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerLocationPacketType;
@@ -61,6 +62,7 @@ import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerWaypointTracker;
+import net.raphimc.viabedrock.protocol.storage.ScoreboardTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.UUID;
@@ -113,7 +115,22 @@ public final class OtherPlayerPackets {
             final String deviceId = wrapper.read(BedrockTypes.STRING); // device id
             final int buildPlatform = wrapper.read(BedrockTypes.INT_LE); // build platform
 
-            final PlayerEntity entity = entityTracker.addEntity(new PlayerEntity(wrapper.user(), entityRuntimeId, entityTracker.getNextJavaEntityId(), uuid, abilities));
+            final PlayerListStorage playerList = wrapper.user().get(PlayerListStorage.class);
+            final var listed = playerList.getPlayer(uuid);
+            final String listedName = listed != null && listed.key() == abilities.entityUniqueId() ? StringUtil.cleanPlayerName(listed.value()) : "";
+            final String name = listedName.isEmpty() ? StringUtil.cleanPlayerName(username) : listedName;
+            String profileSource = name;
+            if (profileSource.isEmpty()) {
+                for (EntityData data : entityData) {
+                    if (data.id() == ActorDataIds.NAME.getValue() && data.getValue() instanceof String tag) {
+                        profileSource = StringUtil.cleanPlayerName(tag);
+                        break;
+                    }
+                }
+            }
+            final String profileName = playerList.getOrCreateJavaProfileName(uuid, profileSource);
+            final PlayerEntity entity = new PlayerEntity(wrapper.user(), entityRuntimeId, entityTracker.getNextJavaEntityId(), uuid, abilities);
+            entity.setName(name);
             // AddPlayer supplies feet rather than MovePlayer's eye origin.
             entity.setJavaPosition(position);
             entity.setRotation(rotation);
@@ -131,19 +148,25 @@ public final class OtherPlayerPackets {
                 javaPosition = position;
                 velocity = motion;
             }
-            entity.updateName(username);
-            wrapper.user().get(PlayerListStorage.class).setGameType(uuid, abilities.entityUniqueId(), gameType);
+            entityTracker.addEntity(entity);
+            playerList.setGameType(uuid, abilities.entityUniqueId(), gameType);
+            wrapper.user().get(ScoreboardTracker.class).updatePlayerEntries(wrapper.user(), abilities.entityUniqueId());
 
+            final boolean needsProfile = listed == null;
             final PacketWrapper playerInfoUpdate = PacketWrapper.create(ClientboundPackets26_3.PLAYER_INFO_UPDATE, wrapper.user());
-            playerInfoUpdate.write(Types.PROFILE_ACTIONS_ENUM1_21_4, BitSets.create(8, PlayerInfoUpdateAction.ADD_PLAYER, PlayerInfoUpdateAction.UPDATE_GAME_MODE)); // actions
+            playerInfoUpdate.write(Types.PROFILE_ACTIONS_ENUM1_21_4, needsProfile
+                    ? BitSets.create(8, PlayerInfoUpdateAction.ADD_PLAYER, PlayerInfoUpdateAction.UPDATE_GAME_MODE)
+                    : BitSets.create(8, PlayerInfoUpdateAction.UPDATE_GAME_MODE));
             playerInfoUpdate.write(Types.VAR_INT, 1); // length
             playerInfoUpdate.write(Types.UUID, uuid); // uuid
-            playerInfoUpdate.write(Types.STRING, StringUtil.encodeUuid(uuid)); // username
-            playerInfoUpdate.write(Types.PROFILE_PROPERTY_ARRAY, new GameProfile.Property[]{
-                new GameProfile.Property("platform_online_id", platformOnlineId),
-                new GameProfile.Property("device_id", deviceId),
-                new GameProfile.Property("device_os", Integer.toString(buildPlatform))
-            }); // properties
+            if (needsProfile) {
+                playerInfoUpdate.write(Types.STRING, profileName); // username
+                playerInfoUpdate.write(Types.PROFILE_PROPERTY_ARRAY, new GameProfile.Property[]{
+                    new GameProfile.Property("platform_online_id", platformOnlineId),
+                    new GameProfile.Property("device_id", deviceId),
+                    new GameProfile.Property("device_os", Integer.toString(buildPlatform))
+                }); // properties
+            }
             playerInfoUpdate.write(Types.VAR_INT, GameTypeRewriter.getEffectiveGameMode(gameType, gameSession.getLevelGameType()).ordinal()); // game mode
             playerInfoUpdate.send(BedrockProtocol.class);
 
@@ -169,6 +192,7 @@ public final class OtherPlayerPackets {
             setEquipment.send(BedrockProtocol.class);
 
             entity.sendInitialEntityData();
+            entity.sendAttribute("minecraft:health");
             entity.updateEntityData(entityData, entityProperties);
             for (EntityLink link : links) {
                 entityTracker.applyEntityLink(link);

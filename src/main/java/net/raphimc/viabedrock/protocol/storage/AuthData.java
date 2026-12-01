@@ -43,6 +43,7 @@ public class AuthData implements StorableObject {
     private UUID selfSignedId;
     private Long clientRandomId;
     private String skinJwt;
+    private BedrockClientSettingsStorage clientSettings;
 
     public AuthData(final String multiplayerToken, final KeyPair sessionKeyPair) {
         this.multiplayerToken = multiplayerToken;
@@ -62,12 +63,14 @@ public class AuthData implements StorableObject {
 
     /** Creates one offline identity for transport signaling and the subsequent game login. */
     public static AuthData createSelfSigned(final String username) {
+        final BedrockClientSettingsStorage settings = new BedrockClientSettingsStorage();
         final Instant now = Instant.now();
         final KeyPair sessionKeyPair = CryptUtil.generateEcdsa384KeyPair();
         final String encodedPublicKey = Base64.getEncoder().encodeToString(sessionKeyPair.getPublic().getEncoded());
         final long rawXuid = Fnv1.fnv1_64(username.getBytes(StandardCharsets.UTF_8));
-        final String xuid = String.valueOf(Math.abs(rawXuid));
-        final UUID selfSignedId = UUID.nameUUIDFromBytes(("pocket-auth-1-xuid:" + xuid).getBytes(StandardCharsets.UTF_8));
+        final String xuid = settings.offlineXuid().isEmpty() ? String.valueOf(Math.abs(rawXuid)) : settings.offlineXuid();
+        final UUID selfSignedId = settings.selfSignedId() != null ? settings.selfSignedId()
+                : UUID.nameUUIDFromBytes(("pocket-auth-1-xuid:" + xuid).getBytes(StandardCharsets.UTF_8));
         final String multiplayerToken = Jwts.builder()
             .signWith(sessionKeyPair.getPrivate(), Jwts.SIG.ES384)
             .header().add("x5u", encodedPublicKey).and()
@@ -85,8 +88,13 @@ public class AuthData implements StorableObject {
             .expiration(Date.from(now.plus(365, ChronoUnit.DAYS)))
             .compact();
         final AuthData authData = new AuthData(multiplayerToken, sessionKeyPair);
+        authData.clientSettings = settings;
         authData.setSelfSignedId(selfSignedId);
         return authData;
+    }
+
+    public BedrockClientSettingsStorage getClientSettings() {
+        return this.clientSettings;
     }
 
     public String getMultiplayerToken() {

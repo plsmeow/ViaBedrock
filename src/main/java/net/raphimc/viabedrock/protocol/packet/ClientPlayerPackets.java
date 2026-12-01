@@ -415,7 +415,7 @@ public final class ClientPlayerPackets {
                         }
                         clientPlayer.clearEffects();
 
-                        clientPlayer.setHealth(clientPlayer.attributes().get("minecraft:health").maxValue());
+                        clientPlayer.setHealth(clientPlayer.attributes().get("minecraft:health").computeMaxValue());
                         clientPlayer.sendPlayerActionPacketToServer(PlayerActionType.Respawn, -1);
                         wrapper.write(Types.VAR_INT, chunkTracker.getDimension().ordinal()); // dimension id
                         wrapper.write(Types.STRING, chunkTracker.getDimension().getKey()); // dimension name
@@ -1106,9 +1106,10 @@ public final class ClientPlayerPackets {
             for (PlayerAuthInputData inputData : clientPlayer.authInputData()) {
                 wrapper.write(BedrockTypes.VAR_INT, inputData.getValue()); // input flag
             }
-            wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, InputMode.Mouse.getValue()); // input mode
-            wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, ClientPlayMode.Screen.getValue()); // play mode
-            wrapper.write(BedrockTypes.VAR_INT, NewInteractionModel.Touch.getValue()); // interaction mode
+            final BedrockClientSettingsStorage settings = wrapper.user().get(BedrockClientSettingsStorage.class);
+            wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, settings.inputMode().getValue());
+            wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, settings.playMode().getValue());
+            wrapper.write(BedrockTypes.VAR_INT, settings.interactionModel().getValue());
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().x()); // interact pitch
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().y()); // interact yaw
             predictionStorage.remember(clientPlayer.age(), predictions.clockFrame());

@@ -19,24 +19,23 @@ package net.raphimc.viabedrock.api.util;
 
 import com.viaversion.viaversion.libs.mcstructs.core.Identifier;
 
-import java.util.UUID;
+import java.util.regex.Pattern;
 
 public final class StringUtil {
 
     private static final String IDENTIFIER_INVALID_VALUE_CHARS = Identifier.VALID_VALUE_CHARS.replace("[", "[^").replace("]*", "]");
+    private static final Pattern PLAYER_NAME_FORMATTING = Pattern.compile("§[^\r\n]|[\\p{Cc}\\p{Cf}&&[^\r\n]]");
 
     public static String makeIdentifierValueSafe(final String s) {
         return s.replace(':', '/').replaceAll(IDENTIFIER_INVALID_VALUE_CHARS, "_");
     }
 
-    /**
-     * Encodes a UUID into a 16 character long Minecraft invisible string
-     *
-     * @param uuid The uuid to encode
-     * @return The encoded string
-     */
-    public static String encodeUuid(final UUID uuid) {
-        return encodeLong(uuid.getMostSignificantBits()) + encodeLong(uuid.getLeastSignificantBits());
+    public static String cleanPlayerName(final String name) {
+        final String plain = PLAYER_NAME_FORMATTING.matcher(name).replaceAll("");
+        if (plain.indexOf('\n') < 0 && plain.indexOf('\r') < 0) {
+            return plain.strip();
+        }
+        return plain.lines().map(String::strip).filter(line -> !line.isEmpty()).findFirst().orElse("");
     }
 
     /**

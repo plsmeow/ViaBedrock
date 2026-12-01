@@ -29,7 +29,6 @@ import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import net.raphimc.viabedrock.api.util.CryptUtil;
-import net.raphimc.viabedrock.api.util.Fnv1;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
@@ -38,6 +37,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketCompre
 import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
 import net.raphimc.viabedrock.protocol.storage.AuthData;
+import net.raphimc.viabedrock.protocol.storage.BedrockClientSettingsStorage;
 import net.raphimc.viabedrock.protocol.storage.HandshakeStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
@@ -48,6 +48,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 public final class LoginPackets {
 
@@ -114,6 +115,10 @@ public final class LoginPackets {
                 wrapper.user().put(AuthData.createSelfSigned(javaUsername));
             }
             final AuthData authData = wrapper.user().get(AuthData.class);
+            final BedrockClientSettingsStorage settings = wrapper.user().has(BedrockClientSettingsStorage.class)
+                    ? wrapper.user().get(BedrockClientSettingsStorage.class)
+                    : authData.getClientSettings() != null ? authData.getClientSettings() : new BedrockClientSettingsStorage();
+            wrapper.user().put(settings);
             final ProtocolInfo protocolInfo = wrapper.user().getProtocolInfo();
             protocolInfo.setUsername(authData.getDisplayName());
             protocolInfo.setUuid(UUID.nameUUIDFromBytes(("pocket-auth-1-xuid:" + authData.getXuid()).getBytes(StandardCharsets.UTF_8)));
@@ -123,9 +128,7 @@ public final class LoginPackets {
             if (authData.getSelfSignedId() == null) {
                 authData.setSelfSignedId(protocolInfo.getUuid()); // Not correct, but should be fine for most cases
             }
-            if (authData.getClientRandomId() == null) {
-                authData.setClientRandomId(Fnv1.fnv1_64(authData.getSelfSignedId().toString().getBytes(StandardCharsets.UTF_8))); // Not correct, but should be fine for most cases
-            }
+            authData.setClientRandomId(settings.clientRandomId() != 0 ? settings.clientRandomId() : ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
             if (authData.getSkinJwt() == null) {
                 final KeyPair sessionKeyPair = authData.getSessionKeyPair();
                 authData.setSkinJwt(Jwts.builder()

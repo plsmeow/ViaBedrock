@@ -24,12 +24,17 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public class PlayerListStorage implements StorableObject {
 
     private final Map<UUID, Pair<Long, String>> playerList = new HashMap<>();
+    private final Map<UUID, String> javaProfileNames = new HashMap<>();
+    private final Set<String> usedJavaProfileNames = new HashSet<>();
 
     private final Map<UUID, PlayerGameType> gameTypes = new HashMap<>();
 
@@ -66,6 +71,33 @@ public class PlayerListStorage implements StorableObject {
             }
         });
         return updates;
+    }
+
+    public String getOrCreateJavaProfileName(final UUID uuid, final String name) {
+        final String previous = this.javaProfileNames.get(uuid);
+        if (previous != null) {
+            return previous;
+        }
+        final String base = name.isEmpty() ? "Bedrock" : name;
+        String candidate = limitProfileName(base, 16);
+        for (int suffix = 2; !this.usedJavaProfileNames.add(candidate.toLowerCase(Locale.ROOT)); suffix++) {
+            final String tail = "_" + suffix;
+            candidate = limitProfileName(base, 16 - tail.length()) + tail;
+        }
+        this.javaProfileNames.put(uuid, candidate);
+        return candidate;
+    }
+
+    public String getJavaProfileName(final UUID uuid) {
+        return this.javaProfileNames.get(uuid);
+    }
+
+    private static String limitProfileName(final String name, final int maxLength) {
+        if (name.length() <= maxLength) {
+            return name;
+        }
+        final int end = Character.isHighSurrogate(name.charAt(maxLength - 1)) ? maxLength - 1 : maxLength;
+        return name.substring(0, end);
     }
 
     public boolean containsPlayer(final UUID uuid) {

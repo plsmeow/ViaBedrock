@@ -17,10 +17,12 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.util.Pair;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardEntry;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardObjective;
+import net.raphimc.viabedrock.protocol.packet.HudPackets;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -72,15 +74,18 @@ public class ScoreboardTracker implements StorableObject {
         return null;
     }
 
-    public Pair<ScoreboardObjective, ScoreboardEntry> getEntryForPlayer(final long entityUniqueId) {
+    public void updatePlayerEntries(final UserConnection user, final long entityUniqueId) {
+        boolean sidebarChanged = false;
         for (ScoreboardObjective objective : this.objectives.values()) {
             final ScoreboardEntry entry = objective.getEntryForPlayer(entityUniqueId);
             if (entry != null) {
-                return new Pair<>(objective, entry);
+                objective.updateEntry(user, entry);
+                sidebarChanged |= objective == this.sidebar();
             }
         }
-
-        return null;
+        if (sidebarChanged) {
+            HudPackets.sidebarChanged(user);
+        }
     }
 
 }

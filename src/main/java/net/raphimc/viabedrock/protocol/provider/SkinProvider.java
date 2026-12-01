@@ -28,12 +28,10 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.DataValues;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.MemoryTier;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.UiProfile;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.BuildPlatform;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GraphicsMode;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InputMode;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.storage.AuthData;
+import net.raphimc.viabedrock.protocol.storage.BedrockClientSettingsStorage;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.NativeSkinStorage;
 import net.raphimc.viabedrock.protocol.storage.SkinChangeStorage;
@@ -50,6 +48,7 @@ public class SkinProvider implements Provider {
 
     public Map<String, Object> getClientPlayerSkin(final UserConnection user) {
         final AuthData authData = user.get(AuthData.class);
+        final BedrockClientSettingsStorage settings = user.get(BedrockClientSettingsStorage.class);
         final Map<String, Object> claims = new HashMap<>();
 
         { // Skin claims
@@ -57,7 +56,7 @@ public class SkinProvider implements Provider {
             final BufferedImage skin = skinPackContent.getImage("steve.png").getImage();
             final JsonObject skinGeometry = skinPackContent.getSortedJson("geometry.json");
 
-            claims.put("SkinId", UUID.randomUUID().toString());
+            claims.put("SkinId", settings.skinId().isEmpty() ? UUID.randomUUID().toString() : settings.skinId());
             claims.put("SkinData", Base64.getEncoder().encodeToString(ImageType.getImageData(skin)));
             claims.put("SkinImageWidth", skin.getWidth());
             claims.put("SkinImageHeight", skin.getHeight());
@@ -85,25 +84,25 @@ public class SkinProvider implements Provider {
         { // Session claims
             final HandshakeStorage handshakeStorage = user.get(HandshakeStorage.class);
             claims.put("ServerAddress", handshakeStorage.hostname() + ":" + handshakeStorage.port());
-            claims.put("ThirdPartyName", user.getProtocolInfo().getUsername());
+            claims.put("ThirdPartyName", settings.thirdPartyName().isEmpty() ? user.getProtocolInfo().getUsername() : settings.thirdPartyName());
         }
         { // Client claims
             claims.put("GameVersion", ProtocolConstants.BEDROCK_VERSION_NAME);
-            claims.put("LanguageCode", "en_US");
+            claims.put("LanguageCode", settings.languageCode());
             claims.put("GraphicsMode", GraphicsMode.Fancy.getValue());
             claims.put("GuiScale", -1);
-            claims.put("UIProfile", UiProfile.Classic.getValue());
+            claims.put("UIProfile", settings.uiProfile().getValue());
             claims.put("ClientRandomId", authData.getClientRandomId());
-            claims.put("SelfSignedId", authData.getSelfSignedId());
+            claims.put("SelfSignedId", settings.selfSignedId() != null ? settings.selfSignedId() : authData.getSelfSignedId());
             claims.put("IsEditorMode", false);
             claims.put("FilterProfanity", false);
         }
         { // Device claims
-            claims.put("DeviceId", authData.getDeviceId().toString().replace("-", ""));
-            claims.put("DeviceModel", "MS-7E51 Micro-Star International Co., Ltd. (Unknown)");
-            claims.put("DeviceOS", BuildPlatform.Win32.getValue());
-            claims.put("CurrentInputMode", InputMode.Mouse.getValue());
-            claims.put("DefaultInputMode", InputMode.Mouse.getValue());
+            claims.put("DeviceId", settings.deviceId() != null ? settings.deviceId() : authData.getDeviceId().toString().replace("-", ""));
+            claims.put("DeviceModel", settings.deviceModel());
+            claims.put("DeviceOS", settings.devicePlatform().getValue());
+            claims.put("CurrentInputMode", settings.inputMode().getValue());
+            claims.put("DefaultInputMode", settings.inputMode().getValue());
         }
         { // Hardware claims
             claims.put("MemoryTier", MemoryTier.SuperHigh.ordinal());
@@ -112,13 +111,13 @@ public class SkinProvider implements Provider {
         }
         { // Platform claims
             claims.put("PlatformType", 0);
-            claims.put("PlatformOfflineId", "");
-            claims.put("PlatformOnlineId", "");
+            claims.put("PlatformOfflineId", settings.platformOfflineId());
+            claims.put("PlatformOnlineId", settings.platformOnlineId());
         }
         { // @since 26.40
             claims.put("ClientEditorConnectionIntent", 0);
             claims.put("ClientIsEditorCapable", false);
-            claims.put("ProfileHash", "");
+            claims.put("ProfileHash", settings.profileHash());
         }
 
         return claims;

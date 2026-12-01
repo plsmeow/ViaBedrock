@@ -19,8 +19,10 @@ package net.raphimc.viabedrock.api.model.scoreboard;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.util.Pair;
+import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.IdentityDefinition_Type;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
@@ -35,6 +37,7 @@ public class ScoreboardEntry {
 
     private int score;
     private String javaName;
+    private String displayName;
 
     public ScoreboardEntry(final int score, final IdentityDefinition_Type type, final Long entityUniqueId, final String fakePlayerName) {
         this.updateTarget(type, entityUniqueId, fakePlayerName);
@@ -79,13 +82,23 @@ public class ScoreboardEntry {
         return this.javaName;
     }
 
+    public String displayName() {
+        return this.displayName == null ? this.javaName : this.displayName;
+    }
+
     public void updateJavaName(final UserConnection user) {
+        this.displayName = null;
         switch (this.type) {
             case Player -> {
                 final PlayerListStorage playerList = user.get(PlayerListStorage.class);
-                final Pair<UUID, String> player = playerList.getPlayer(this.entityUniqueId);
-                if (player != null) {
-                    this.javaName = player.value();
+                final EntityTracker tracker = user.get(EntityTracker.class);
+                final Pair<UUID, String> listed = playerList.getPlayer(this.entityUniqueId);
+                if (listed != null) {
+                    this.javaName = playerList.getJavaProfileName(listed.key());
+                    this.displayName = listed.value();
+                } else if (tracker != null && tracker.getEntityByUid(this.entityUniqueId) instanceof PlayerEntity player) {
+                    this.javaName = playerList.getJavaProfileName(player.javaUuid());
+                    this.displayName = player.name().isEmpty() ? this.javaName : player.name();
                 } else {
                     this.javaName = StringUtil.encodeLong(this.entityUniqueId) + user.get(ResourcePackStorage.class).getTexts().get("commands.scoreboard.players.offlinePlayerName");
                 }

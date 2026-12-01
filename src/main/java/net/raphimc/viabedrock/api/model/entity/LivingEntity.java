@@ -29,7 +29,6 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.UnderwaterMovementAttribute;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
 import net.raphimc.viabedrock.protocol.data.enums.java.UpdateMobEffectFlag;
 import net.raphimc.viabedrock.protocol.data.generated.java.Attributes;
@@ -101,15 +100,11 @@ public class LivingEntity extends Entity {
         boolean underwaterChanged = false;
         boolean flightChanged = false;
         for (EntityAttribute attribute : attributes) {
-            if (attribute.name().equals("minecraft:health") && this instanceof PlayerEntity player && player.abilities().getBooleanValue(AbilitiesIndex.Invulnerable)) {
-                final EntityAttribute oldAttribute = this.attributes.get(attribute.name());
-                if (attribute.computeClampedValue() <= oldAttribute.computeClampedValue()) {
-                    continue;
-                }
-            }
             this.attributes.put(attribute.name(), attribute);
             underwaterChanged |= attribute.name().equals("minecraft:underwater_movement");
             flightChanged |= attribute.name().equals("minecraft:air_drag_modifier") || attribute.name().equals("minecraft:friction_modifier");
+        }
+        for (EntityAttribute attribute : attributes) {
             if (!this.translateAttribute(attribute, javaAttributes, attributeCount, javaEntityData)) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received unknown entity attribute: " + attribute.name() + " for entity type: " + this.javaType());
             }
@@ -244,7 +239,7 @@ public class LivingEntity extends Entity {
             case "minecraft:health" -> {
                 javaEntityData.add(new EntityData(this.getJavaEntityDataIndex(EntityDataFields.HEALTH), VersionedTypes.V26_3.entityDataTypes.floatType, attribute.computeClampedValue()));
                 javaAttributes.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEntityAttributes().get(Attributes.MAX_HEALTH)); // attribute id
-                javaAttributes.write(Types.DOUBLE, (double) attribute.maxValue()); // base value
+                javaAttributes.write(Types.DOUBLE, (double) attribute.computeMaxValue()); // base value
                 javaAttributes.write(Types.VAR_INT, 0); // modifier count
                 attributeCount.incrementAndGet();
                 yield true;

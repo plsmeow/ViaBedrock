@@ -65,7 +65,7 @@ public class ScoreboardObjective {
             order = order.reversed();
         }
         return this.entries.values().stream().sorted(order.thenComparing(ScoreboardEntry::javaName))
-                .map(entry -> new ScoreboardUi.Row(entry.javaName(), entry.score())).toList();
+                .map(entry -> new ScoreboardUi.Row(entry.displayName(), entry.score())).toList();
     }
 
     public void setFormattingColors(final UserConnection user, final Map<Character, Integer> colors) {
@@ -132,7 +132,7 @@ public class ScoreboardObjective {
         setScore.write(Types.STRING, entry.javaName()); // player name
         setScore.write(Types.STRING, this.name); // objective name
         setScore.write(Types.VAR_INT, this.sortOrder == ObjectiveSortOrder.Ascending ? -entry.score() : entry.score()); // score
-        setScore.write(Types.OPTIONAL_TAG, TextUtil.stringToNbt(entry.javaName(), this.formattingColors)); // display name
+        setScore.write(Types.OPTIONAL_TAG, TextUtil.stringToNbt(entry.displayName(), this.formattingColors)); // display name
         final boolean fixed = this.numbersShown && this.sortOrder == ObjectiveSortOrder.Ascending;
         setScore.write(Types.BOOLEAN, fixed); // has number format
         if (fixed) {

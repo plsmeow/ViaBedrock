@@ -372,6 +372,7 @@ public final class JoinPackets {
                 clientPlayer.setOnGround(false);
                 clientPlayer.setGameType(playerGameType);
                 clientPlayer.setName(wrapper.user().getProtocolInfo().getUsername());
+                wrapper.user().get(PlayerListStorage.class).getOrCreateJavaProfileName(clientPlayer.javaUuid(), StringUtil.cleanPlayerName(clientPlayer.name()));
 
                 wrapper.user().put(new JoinGameStorage(levelName, difficulty, rainLevel, lightningLevel, dayCycleStopTime, chunkTickRange));
                 wrapper.user().put(new GameRulesStorage(wrapper.user(), gameRules));
@@ -681,7 +682,7 @@ public final class JoinPackets {
         playerInfoUpdate.write(Types.PROFILE_ACTIONS_ENUM1_21_4, BitSets.create(8, PlayerInfoUpdateAction.ADD_PLAYER, PlayerInfoUpdateAction.UPDATE_GAME_MODE)); // actions
         playerInfoUpdate.write(Types.VAR_INT, 1); // length
         playerInfoUpdate.write(Types.UUID, clientPlayer.javaUuid()); // uuid
-        playerInfoUpdate.write(Types.STRING, StringUtil.encodeUuid(clientPlayer.javaUuid())); // username
+        playerInfoUpdate.write(Types.STRING, user.get(PlayerListStorage.class).getJavaProfileName(clientPlayer.javaUuid())); // username
         playerInfoUpdate.write(Types.PROFILE_PROPERTY_ARRAY, new GameProfile.Property[0]); // properties
         playerInfoUpdate.write(Types.VAR_INT, clientPlayer.javaGameMode().ordinal()); // game mode
         playerInfoUpdate.send(BedrockProtocol.class);

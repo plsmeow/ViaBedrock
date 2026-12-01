@@ -162,6 +162,9 @@ public class EntityTracker extends StoredObject {
             throw new IllegalArgumentException("Cannot remove client player entity");
         }
 
+        if (this.entities.get(entity.uniqueId()) != entity) {
+            return;
+        }
         this.entities.remove(entity.uniqueId());
         final InventoryTracker inventory = this.user().get(InventoryTracker.class);
         if (inventory != null) {
@@ -172,9 +175,16 @@ public class EntityTracker extends StoredObject {
         if (npcDialogue != null && npcDialogue.close(entity.uniqueId())) {
             NpcDialoguePackets.closeScreen(this.user(), conversation.responseIdentifier());
         }
-        this.runtimeIdToUniqueId.remove(entity.runtimeId());
+        final Long runtimeUniqueId = this.runtimeIdToUniqueId.get(entity.runtimeId());
+        if (runtimeUniqueId != null && runtimeUniqueId.longValue() == entity.uniqueId()) {
+            this.runtimeIdToUniqueId.remove(entity.runtimeId());
+        }
         for (int part = 0; part <= javaPartCount(entity.javaType()); part++) {
-            this.javaIdToUniqueId.remove(entity.javaId() + part);
+            final int javaId = entity.javaId() + part;
+            final Long javaUniqueId = this.javaIdToUniqueId.get(javaId);
+            if (javaUniqueId != null && javaUniqueId.longValue() == entity.uniqueId()) {
+                this.javaIdToUniqueId.remove(javaId);
+            }
         }
         this.pendingEntityLinks.keySet().removeIf(key -> key.vehicleId() == entity.uniqueId()
                 || key.passengerId() == entity.uniqueId());
@@ -192,6 +202,18 @@ public class EntityTracker extends StoredObject {
             this.clientPlayerEntity.dismountVehicle(entity);
         }
         entity.remove();
+        if (entity instanceof PlayerEntity) {
+            this.user().get(ScoreboardTracker.class).updatePlayerEntries(this.user(), entity.uniqueId());
+        }
+    }
+
+    public boolean hasPlayer(final UUID uuid) {
+        for (Entity entity : this.entities.values()) {
+            if (entity instanceof PlayerEntity && entity.javaUuid().equals(uuid)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void applyEntityLink(final EntityLink link) {

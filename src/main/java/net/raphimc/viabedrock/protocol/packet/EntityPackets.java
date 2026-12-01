@@ -692,7 +692,7 @@ public final class EntityPackets {
                     wrapper.cancel();
                     // The native mob restores a dead actor's health to its maximum and clears its death state.
                     if (entity != entityTracker.getClientPlayer() && entity instanceof LivingEntity livingEntity && livingEntity.isDead()) {
-                        livingEntity.setHealth(livingEntity.attributes().get("minecraft:health").maxValue());
+                        livingEntity.setHealth(livingEntity.attributes().get("minecraft:health").computeMaxValue());
                         livingEntity.sendAttribute("minecraft:health");
                     }
                 }

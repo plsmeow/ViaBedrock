@@ -24,7 +24,6 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
-import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -36,8 +35,8 @@ import net.raphimc.viabedrock.protocol.data.generated.java.Attributes;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -65,24 +64,32 @@ public class PlayerEntity extends LivingEntity {
         setPlayerTeam.write(Types.VAR_INT, TeamCollisionRule.NEVER.ordinal()); // collision rule
         setPlayerTeam.write(Types.BOOL_OPTIONAL_VAR_INT, null); // color
         setPlayerTeam.write(Types.BYTE, (byte) 3); // flags
-        setPlayerTeam.write(Types.STRING_ARRAY, new String[]{StringUtil.encodeUuid(this.javaUuid)}); // players
+        setPlayerTeam.write(Types.STRING_ARRAY, new String[]{this.user.get(PlayerListStorage.class).getJavaProfileName(this.javaUuid)}); // players
         setPlayerTeam.send(BedrockProtocol.class);
     }
 
     public final void updateName(final String name) {
-        this.setName(name);
-        this.updateNameTag();
+        if (!name.isEmpty() && !name.equals(this.name)) {
+            this.setName(name);
+            this.sendEntityData(List.of(this.javaNameData()));
+            this.updateNameTag();
+            this.sendNativeActorSnapshot();
+        }
     }
 
     private void updateNameTag() {
         final EntityData metadata = this.entityData.get(ActorDataIds.NAME);
         final String displayName = metadata == null ? this.name : metadata.value();
+        final String profileName = this.user.get(PlayerListStorage.class).getJavaProfileName(this.javaUuid);
+        final int profileOffset = displayName.indexOf(profileName);
+        final String prefix = profileOffset >= 0 ? displayName.substring(0, profileOffset) : "";
+        final String suffix = profileOffset >= 0 ? displayName.substring(profileOffset + profileName.length()) : "";
         final PacketWrapper setPlayerTeam = PacketWrapper.create(ClientboundPackets26_3.SET_PLAYER_TEAM, this.user);
         setPlayerTeam.write(Types.STRING, "vb_" + this.javaId); // team name
         setPlayerTeam.write(Types.BYTE, (byte) PlayerTeamMethod.CHANGE.ordinal()); // mode
         setPlayerTeam.write(Types.TAG, TextUtil.stringToNbt("vb_" + this.javaId)); // display name
-        setPlayerTeam.write(Types.TAG, TextUtil.stringToNbt(displayName, this.user)); // prefix
-        setPlayerTeam.write(Types.TAG, TextUtil.stringToNbt("")); // suffix
+        setPlayerTeam.write(Types.TAG, TextUtil.stringToNbt(prefix, this.user)); // prefix
+        setPlayerTeam.write(Types.TAG, TextUtil.stringToNbt(suffix, this.user)); // suffix
         setPlayerTeam.write(Types.VAR_INT, (displayName.isEmpty() ? TeamVisibility.NEVER : TeamVisibility.ALWAYS).ordinal()); // name tag visibility
         setPlayerTeam.write(Types.VAR_INT, TeamCollisionRule.NEVER.ordinal()); // collision rule
         setPlayerTeam.write(Types.BOOL_OPTIONAL_VAR_INT, null); // color
@@ -90,14 +97,19 @@ public class PlayerEntity extends LivingEntity {
         setPlayerTeam.send(BedrockProtocol.class);
     }
 
-    public final void sendInitialEntityData() {
-        final List<EntityData> entityData = new ArrayList<>();
-        entityData.add(new EntityData(this.getJavaEntityDataIndex(EntityDataFields.PLAYER_MODE_CUSTOMISATION), VersionedTypes.V26_3.entityDataTypes.byteType, (byte) 0xFF));
+    public final EntityData javaNameData() {
+        final EntityData metadata = this.entityData.get(ActorDataIds.NAME);
+        final String name = metadata != null ? metadata.value() : this.name.isEmpty()
+                ? this.user.get(PlayerListStorage.class).getJavaProfileName(this.javaUuid) : this.name;
+        return new EntityData(this.getJavaEntityDataIndex(EntityDataFields.CUSTOM_NAME),
+                VersionedTypes.V26_3.entityDataTypes.optionalComponentType, name.isEmpty() ? null : TextUtil.stringToNbt(name, this.user));
+    }
 
-        final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_3.SET_ENTITY_DATA, this.user);
-        setEntityData.write(Types.VAR_INT, this.javaId); // entity id
-        setEntityData.write(VersionedTypes.V26_3.entityDataList, entityData); // entity data
-        setEntityData.send(BedrockProtocol.class);
+    public final void sendInitialEntityData() {
+        this.sendEntityData(List.of(
+                new EntityData(this.getJavaEntityDataIndex(EntityDataFields.PLAYER_MODE_CUSTOMISATION), VersionedTypes.V26_3.entityDataTypes.byteType, (byte) 0xFF),
+                this.javaNameData()
+        ));
     }
 
     @Override
@@ -108,6 +120,12 @@ public class PlayerEntity extends LivingEntity {
         setPlayerTeam.write(Types.STRING, "vb_" + this.javaId); // team name
         setPlayerTeam.write(Types.BYTE, (byte) PlayerTeamMethod.REMOVE.ordinal()); // mode
         setPlayerTeam.send(BedrockProtocol.class);
+
+        if (!(this instanceof ClientPlayerEntity) && !this.user.get(PlayerListStorage.class).containsPlayer(this.javaUuid)) {
+            final PacketWrapper removeProfile = PacketWrapper.create(ClientboundPackets26_3.PLAYER_INFO_REMOVE, this.user);
+            removeProfile.write(Types.UUID_ARRAY, new UUID[]{this.javaUuid});
+            removeProfile.send(BedrockProtocol.class);
+        }
     }
 
     @Override
@@ -159,7 +177,7 @@ public class PlayerEntity extends LivingEntity {
             case "minecraft:absorption" -> {
                 javaEntityData.add(new EntityData(this.getJavaEntityDataIndex(EntityDataFields.PLAYER_ABSORPTION), VersionedTypes.V26_3.entityDataTypes.floatType, attribute.computeClampedValue()));
                 javaAttributes.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEntityAttributes().get(Attributes.MAX_ABSORPTION)); // attribute id
-                javaAttributes.write(Types.DOUBLE, (double) attribute.maxValue()); // base value
+                javaAttributes.write(Types.DOUBLE, (double) attribute.computeMaxValue()); // base value
                 javaAttributes.write(Types.VAR_INT, 0); // modifier count
                 attributeCount.incrementAndGet();
                 yield true;

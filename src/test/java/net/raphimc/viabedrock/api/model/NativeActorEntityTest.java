@@ -168,6 +168,15 @@ class NativeActorEntityTest {
         assertFalse(rider.nativeActorSnapshot().numericMetadata().containsKey(ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION));
     }
 
+    @Test
+    void snapshotsCarryTheBoatRowTimesThatTheNativePaddlesRead() {
+        final Entity boat = new Entity(null, 1, 2, "minecraft:boat", 3, UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+        boat.entityData().put(ActorDataIds.ROW_TIME_LEFT, new EntityData(13, EntityDataTypesBedrock.FLOAT, 1.25F));
+        boat.entityData().put(ActorDataIds.ROW_TIME_RIGHT, new EntityData(14, EntityDataTypesBedrock.FLOAT, .5F));
+        assertEquals(Map.of(ActorDataIds.ROW_TIME_LEFT, 1.25F, ActorDataIds.ROW_TIME_RIGHT, .5F),
+                boat.nativeActorSnapshot().numericMetadata());
+    }
+
     private static Map<String, Float> tradeQueries(final Map<ActorDataIds, Integer> metadata) {
         final var values = new HashMap<>(NativeActorIntegerQueries.values("minecraft:villager_v2", metadata));
         values.keySet().retainAll(Set.of("skin_id", "trade_tier", "max_trade_tier", "structural_integrity"));

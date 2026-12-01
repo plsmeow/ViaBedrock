@@ -76,7 +76,7 @@ public class Entity {
             ActorDataIds.OWNER, ActorDataIds.SITTING_AMOUNT, ActorDataIds.SITTING_AMOUNT_PREVIOUS,
             ActorDataIds.LAYING_AMOUNT, ActorDataIds.LAYING_AMOUNT_PREVIOUS, ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION,
             ActorDataIds.SEAT_LOCK_PASSENGER_ROTATION_DEGREES, ActorDataIds.SEAT_ROTATION_OFFSET_DEGREES,
-            ActorDataIds.SEAT_THIRD_PERSON_CAMERA_RADIUS);
+            ActorDataIds.SEAT_THIRD_PERSON_CAMERA_RADIUS, ActorDataIds.ROW_TIME_LEFT, ActorDataIds.ROW_TIME_RIGHT);
 
     /**
      * Actors whose constructors add UsesDefaultStepSoundComponent (REA: chicken 0x149a7f860, parrot 0x149a89c80, iron golem
@@ -917,7 +917,9 @@ public class Entity {
      * Byte, short, long and float actor data that native 1.26.60.5 queries read with their own type checks: the wither's
      * AERIAL_ATTACK short (query.is_shield_powered), the OWNER long (query.has_owner) and the panda's sitting and laying floats
      * (query.sit_amount and query.lie_amount). Seats add the rider's rotation lock byte, its limit and offset floats, and
-     * the third-person camera radius float. Other slots stay out so their changes do not republish the snapshot.
+     * the third-person camera radius float. Boats add their ROW_TIME_LEFT and ROW_TIME_RIGHT floats, which the native
+     * paddle animation (REA: 0x1458a8330) turns by -20 times. Other slots stay out so their changes do not republish the
+     * snapshot.
      */
     protected final java.util.Map<ActorDataIds, Number> nativeNumericMetadata() {
         final java.util.Map<ActorDataIds, Number> values = new java.util.EnumMap<>(ActorDataIds.class);

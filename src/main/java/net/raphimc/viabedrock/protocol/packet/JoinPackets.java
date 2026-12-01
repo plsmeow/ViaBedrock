@@ -53,7 +53,6 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.PlayerInfoUpdateAction;
-import net.raphimc.viabedrock.protocol.data.generated.java.Attributes;
 import net.raphimc.viabedrock.protocol.model.DimensionDefinition;
 import net.raphimc.viabedrock.protocol.model.*;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
@@ -660,13 +659,7 @@ public final class JoinPackets {
         initializeBorder.write(Types.VAR_INT, 0); // warning time
         initializeBorder.send(BedrockProtocol.class);
 
-        final PacketWrapper updateAttributes = PacketWrapper.create(ClientboundPackets26_3.UPDATE_ATTRIBUTES, user);
-        updateAttributes.write(Types.VAR_INT, clientPlayer.javaId()); // entity id
-        updateAttributes.write(Types.VAR_INT, 1); // attribute count
-        updateAttributes.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEntityAttributes().get(Attributes.ATTACK_SPEED)); // attribute id
-        updateAttributes.write(Types.DOUBLE, 20D); // base value
-        updateAttributes.write(Types.VAR_INT, 0); // modifier count
-        updateAttributes.send(BedrockProtocol.class);
+        clientPlayer.sendJavaAttackSpeed();
 
         final PacketWrapper serverDifficulty = PacketWrapper.create(ClientboundPackets26_3.CHANGE_DIFFICULTY, user);
         serverDifficulty.write(Types.VAR_INT, joinGameStorage.difficulty().getValue()); // difficulty

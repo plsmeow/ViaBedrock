@@ -71,6 +71,9 @@ import java.util.logging.Level;
 public class ClientPlayerEntity extends PlayerEntity {
 
     private static final float SPRINT_SPEED_BOOST = 0.3F;
+    private static final double BEDROCK_ATTACK_SPEED = 20D;
+    private static final double JAVA_ATTACK_SPEED = 4D;
+    private static final double GEYSER_COOLDOWN_STEPS = 16D;
 
     private final AtomicInteger teleportId = new AtomicInteger(1);
     private final GameSessionStorage gameSession;
@@ -124,6 +127,10 @@ public class ClientPlayerEntity extends PlayerEntity {
     private BlockBreakingInfo completedBlockBreaking;
     private boolean nativeMiningInput;
     private boolean closingCompletedBlockBreak;
+    private double javaAttackSpeed = BEDROCK_ATTACK_SPEED;
+    private int geyserCooldownProgress = -1;
+    private int geyserCooldownSample;
+    private long geyserCooldownSampleTime;
 
     public ClientPlayerEntity(final UserConnection user, final long runtimeId, final UUID javaUuid, final PlayerAbilities abilities) {
         super(user, runtimeId, 1, javaUuid, abilities);
@@ -175,6 +182,48 @@ public class ClientPlayerEntity extends PlayerEntity {
             PlayerActionPacketFactory.sendBedrockDismount(this.user, this.mountRuntimeId);
             this.requestedDismount = true;
         }
+    }
+
+    public void updateGeyserAttackCooldown(final int progress) {
+        if (progress == -1) {
+            this.geyserCooldownProgress = -1;
+            return;
+        }
+        if (progress == this.geyserCooldownProgress) {
+            return;
+        }
+
+        final long now = System.nanoTime();
+        if (this.geyserCooldownProgress == -1 || progress < this.geyserCooldownProgress) {
+            if (this.geyserCooldownSampleTime == 0L) {
+                this.javaAttackSpeed = JAVA_ATTACK_SPEED;
+                this.sendJavaAttackSpeed();
+            }
+            this.geyserCooldownSample = progress;
+            this.geyserCooldownSampleTime = now;
+        } else {
+            final int steps = progress - this.geyserCooldownSample;
+            final long elapsed = now - this.geyserCooldownSampleTime;
+            if (steps >= 4 && elapsed >= 50_000_000L) {
+                final double speedPerStep = 1_000_000_000D / (GEYSER_COOLDOWN_STEPS * elapsed);
+                final double speed = Math.min(BEDROCK_ATTACK_SPEED, steps * speedPerStep);
+                if (Math.abs(this.javaAttackSpeed - speed) > Math.max(0.25D, speedPerStep)) {
+                    this.javaAttackSpeed = speed;
+                    this.sendJavaAttackSpeed();
+                }
+            }
+        }
+        this.geyserCooldownProgress = progress;
+    }
+
+    public void sendJavaAttackSpeed() {
+        final PacketWrapper attributes = PacketWrapper.create(ClientboundPackets26_3.UPDATE_ATTRIBUTES, this.user);
+        attributes.write(Types.VAR_INT, this.javaId());
+        attributes.write(Types.VAR_INT, 1);
+        attributes.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEntityAttributes().get(Attributes.ATTACK_SPEED));
+        attributes.write(Types.DOUBLE, this.javaAttackSpeed);
+        attributes.write(Types.VAR_INT, 0);
+        attributes.send(BedrockProtocol.class);
     }
 
     public void sendPlayerPositionPacketToClient(final Set<Relative> relatives) {

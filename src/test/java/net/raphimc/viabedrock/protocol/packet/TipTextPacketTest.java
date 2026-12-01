@@ -15,10 +15,12 @@ import io.netty.buffer.Unpooled;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextPacketType;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,7 @@ final class TipTextPacketTest {
                 """.getBytes(StandardCharsets.UTF_8));
         final var user = user(new JsonUiProgram(NATIVE_HUD, List.of(geyser)));
         assertTrue(translate(user, TextPacketType.tip, "geyseropt:cooldown:crs:3").isCancelled());
+        verify(user.get(EntityTracker.class).getClientPlayer()).updateGeyserAttackCooldown(3);
 
         final var system = translate(user, TextPacketType.systemMessage, "Welcome");
         assertFalse(system.isCancelled());
@@ -58,6 +61,9 @@ final class TipTextPacketTest {
         when(resources.getJsonUiProgram()).thenReturn(program);
         final var user = mock(UserConnection.class);
         doReturn(resources).when(user).get(ResourcePackStorage.class);
+        final var tracker = mock(EntityTracker.class);
+        doReturn(mock(ClientPlayerEntity.class)).when(tracker).getClientPlayer();
+        doReturn(tracker).when(user).get(EntityTracker.class);
         return user;
     }
 

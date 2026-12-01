@@ -55,6 +55,9 @@ import java.util.logging.Level;
 
 public final class ChatPackets {
 
+    private static final String GEYSER_COOLDOWN_PREFIX = "geyseropt:cooldown:";
+    private static final int NOT_GEYSER_COOLDOWN = -2;
+
     private static final PacketHandler CHAT_COMMAND_HANDLER = new PacketHandlers() {
         @Override
         protected void register() {
@@ -140,6 +143,14 @@ public final class ChatPackets {
                             }
                             case raw, systemMessage, tip -> {
                                 String message = originalMessage = wrapper.read(BedrockTypes.STRING); // message
+                                if (type == TextPacketType.tip && !localize) {
+                                    final int progress = geyserCooldownProgress(message);
+                                    if (progress != NOT_GEYSER_COOLDOWN) {
+                                        wrapper.cancel();
+                                        wrapper.user().get(EntityTracker.class).getClientPlayer().updateGeyserAttackCooldown(progress);
+                                        return;
+                                    }
+                                }
                                 if (type == TextPacketType.tip && hidesTip(wrapper.user())) {
                                     wrapper.cancel();
                                     return;
@@ -316,6 +327,26 @@ public final class ChatPackets {
             }
             tabComplete.send(BedrockProtocol.class);
         });
+    }
+
+    private static int geyserCooldownProgress(final String message) {
+        if (!message.startsWith(GEYSER_COOLDOWN_PREFIX)) {
+            return NOT_GEYSER_COOLDOWN;
+        }
+        final int offset = GEYSER_COOLDOWN_PREFIX.length();
+        final int length = message.length() - offset;
+        if (length == 3 && message.startsWith("non", offset)) {
+            return -1;
+        }
+        if ((length != 5 && length != 6) || (!message.startsWith("crs:", offset) && !message.startsWith("htb:", offset))) {
+            return NOT_GEYSER_COOLDOWN;
+        }
+        final char first = message.charAt(offset + 4);
+        if (length == 5) {
+            return first >= '0' && first <= '9' ? first - '0' : NOT_GEYSER_COOLDOWN;
+        }
+        final char last = message.charAt(offset + 5);
+        return first == '1' && last >= '0' && last <= '6' ? 10 + last - '0' : NOT_GEYSER_COOLDOWN;
     }
 
     private ChatPackets() {

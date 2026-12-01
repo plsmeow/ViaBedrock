@@ -37,6 +37,7 @@ import net.lenni0451.mcstructs_bedrock.text.components.RootBedrockComponent;
 import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerializer;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.NativeBossBarTints;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
@@ -210,6 +211,7 @@ public final class HudPackets {
                 sendJavaBossEvent(user, entity, BossEventOperationType.UPDATE_NAME, change.bar());
             }
         }
+        sendBossBarTints(user);
     }
 
     /**
@@ -228,6 +230,42 @@ public final class HudPackets {
             case YELLOW -> 4;
             case REBECCA_PURPLE -> 5;
             case WHITE -> 6;
+        };
+    }
+
+    /** Sends the native tint of every bar Java shows, for clients that draw Bedrock's tinted gray bar. */
+    private static void sendBossBarTints(final UserConnection user) {
+        final ChannelStorage channels = user.get(ChannelStorage.class);
+        final NativeHudBossBars bossBars = user.get(NativeHudBossBars.class);
+        if (channels == null || bossBars == null || !channels.hasChannel(NativeBossBarTints.CHANNEL)
+                || user.getProtocolInfo().getClientState() != State.PLAY) {
+            return;
+        }
+        final EntityTracker entityTracker = user.get(EntityTracker.class);
+        final List<NativeBossBarTints.Bar> tints = new ArrayList<>();
+        for (final NativeHudBossBars.Bar bar : bossBars.bars()) {
+            final Entity entity = entityTracker.getEntityByUid(bar.uniqueId());
+            if (entity != null && entity.hasBossBar() && tints.size() < NativeBossBarTints.MAX_BARS) {
+                tints.add(new NativeBossBarTints.Bar(entity.javaUuid(), nativeBossBarTint(bar.color())));
+            }
+        }
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_3.CUSTOM_PAYLOAD, user);
+        packet.write(Types.STRING, NativeBossBarTints.CHANNEL);
+        packet.write(NativeBossBarTints.TYPE, new NativeBossBarTints(tints));
+        packet.send(BedrockProtocol.class);
+    }
+
+    /** The tint the Bedrock client multiplies its gray boss bar by, as 0xRRGGBB, from the color map at 0x144b583f0. */
+    static int nativeBossBarTint(final int bedrockColor) {
+        return switch (BossBarColor.getByValue(bedrockColor, BossBarColor.PURPLE)) {
+            case PINK -> 0xF38BAA; // (0.9529412, 0.54509807, 0.6666667)
+            case BLUE -> 0x0000FF;
+            case RED -> 0xFF0000;
+            case GREEN -> 0x00FF00;
+            case YELLOW -> 0xFFFF00;
+            case PURPLE -> 0xFF00FF;
+            case REBECCA_PURPLE -> 0x663399; // (0.4, 0.2, 0.6)
+            case WHITE -> 0xFFFFFF;
         };
     }
 
@@ -725,6 +763,7 @@ public final class HudPackets {
                         bar.setStyle(color, overlay);
                         if (entity.hasBossBar()) {
                             sendJavaBossEvent(user, entity, BossEventOperationType.UPDATE_STYLE, bar);
+                            sendBossBarTints(user);
                         }
                     }
                     return;
